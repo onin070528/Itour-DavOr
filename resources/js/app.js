@@ -1,6 +1,7 @@
 import { registerSW } from 'virtual:pwa-register';
 import { initFindNearMe, requestCurrentPosition, requestNearbyPlaces } from './find_near_me';
 import { initTouristFeedbackForm } from './tourist_feedback_form';
+import { newSubmissionKey } from './submission_key';
 
 // Registers the service worker configured in vite.config.js (VitePWA) —
 // offline caching for the public Hotlines page only (see its runtimeCaching
@@ -1273,67 +1274,68 @@ function initChatbot() {
 }
 
 /**
- * Establishment QR self-registration form (resources/views/lgu/establishmentQR.blade.php).
- * Wires up every +/- counter, keeps the live totals (header, per-group, and
- * the sticky submit bar) in sync, shows the "where is your group from"
- * fields only for the parts of the group that exist, and swaps in a
- * success step on submit.
+ * Establishment QR self-registration form (resources/views/lgu/establishmentQR.blade.php),
+ * aligned with DOT Form DTA-1: the group size is the one required count
+ * ("total number must be reported"); the place of residence by sex
+ * (data-counter="residence-<category>-<male|female>") and the age groups
+ * (data-counter="age-<group>") are optional. A counter left at 0 is sent as
+ * null — "not given", never "zero visitors" — and no breakdown may add up
+ * to more than the group size (the same rule the server enforces in
+ * App\Services\ArrivalRecorder). The registration is saved as Pending until
+ * the establishment's staff verify it.
  *
- * The headcount is a Foreign/Local x Male/Female x Adults/Children/Seniors
- * matrix — each cell's data-counter is "<group>-<gender>-<age>" (e.g.
- * "foreign-male-adults"). computeMatrixSums() parses that key on every cell to
- * roll the 12 granular counters back up into the 7 flat totals
- * (male/female/adults/children/seniors/local/foreign) CheckinController
- * validates and stores — every guest is counted exactly once per
- * dimension, so foreign+local always equals male+female.
- *
- * Double submit is blocked by an in-flight flag plus a disabled button;
- * server validation messages are shown inline above the submit button.
+ * Each fill of the form carries one submissionKey, so a double tap or a
+ * retry after a dropped response can't save the group twice; a new key is
+ * made for "Register Another Group". Double submit is also blocked by an
+ * in-flight flag plus a disabled button; server validation messages are
+ * shown inline above the submit button.
  */
 function initEstablishmentQrForm() {
     const form = document.getElementById('establishment-qr-form');
     if (!form) return;
 
+    const RESIDENCE_KEYS = ['this_mun', 'other_mun', 'other_prov', 'foreign'];
+    const AGE_KEYS = ['adults', 'children', 'seniors'];
+
     const counters = Array.from(form.querySelectorAll('[data-counter]'));
     const byId = (id) => document.getElementById(id);
-    const totalValue = byId('qr-total-value');
     const submitTotal = byId('qr-submit-total');
-    const foreignValue = byId('qr-foreign-value');
-    const localValue = byId('qr-local-value');
     const formStep = byId('qr-form-step');
     const successStep = byId('qr-success-step');
     const successSummary = byId('qr-success-summary');
     const resetButton = byId('qr-form-reset');
     const submitButton = byId('qr-submit');
     const errorBox = byId('qr-form-error');
-
-    const originCard = byId('qr-origin-card');
-    const localOriginWrap = byId('qr-local-origin-wrap');
-    const municipalityWrap = byId('qr-local-origin-municipality-wrap');
-    const municipalitySelect = byId('qr-local-origin-municipality');
-    const provinceWrap = byId('qr-local-origin-place-wrap');
-    const provinceInput = byId('qr-local-origin-place');
+    const provinceWrap = byId('qr-origin-province-wrap');
+    const provinceInput = byId('qr-origin-province');
     const foreignCountryWrap = byId('qr-foreign-country-wrap');
     const foreignCountry = byId('qr-foreign-country');
 
     let isSubmitting = false;
+    let submissionKey = newSubmissionKey();
 
-    const readValue = (counter) => Number(counter.querySelector('[data-counter-value]').textContent) || 0;
+    const counterByName = (name) => counters.find((counter) => counter.dataset.counter === name);
+    const readValue = (counter) => Number(counter?.querySelector('[data-counter-value]').textContent) || 0;
     const writeValue = (counter, value) => {
-        counter.querySelector('[data-counter-value]').textContent = String(Math.max(0, value));
+        counter.querySelector('[data-counter-value]').textContent = String(Math.min(999, Math.max(0, value)));
     };
+    const readNamed = (name) => readValue(counterByName(name));
     const checkedValue = (name) => form.querySelector(`input[name="${name}"]:checked`)?.value ?? '';
+    const sum = (values) => values.reduce((total, value) => total + value, 0);
 
-    function computeMatrixSums() {
-        const sums = { male: 0, female: 0, adults: 0, children: 0, seniors: 0, local: 0, foreign: 0 };
-        counters.forEach((counter) => {
-            const [group, gender, age] = counter.dataset.counter.split('-');
-            const value = readValue(counter);
-            sums[group] += value;
-            sums[gender] += value;
-            sums[age] += value;
-        });
-        return sums;
+    function residenceTotal(key) {
+        return readNamed(`residence-${key}-male`) + readNamed(`residence-${key}-female`);
+    }
+
+    function breakdownProblem() {
+        const total = readNamed('total');
+        const residence = sum(RESIDENCE_KEYS.map(residenceTotal));
+        const ages = sum(AGE_KEYS.map((key) => readNamed(`age-${key}`)));
+
+        if (total < 1) return 'Tell us how many are in your group — tap (+) for yourself and everyone with you.';
+        if (residence > total) return `You listed ${residence} people under "Where does your group live?", but your group has ${total}.`;
+        if (ages > total) return `You listed ${ages} people under age groups, but your group has ${total}.`;
+        return '';
     }
 
     function showError(message) {
@@ -1357,33 +1359,39 @@ function initEstablishmentQrForm() {
     }
 
     function updateTotal() {
-        const sums = computeMatrixSums();
-        const total = sums.foreign + sums.local;
-        const originScope = checkedValue('localOriginScope');
-
-        totalValue.textContent = String(total);
-        if (submitTotal) submitTotal.textContent = String(total);
-        foreignValue.textContent = String(sums.foreign);
-        localValue.textContent = String(sums.local);
-
-        originCard?.classList.toggle('hidden', total <= 0);
-        localOriginWrap?.classList.toggle('hidden', sums.local <= 0);
-        foreignCountryWrap?.classList.toggle('hidden', sums.foreign <= 0);
-        municipalityWrap?.classList.toggle('hidden', originScope !== 'within_province');
-        provinceWrap?.classList.toggle('hidden', originScope !== 'outside_province');
+        if (submitTotal) submitTotal.textContent = String(readNamed('total'));
+        provinceWrap?.classList.toggle('hidden', residenceTotal('other_prov') <= 0);
+        foreignCountryWrap?.classList.toggle('hidden', residenceTotal('foreign') <= 0);
     }
 
-    // The place sent depends on the chosen scope: a Davao Oriental
-    // municipality for "within", a province for "outside", nothing otherwise.
-    function localOriginPlace(sums) {
-        if (sums.local <= 0) return null;
-        const originScope = checkedValue('localOriginScope');
-        if (originScope === 'within_province') return municipalitySelect?.value || null;
-        if (originScope === 'outside_province') return provinceInput?.value.trim() || null;
-        return null;
-    }
+    /** A counter's value, or null when left at 0 ("not given"). */
+    const givenOrNull = (name) => readNamed(name) || null;
 
-    form.querySelectorAll('input[name="localOriginScope"]').forEach((radio) => radio.addEventListener('change', updateTotal));
+    function buildPayload() {
+        const residence = {};
+        RESIDENCE_KEYS.forEach((key) => {
+            residence[key] = {
+                male: givenOrNull(`residence-${key}-male`),
+                female: givenOrNull(`residence-${key}-female`),
+                total: null,
+            };
+        });
+
+        return {
+            submissionKey,
+            visitorName: form.elements.namedItem('visitorName')?.value.trim(),
+            visitorContact: form.elements.namedItem('visitorContact')?.value.trim(),
+            visitType: checkedValue('visitType'),
+            website: form.elements.namedItem('website')?.value,
+            totalVisitors: readNamed('total'),
+            residence,
+            adults: givenOrNull('age-adults'),
+            children: givenOrNull('age-children'),
+            seniors: givenOrNull('age-seniors'),
+            originProvince: residenceTotal('other_prov') > 0 ? (provinceInput?.value.trim() || null) : null,
+            foreignCountry: residenceTotal('foreign') > 0 ? (foreignCountry?.value.trim() || null) : null,
+        };
+    }
 
     counters.forEach((counter) => {
         counter.querySelector('[data-counter-decrement]').addEventListener('click', () => {
@@ -1402,9 +1410,9 @@ function initEstablishmentQrForm() {
         if (isSubmitting) return;
         showError('');
 
-        const sums = computeMatrixSums();
-        if (sums.male + sums.female < 1) {
-            showError('Add at least one guest to the headcount — tap (+) for yourself and everyone with you.');
+        const problem = breakdownProblem();
+        if (problem) {
+            showError(problem);
             return;
         }
         if (!form.reportValidity()) return;
@@ -1413,23 +1421,7 @@ function initEstablishmentQrForm() {
         let succeeded = false;
 
         try {
-            // Counts live in [data-counter-value] spans, not real form
-            // fields (see resources/views/components/lgu/qr-counter.blade.php),
-            // so they're read directly rather than via FormData, then rolled
-            // up from the 12-cell matrix into the 7 flat fields the backend
-            // validates (see computeMatrixSums() above).
-            const originScope = checkedValue('localOriginScope');
-            const payload = {
-                visitorName: form.elements.namedItem('visitorName')?.value.trim(),
-                visitorContact: form.elements.namedItem('visitorContact')?.value.trim(),
-                visitType: checkedValue('visitType'),
-                website: form.elements.namedItem('website')?.value,
-                localOriginScope: sums.local > 0 ? (originScope || null) : null,
-                localOriginPlace: localOriginPlace(sums),
-                foreignCountry: sums.foreign > 0 ? (foreignCountry?.value.trim() || null) : null,
-                ...sums,
-            };
-
+            const payload = buildPayload();
             const response = await fetch(form.dataset.actionUrl, {
                 method: 'POST',
                 headers: {
@@ -1452,7 +1444,7 @@ function initEstablishmentQrForm() {
 
             succeeded = true;
             const visitLabel = payload.visitType === 'Overnight' ? 'Overnight' : 'Day Tour';
-            const total = sums.local + sums.foreign;
+            const total = payload.totalVisitors;
             if (successSummary) successSummary.textContent = `${total} ${total === 1 ? 'person' : 'people'} · ${visitLabel}`;
             formStep?.classList.add('hidden');
             successStep?.classList.remove('hidden');
@@ -1470,6 +1462,7 @@ function initEstablishmentQrForm() {
     resetButton?.addEventListener('click', () => {
         form.reset();
         counters.forEach((counter) => writeValue(counter, 0));
+        submissionKey = newSubmissionKey();
         showError('');
         setSubmitting(false);
         updateTotal();

@@ -312,7 +312,7 @@ class MonthlyReportsController extends PtoController
         $objRows = $arrData['groups']->flatMap(fn (array $arrGroup) => $arrGroup['rows']);
         $arrErrors = OfficialReportBuilder::validateColumnSums($objRows);
 
-        abort_if($arrErrors !== [], 422, 'This report cannot be generated until its Male/Female, Adults/Children/Seniors, and Local/Foreign columns all add up to the Total for every establishment: '.implode(' ', $arrErrors));
+        abort_if($arrErrors !== [], 422, 'This report cannot be generated until its Male/Female, Adults/Children/Seniors, and Local/Foreign columns none adds up to more than the Total for any establishment: '.implode(' ', $arrErrors));
     }
 
     private function currentMunicipalReport(Municipality $objMunicipality, CarbonImmutable $dtmMonth): ?MunicipalReport

@@ -298,8 +298,15 @@ class MonthlyReportsController extends LguController
         $arrData = $objRequest->validate([
             'period_month' => ['required', 'date_format:Y-m'],
             'intent' => ['nullable', 'in:draft,preview'],
+            ManualReportForm::TOTAL_FIELD => ManualReportForm::totalRules(),
             ...ManualReportForm::rules(),
         ]);
+
+        $arrBreakdownErrors = ManualReportForm::breakdownErrors($arrData);
+
+        if ($arrBreakdownErrors !== []) {
+            return back()->withInput()->withErrors($arrBreakdownErrors);
+        }
 
         $dtmMonth = CarbonImmutable::createFromFormat('Y-m', $arrData['period_month'])->startOfMonth();
 
@@ -584,6 +591,7 @@ class MonthlyReportsController extends LguController
         );
 
         $arrData = $objRequest->validate([
+            'total_visitors' => ['required', 'integer', 'min:0'],
             'party_male' => ['required', 'integer', 'min:0'],
             'party_female' => ['required', 'integer', 'min:0'],
             'party_adults' => ['required', 'integer', 'min:0'],
@@ -593,6 +601,14 @@ class MonthlyReportsController extends LguController
             'party_foreign' => ['required', 'integer', 'min:0'],
             'reason' => ['required', 'string', 'max:2000'],
         ]);
+
+        // A breakdown may be partial (the rest is Not Specified) but never
+        // larger than the reported total — the same rule as Manual Entry.
+        $arrBreakdownErrors = ManualReportForm::breakdownErrors($arrData);
+
+        if ($arrBreakdownErrors !== []) {
+            return back()->withInput()->withErrors($arrBreakdownErrors);
+        }
 
         $blnWasVerified = $monthlyArrivalReport->mar_status === MonthlyReportStatus::Verified;
         $arrBefore = $monthlyArrivalReport->getOriginal();
@@ -606,7 +622,7 @@ class MonthlyReportsController extends LguController
                 'mar_party_seniors' => $arrData['party_seniors'],
                 'mar_party_local' => $arrData['party_local'],
                 'mar_party_foreign' => $arrData['party_foreign'],
-                'mar_total_visitors' => $arrData['party_male'] + $arrData['party_female'],
+                'mar_total_visitors' => $arrData['total_visitors'],
                 ...($blnWasVerified ? ['mar_status' => MonthlyReportStatus::ForReview, 'mar_verified_by' => null, 'mar_verified_at' => null] : []),
             ]);
         } catch (\Throwable $objException) {

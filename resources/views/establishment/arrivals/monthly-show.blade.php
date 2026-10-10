@@ -37,6 +37,16 @@
         </div>
     @endif
 
+    {{-- D5: a month can't be submitted while QR Check-ins in it still wait
+         for staff verification — say so before Submit, not only after. --}}
+    @if ($canSubmit && $pendingQrCount > 0)
+        <div id="pending-qr-notice" class="mt-6 rounded-md border border-warning bg-warning-bg px-4 py-3 text-sm text-sand-900">
+            <p class="flex items-center gap-2 font-semibold"><i class="ti ti-qrcode text-warning" aria-hidden="true"></i> {{ $pendingQrCount }} QR {{ str('check-in')->plural($pendingQrCount) }} for {{ $report->mar_period_month->format('F Y') }} {{ $pendingQrCount === 1 ? 'is' : 'are' }} waiting for verification</p>
+            <p class="mt-1">{{ $pendingQrCount === 1 ? 'It is' : 'They are' }} not counted in these totals. Approve or return {{ $pendingQrCount === 1 ? 'it' : 'them' }} in Arrival Records, press <span class="font-semibold">Update Totals</span>, then submit.</p>
+            <a href="{{ route('establishment.arrivals.index', ['status' => 'Pending']) }}" class="mt-2 inline-flex font-semibold text-primary-700 hover:text-primary-900">Review QR check-ins</a>
+        </div>
+    @endif
+
     <x-dashboard.tabs sync="view" panel-host="#monthly-report-panels" :tabs="[
         ['label' => 'Report Details', 'panel' => 'details', 'active' => $activeView === 'details', 'icon' => 'ti-list-details'],
         ['label' => 'Report Preview', 'panel' => 'a4', 'active' => $activeView === 'a4', 'icon' => 'ti-file-description'],

@@ -2,7 +2,7 @@
 
 /*
  * System     : iTOUR - Integrated Tourism Information and Monitoring System
- * Purpose    : Shared validation rules and saving for one arrival (group) — used by both the public QR check-in and staff Arrival Recording.
+ * Purpose    : Shared validation, saving, correction and verification of one arrival (group) — used by both the public QR check-in and staff Arrival Recording.
  * Programmer : <name(s)>
  * Copyright  : 2026 University of Mindanao. All rights reserved.
  */
@@ -10,167 +10,353 @@
 namespace App\Services;
 
 use App\Enums\ArrivalOriginScope;
+use App\Enums\ArrivalResidence;
 use App\Enums\ArrivalSource;
+use App\Enums\ArrivalStatus;
 use App\Models\Arrival;
 use App\Models\Listing;
-use App\Models\Municipality;
+use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * One group = one arrival row: a lead visitor plus everyone with them as
- * counts (Local/Foreign x Male/Female x Adults/Kids/Seniors, rolled up by
- * the form into seven flat totals). The QR form (CheckinController) and
- * the staff form (Establishment\ArrivalsController) each add their own
- * fields (date, name/contact) but share these headcount/origin rules and
- * this save, so both paths always store arrivals the same way.
+ * One group = one arrival row. Both forms (CheckinController for QR
+ * Check-in, Establishment\ArrivalsController for Manual Entry) send the
+ * same DOT DTA-1 shaped headcount and share these rules and this save:
+ *
+ *  - totalVisitors (required): the group's reported total, stored in
+ *    arr_party_size. DTA-1: "Total number must be reported."
+ *  - residence.<category>.male|female|total (optional): DTA-1 place of
+ *    residence by sex (see App\Enums\ArrivalResidence). A blank part is
+ *    "not provided" (NULL), never zero.
+ *  - adults / children / seniors (optional): iTOUR's extra age groups.
+ *
+ * Known parts may be partial but can never add up to more than the
+ * reported total; when they equal it the breakdown is complete. The old
+ * flat Male/Female and Local/Foreign totals (arr_party_*), which monthly
+ * reports aggregate, are derived here from the residence grid so both
+ * stay consistent.
  */
 class ArrivalRecorder
 {
-    /** The seven flat headcount totals both forms submit. */
-    public const HEADCOUNT_FIELDS = ['male', 'female', 'adults', 'children', 'seniors', 'local', 'foreign'];
-
-    /** Visit types, stored as-is in arrivals.visit_type. */
+    /** Visit types, stored as-is in arr_visit_type. */
     public const VISIT_TYPES = ['Daytour', 'Overnight'];
 
-    /** Upper bound per headcount field — far above any real group, blocks absurd values. */
+    /** Upper bound per count — far above any real group, blocks absurd values. */
     public const MAX_COUNT = 999;
 
+    /** The optional age-group inputs and their columns. */
+    public const AGE_FIELDS = ['adults' => 'arr_party_adults', 'children' => 'arr_party_children', 'seniors' => 'arr_party_seniors'];
+
     /**
-     * Validation rules for the visit type, headcount, and origin fields.
-     * Origin: local guests may say they come from within Davao Oriental
-     * (optionally naming one of its municipalities) or from outside it
-     * (then their home province is required); foreign guests may name a
-     * country. Each origin field is only accepted when that part of the
-     * group is non-empty.
+     * Validation rules for the visit type, reported total, and optional
+     * breakdown fields shared by both forms. Origin names are accepted
+     * only when that part of the group is known to be non-empty.
      *
      * @return array<string, array<int, mixed>>
      */
     public function getRules(Request $objRequest): array
     {
-        $strOriginScope = $objRequest->input('localOriginScope');
-        $blnIsWithinProvince = $strOriginScope === ArrivalOriginScope::WithinProvince->value;
-        $blnIsOutsideProvince = $strOriginScope === ArrivalOriginScope::OutsideProvince->value;
+        $strCountRule = 'max:'.self::MAX_COUNT;
 
         $arrRules = [
             'visitType' => ['required', Rule::in(self::VISIT_TYPES)],
-            'localOriginScope' => [
-                'nullable',
-                Rule::enum(ArrivalOriginScope::class),
-                Rule::prohibitedIf((int) $objRequest->input('local', 0) <= 0),
-            ],
-            'localOriginPlace' => array_values(array_filter([
+            'totalVisitors' => ['required', 'integer', 'min:1', $strCountRule],
+            'residence' => ['nullable', 'array:'.implode(',', array_column(ArrivalResidence::cases(), 'value'))],
+            'originProvince' => [
                 'nullable',
                 'string',
                 'max:100',
-                Rule::requiredIf($blnIsOutsideProvince),
-                Rule::prohibitedIf(! $blnIsWithinProvince && ! $blnIsOutsideProvince),
-                $blnIsWithinProvince ? Rule::in($this->getProvinceMunicipalityNames()->all()) : null,
-            ])),
+                Rule::prohibitedIf($this->_residenceTotal($objRequest->input('residence'), ArrivalResidence::OtherProvince) < 1),
+            ],
             'foreignCountry' => [
                 'nullable',
                 'string',
                 'max:100',
-                Rule::prohibitedIf((int) $objRequest->input('foreign', 0) <= 0),
+                Rule::prohibitedIf($this->_residenceTotal($objRequest->input('residence'), ArrivalResidence::ForeignCountry) < 1),
             ],
         ];
 
-        // Summary comment: every headcount total is a whole number from 0 to MAX_COUNT.
-        foreach (self::HEADCOUNT_FIELDS as $strField) {
-            $arrRules[$strField] = ['nullable', 'integer', 'min:0', 'max:'.self::MAX_COUNT];
-        } // end foreach headcount field
+        // Summary comment: every provided count is a whole number from 0 to MAX_COUNT.
+        foreach (ArrivalResidence::cases() as $objCategory) {
+            $arrRules["residence.{$objCategory->value}"] = ['nullable', 'array:male,female,total'];
+
+            foreach (['male', 'female', 'total'] as $strPart) {
+                $arrRules["residence.{$objCategory->value}.{$strPart}"] = ['nullable', 'integer', 'min:0', $strCountRule];
+            } // end foreach part
+        } // end foreach residence category
+
+        foreach (array_keys(self::AGE_FIELDS) as $strField) {
+            $arrRules[$strField] = ['nullable', 'integer', 'min:0', $strCountRule];
+        } // end foreach age field
 
         return $arrRules;
     }
 
     /**
-     * Counting rules, as an after-validation hook. The grid includes the
-     * lead visitor, so the group's total (male + female) must be at least
-     * 1. Every guest is counted once per breakdown, so the age groups and
-     * the Local/Foreign split must add up to that same total — the same
-     * rule OfficialReportBuilder enforces before generating a report, so an
-     * inconsistent row can never get saved and block a report later.
+     * Counting rules, as an after-validation hook: a residence group's
+     * Male + Female can't exceed its own Total, and no breakdown (residence,
+     * age) can add up to more than the reported total. A partial breakdown
+     * is fine — the rest is "not specified", never zero. Skipped when field
+     * validation already failed.
      */
     public function checkHeadcount(Validator $objValidator, Request $objRequest): void
     {
-        $intGenderTotal = $this->_sumOf($objRequest, ['male', 'female']);
-        $intAgeTotal = $this->_sumOf($objRequest, ['adults', 'children', 'seniors']);
-        $intOriginTotal = $this->_sumOf($objRequest, ['local', 'foreign']);
-
-        if ($intGenderTotal < 1) {
-            $objValidator->errors()->add('male', 'Add at least one guest to the headcount.');
-
+        if ($objValidator->errors()->isNotEmpty()) {
             return;
         }
 
-        $blnIsConsistent = $intAgeTotal === $intGenderTotal && $intOriginTotal === $intGenderTotal;
+        $intTotal = (int) $objRequest->input('totalVisitors');
+        $arrResidence = (array) $objRequest->input('residence', []);
+        $intResidenceSum = 0;
 
-        if (! $blnIsConsistent) {
-            $objValidator->errors()->add('male', 'The headcount does not add up: Male + Female, the age groups, and Local + Foreign must all give the same total.');
+        foreach (ArrivalResidence::cases() as $objCategory) {
+            $arrPart = (array) ($arrResidence[$objCategory->value] ?? []);
+            $intSexSum = (int) ($arrPart['male'] ?? 0) + (int) ($arrPart['female'] ?? 0);
+            $blnHasTotal = isset($arrPart['total']) && $arrPart['total'] !== '';
+
+            if ($blnHasTotal && $intSexSum > (int) $arrPart['total']) {
+                $objValidator->errors()->add("residence.{$objCategory->value}.total", "{$objCategory->label()}: Male + Female ({$intSexSum}) is more than its Total ({$arrPart['total']}).");
+            }
+
+            $intResidenceSum += $this->_residenceTotal($arrResidence, $objCategory);
+        } // end foreach residence category
+
+        if ($intResidenceSum > $intTotal) {
+            $objValidator->errors()->add('residence', "The place-of-residence counts add up to {$intResidenceSum}, more than the reported total of {$intTotal}.");
+        }
+
+        $intAgeSum = 0;
+
+        foreach (array_keys(self::AGE_FIELDS) as $strField) {
+            $intAgeSum += (int) $objRequest->input($strField, 0);
+        } // end foreach age field
+
+        if ($intAgeSum > $intTotal) {
+            $objValidator->errors()->add('adults', "The age groups add up to {$intAgeSum}, more than the reported total of {$intTotal}.");
         }
     }
 
     /**
-     * Sum of the given headcount inputs, each read as a whole number.
+     * A residence group's effective total from raw input: its Total when
+     * given, else Male + Female when either is given, else 0 (unknown).
      *
-     * @param  array<int, string>  $arrFields
+     * @param  mixed  $mixResidence  the raw `residence` input
      */
-    private function _sumOf(Request $objRequest, array $arrFields): int
+    private function _residenceTotal(mixed $mixResidence, ArrivalResidence $objCategory): int
     {
-        $intSum = 0;
+        $arrPart = is_array($mixResidence) ? (array) ($mixResidence[$objCategory->value] ?? []) : [];
 
-        foreach ($arrFields as $strField) {
-            $intSum += (int) $objRequest->input($strField, 0);
-        } // end foreach field
-
-        return $intSum;
-    }
+        return (int) ($this->_effectiveResidenceTotal($arrPart) ?? 0);
+    } // end _residenceTotal
 
     /**
-     * Saves one validated arrival against $objListing.
-     *
-     * @param  array<string, mixed>  $arrData  validated input (getRules() fields plus visitorName/visitorContact)
+     * @param  array<string, mixed>  $arrPart
      */
-    public function record(Listing $objListing, array $arrData, ArrivalSource $objSource, ?int $intRecordedBy, string $strDate): Arrival
+    private function _effectiveResidenceTotal(array $arrPart): ?int
     {
-        $arrCounts = [];
+        $intMale = $this->_countOrNull($arrPart['male'] ?? null);
+        $intFemale = $this->_countOrNull($arrPart['female'] ?? null);
+        $intTotal = $this->_countOrNull($arrPart['total'] ?? null);
 
-        foreach (self::HEADCOUNT_FIELDS as $strField) {
-            $arrCounts[$strField] = (int) ($arrData[$strField] ?? 0);
-        } // end foreach headcount field
+        if ($intTotal !== null) {
+            return $intTotal;
+        }
 
-        return $objListing->arrivals()->create([
-            'arr_source' => $objSource,
-            'recorded_by' => $intRecordedBy,
+        if ($intMale === null && $intFemale === null) {
+            return null;
+        }
+
+        return (int) $intMale + (int) $intFemale;
+    } // end _effectiveResidenceTotal
+
+    private function _countOrNull(mixed $mixValue): ?int
+    {
+        return $mixValue === null || $mixValue === '' ? null : (int) $mixValue;
+    } // end _countOrNull
+
+    /**
+     * The tbl_arrivals headcount columns for validated input: the reported
+     * total, the DTA-1 residence grid (NULL where not provided), the age
+     * groups, and the derived Male/Female and Local(Philippines)/Foreign
+     * totals monthly reports aggregate. A derived total is NULL when none of
+     * its parts were provided.
+     *
+     * @param  array<string, mixed>  $arrData  validated input
+     * @return array<string, mixed>
+     */
+    public function headcountColumns(array $arrData): array
+    {
+        $arrColumns = ['arr_party_size' => (int) $arrData['totalVisitors']];
+        $arrResidence = (array) ($arrData['residence'] ?? []);
+        $intMale = null;
+        $intFemale = null;
+        $intPhilippines = null;
+
+        foreach (ArrivalResidence::cases() as $objCategory) {
+            $arrPart = (array) ($arrResidence[$objCategory->value] ?? []);
+            $intPartMale = $this->_countOrNull($arrPart['male'] ?? null);
+            $intPartFemale = $this->_countOrNull($arrPart['female'] ?? null);
+            $intPartTotal = $this->_effectiveResidenceTotal($arrPart);
+
+            $arrColumns[$objCategory->column('male')] = $intPartMale;
+            $arrColumns[$objCategory->column('female')] = $intPartFemale;
+            $arrColumns[$objCategory->column('total')] = $intPartTotal;
+
+            $intMale = $intPartMale === null ? $intMale : (int) $intMale + $intPartMale;
+            $intFemale = $intPartFemale === null ? $intFemale : (int) $intFemale + $intPartFemale;
+
+            if ($objCategory->isPhilippines() && $intPartTotal !== null) {
+                $intPhilippines = (int) $intPhilippines + $intPartTotal;
+            }
+        } // end foreach residence category
+
+        $arrColumns['arr_party_male'] = $intMale;
+        $arrColumns['arr_party_female'] = $intFemale;
+        $arrColumns['arr_party_local'] = $intPhilippines;
+        $arrColumns['arr_party_foreign'] = $arrColumns[ArrivalResidence::ForeignCountry->column('total')];
+
+        foreach (self::AGE_FIELDS as $strField => $strColumn) {
+            $arrColumns[$strColumn] = $this->_countOrNull($arrData[$strField] ?? null);
+        } // end foreach age field
+
+        // Home province / country names feed the reports' "Top Origin
+        // Provinces / Countries" lines (MonthlyArrivalReport::originBreakdown()).
+        $strProvince = trim((string) ($arrData['originProvince'] ?? ''));
+        $strCountry = trim((string) ($arrData['foreignCountry'] ?? ''));
+
+        $arrColumns['arr_local_origin_scope'] = $strProvince !== '' ? ArrivalOriginScope::OutsideProvince : null;
+        $arrColumns['arr_local_origin_place'] = $strProvince !== '' ? $strProvince : null;
+        $arrColumns['arr_foreign_country'] = $strCountry !== '' ? $strCountry : null;
+
+        return $arrColumns;
+    } // end headcountColumns
+
+    /**
+     * Saves one validated arrival against $objListing exactly once per
+     * submission key: a repeated submission of the same form (double tap,
+     * retry after a dropped response) returns the row it already created
+     * instead of counting the group twice.
+     *
+     * @param  array<string, mixed>  $arrData  validated input (getRules() fields plus visitorName/visitorContact/submissionKey)
+     * @return array{arrival: ?Arrival, duplicate: bool} arrival is null when the key belongs to another establishment
+     */
+    public function recordOnce(Listing $objListing, array $arrData, ArrivalSource $objSource, ?int $intRecordedBy, string $strDate): array
+    {
+        $strKey = (string) $arrData['submissionKey'];
+        $objExisting = Arrival::query()->where('arr_submission_key', $strKey)->first();
+
+        if ($objExisting) {
+            return ['arrival' => $objExisting->lst_id === $objListing->lst_id ? $objExisting : null, 'duplicate' => true];
+        }
+
+        $objArrival = new Arrival([
             'arr_date' => $strDate,
             'arr_visitor_name' => $arrData['visitorName'] ?? null,
             'arr_visitor_contact' => $arrData['visitorContact'] ?? null,
             'arr_visit_type' => $arrData['visitType'],
-            'arr_party_male' => $arrCounts['male'],
-            'arr_party_female' => $arrCounts['female'],
-            'arr_party_adults' => $arrCounts['adults'],
-            'arr_party_children' => $arrCounts['children'],
-            'arr_party_seniors' => $arrCounts['seniors'],
-            'arr_party_local' => $arrCounts['local'],
-            'arr_party_foreign' => $arrCounts['foreign'],
-            'arr_party_size' => $arrCounts['male'] + $arrCounts['female'],
-            'arr_local_origin_scope' => $arrData['localOriginScope'] ?? null,
-            'arr_local_origin_place' => $arrData['localOriginPlace'] ?? null,
-            'arr_foreign_country' => $arrData['foreignCountry'] ?? null,
-            'arr_status' => 'Recorded',
+            ...$this->headcountColumns($arrData),
         ]);
-    }
+
+        // A Manual Entry is staff-verified on save; a QR Check-in waits for staff approval.
+        $objArrival->forceFill([
+            'lst_id' => $objListing->lst_id,
+            'arr_source' => $objSource,
+            'recorded_by' => $intRecordedBy,
+            'arr_status' => $objSource === ArrivalSource::Staff ? ArrivalStatus::Recorded : ArrivalStatus::Pending,
+            'arr_submission_key' => $strKey,
+        ]);
+
+        try {
+            // Savepoint, so a lost race on the unique key doesn't abort an outer transaction.
+            DB::transaction(fn () => $objArrival->save());
+        } catch (UniqueConstraintViolationException) {
+            $objExisting = Arrival::query()->where('arr_submission_key', $strKey)->first();
+
+            return ['arrival' => $objExisting?->lst_id === $objListing->lst_id ? $objExisting : null, 'duplicate' => true];
+        }
+
+        return ['arrival' => $objArrival, 'duplicate' => false];
+    } // end recordOnce
 
     /**
-     * Davao Oriental's municipalities/city, for the "Within Davao Oriental"
-     * picker and its validation (one list, from the municipalities table).
+     * Applies a staff correction (Manual Entry edit, or Edit on Behalf of a
+     * QR Check-in) to the existing row — never a new row. Only visit and
+     * headcount fields change; source, owner, encoder and contact never do.
+     * Editing an Approved QR Check-in sends it back to Pending so the
+     * corrected figures are verified again; editing never approves.
      *
-     * @return Collection<int, string>
+     * @param  array<string, mixed>  $arrData  validated input
      */
-    public function getProvinceMunicipalityNames(): Collection
+    public function applyCorrection(Arrival $objArrival, array $arrData): void
     {
-        return Municipality::query()->orderBy('mun_name')->pluck('mun_name');
-    }
+        $objArrival->fill([
+            'arr_date' => $arrData['date'],
+            'arr_visitor_name' => $arrData['visitorName'] ?? null,
+            'arr_visit_type' => $arrData['visitType'],
+            ...$this->headcountColumns($arrData),
+        ]);
+
+        if ($objArrival->arr_status === ArrivalStatus::Approved) {
+            $objArrival->forceFill(['arr_status' => ArrivalStatus::Pending, 'arr_verified_by' => null, 'arr_verified_at' => null]);
+        }
+
+        $objArrival->save();
+    } // end applyCorrection
+
+    /**
+     * Pending -> Approved, as one conditional UPDATE so a repeated or
+     * concurrent approval can never count the same registration twice.
+     * Returns false when the row was no longer Pending.
+     */
+    public function approve(Arrival $objArrival, User $objUser): bool
+    {
+        return $this->_transition($objArrival, ArrivalStatus::Pending, [
+            'arr_status' => ArrivalStatus::Approved->value,
+            'arr_verified_by' => $objUser->usr_id,
+            'arr_verified_at' => now(),
+            'arr_review_remarks' => null,
+        ]);
+    } // end approve
+
+    /**
+     * Pending -> Returned for Correction, with the required reason. A
+     * returned registration is not counted.
+     */
+    public function returnForCorrection(Arrival $objArrival, string $strReason): bool
+    {
+        return $this->_transition($objArrival, ArrivalStatus::Pending, [
+            'arr_status' => ArrivalStatus::Returned->value,
+            'arr_review_remarks' => $strReason,
+        ]);
+    } // end returnForCorrection
+
+    /**
+     * Returned -> Pending, once staff have corrected the registration and
+     * want to verify it again. The return reason stays for the record.
+     */
+    public function resubmit(Arrival $objArrival): bool
+    {
+        return $this->_transition($objArrival, ArrivalStatus::Returned, ['arr_status' => ArrivalStatus::Pending->value]);
+    } // end resubmit
+
+    /**
+     * @param  array<string, mixed>  $arrValues
+     */
+    private function _transition(Arrival $objArrival, ArrivalStatus $objFrom, array $arrValues): bool
+    {
+        $intAffected = Arrival::query()
+            ->whereKey($objArrival->arr_id)
+            ->where('arr_status', $objFrom->value)
+            ->update($arrValues + ['arr_updated_at' => now()]);
+
+        if ($intAffected === 1) {
+            $objArrival->refresh();
+        }
+
+        return $intAffected === 1;
+    } // end _transition
 }

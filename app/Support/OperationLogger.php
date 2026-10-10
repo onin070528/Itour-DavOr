@@ -56,9 +56,9 @@ class OperationLogger
     /**
      * @param  ?array{old: array<string, mixed>, new: array<string, mixed>}  $arrDiff
      */
-    public static function approved(User $objUser, string $strEntityType, int $intEntityId, ?int $intMunicipalityId, ?array $arrDiff = null): void
+    public static function approved(User $objUser, string $strEntityType, int $intEntityId, ?int $intMunicipalityId, ?array $arrDiff = null, ?int $intEstablishmentId = null): void
     {
-        self::write('approve', $objUser, $strEntityType, $intEntityId, $intMunicipalityId, null, $arrDiff['old'] ?? null, $arrDiff['new'] ?? null, null);
+        self::write('approve', $objUser, $strEntityType, $intEntityId, $intMunicipalityId, $intEstablishmentId, $arrDiff['old'] ?? null, $arrDiff['new'] ?? null, null);
     }
 
     /**
@@ -236,7 +236,8 @@ class OperationLogger
             return preg_replace('/^(.).*(@.+)$/', '$1***$2', $value) ?? $value;
         }
 
-        if (str_contains($strKey, 'phone')) {
+        // A tourist's QR contact number (arr_visitor_contact) is phone-shaped too.
+        if (str_contains($strKey, 'phone') || str_contains($strKey, 'visitor_contact')) {
             return preg_replace('/^.*(.{4})$/', '***$1', $value) ?? $value;
         }
 

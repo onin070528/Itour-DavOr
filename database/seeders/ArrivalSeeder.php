@@ -37,7 +37,7 @@ class ArrivalSeeder extends Seeder
 
         $objListing->arrivals()->where('arr_source', 'staff')->delete();
 
-        $objListing->arrivals()->createMany(
+        $objListing->arrivals()->forceCreateMany(
             collect(EstablishmentMockData::seedArrivals($objListing->lst_name))->map(fn (array $arrRow) => [
                 'arr_source' => 'staff',
                 'arr_date' => $arrRow['date'],

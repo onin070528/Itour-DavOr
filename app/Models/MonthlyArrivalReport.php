@@ -108,10 +108,12 @@ class MonthlyArrivalReport extends Model
      * Within/outside-province and top-origin breakdown of this report's
      * underlying arrivals (see arrivals(), above — only ever populated for
      * Digital reports, so a ManualPaper report simply yields all-empty
-     * results here rather than an error). Headcounts are weighted by
-     * arr_party_local/arr_party_foreign, not arr_party_size, since a single arrival
-     * row's arr_local_origin_place/arr_foreign_country describes only the local or
-     * foreign portion of that party, not everyone in it.
+     * results here rather than an error). A row with the DOT DTA-1
+     * residence columns counts This + Other City/Municipality as within
+     * Davao Oriental and Other Province as outside it; an older row falls
+     * back to its single origin scope, weighted by arr_party_local. Home
+     * province / country names are weighted by the part of the group they
+     * describe (Other Province / Foreign Country), never the whole party.
      *
      * @return array{withinProvince: int, outsideProvince: int, topOriginPlaces: Collection<string, int>, topForeignCountries: Collection<string, int>}
      */
@@ -119,21 +121,34 @@ class MonthlyArrivalReport extends Model
     {
         $objArrivals = $this->relationLoaded('arrivals') ? $this->arrivals : $this->arrivals()->get();
 
+        $fnHasResidence = fn (Arrival $objArrival) => $objArrival->arr_res_this_mun_total !== null
+            || $objArrival->arr_res_other_mun_total !== null
+            || $objArrival->arr_res_other_prov_total !== null
+            || $objArrival->arr_res_foreign_total !== null;
+        $fnWithin = fn (Arrival $objArrival) => $fnHasResidence($objArrival)
+            ? (int) $objArrival->arr_res_this_mun_total + (int) $objArrival->arr_res_other_mun_total
+            : ($objArrival->arr_local_origin_scope === ArrivalOriginScope::WithinProvince ? (int) $objArrival->arr_party_local : 0);
+        $fnOutside = fn (Arrival $objArrival) => $fnHasResidence($objArrival)
+            ? (int) $objArrival->arr_res_other_prov_total
+            : ($objArrival->arr_local_origin_scope === ArrivalOriginScope::OutsideProvince ? (int) $objArrival->arr_party_local : 0);
+
         return [
-            'withinProvince' => (int) $objArrivals->where('arr_local_origin_scope', ArrivalOriginScope::WithinProvince)->sum('arr_party_local'),
-            'outsideProvince' => (int) $objArrivals->where('arr_local_origin_scope', ArrivalOriginScope::OutsideProvince)->sum('arr_party_local'),
+            'withinProvince' => (int) $objArrivals->sum($fnWithin),
+            'outsideProvince' => (int) $objArrivals->sum($fnOutside),
             // Provinces only: a within-province row's arr_local_origin_place
             // is a Davao Oriental municipality, not a province, and must
             // never show up in the "Top Origin Provinces" line of the reports.
             'topOriginPlaces' => $objArrivals->where('arr_local_origin_scope', ArrivalOriginScope::OutsideProvince)
                 ->whereNotNull('arr_local_origin_place')
                 ->groupBy('arr_local_origin_place')
-                ->map(fn ($objGroup) => $objGroup->sum('arr_party_local'))
+                ->map(fn ($objGroup) => $objGroup->sum($fnOutside))
+                ->filter()
                 ->sortDesc()
                 ->take(5),
             'topForeignCountries' => $objArrivals->whereNotNull('arr_foreign_country')
                 ->groupBy('arr_foreign_country')
                 ->map(fn ($objGroup) => $objGroup->sum('arr_party_foreign'))
+                ->filter()
                 ->sortDesc()
                 ->take(5),
         ];

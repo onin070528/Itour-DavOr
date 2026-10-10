@@ -29,10 +29,11 @@
         @csrf
         @method('PUT')
 
-        <p class="text-sm text-sand-600">Update the visitor breakdown to match the correct figures.</p>
+        <p class="text-sm text-sand-600">Update the reported total and the visitor breakdown to match the correct figures. A breakdown may be smaller than the total — the rest is reported as Not Specified — but never larger.</p>
 
         <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             @foreach ([
+                'total_visitors' => 'Total Visitors',
                 'party_male' => 'Male',
                 'party_female' => 'Female',
                 'party_adults' => 'Adults',
@@ -48,7 +49,7 @@
                         type="number"
                         name="{{ $field }}"
                         min="0"
-                        value="{{ old($field, $report->$field) }}"
+                        value="{{ old($field, $report->{'mar_'.$field}) }}"
                         required
                         class="w-full rounded-sm border border-sand-300 px-3 py-2.5 text-sm text-sand-900"
                     >

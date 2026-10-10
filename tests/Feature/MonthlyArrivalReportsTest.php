@@ -30,12 +30,12 @@ test('an establishment can digitally submit a month, aggregating its recorded ar
     $listing = makeEstablishmentListing('City of Mati', 'MATI', 'Botanika Resort');
     $user = makeEstablishmentUser($listing);
 
-    $listing->arrivals()->create([
+    $listing->arrivals()->forceCreate([
         'arr_source' => 'staff', 'arr_date' => '2026-09-05', 'arr_visit_type' => 'Daytour',
         'arr_party_male' => 2, 'arr_party_female' => 1, 'arr_party_adults' => 3, 'arr_party_children' => 0,
         'arr_party_seniors' => 0, 'arr_party_local' => 3, 'arr_party_foreign' => 0, 'arr_party_size' => 3, 'arr_status' => 'Recorded',
     ]);
-    $listing->arrivals()->create([
+    $listing->arrivals()->forceCreate([
         'arr_source' => 'self_checkin', 'arr_date' => '2026-09-20', 'arr_visit_type' => 'Overnight',
         'arr_party_male' => 1, 'arr_party_female' => 1, 'arr_party_adults' => 1, 'arr_party_children' => 1,
         'arr_party_seniors' => 0, 'arr_party_local' => 1, 'arr_party_foreign' => 1, 'arr_party_size' => 2, 'arr_status' => 'Recorded',
@@ -103,7 +103,7 @@ test('LGU can encode a manual/paper report for an establishment in its own munic
     $lgu = makeLguUser($municipality);
 
     test()->actingAs($lgu)->post(route('lgu.monthlyReports.manualEntry.store', $listing), [
-        'period_month' => '2026-09',
+        'period_month' => '2026-09', 'total_visitors' => 230,
         'party_male' => 100, 'party_female' => 130, 'party_adults' => 200,
         'party_children' => 20, 'party_seniors' => 10, 'party_local' => 220, 'party_foreign' => 10,
     ])->assertRedirect();
@@ -132,7 +132,7 @@ test('LGU cannot encode a manual/paper report for an establishment outside its m
     $lgu = makeLguUser($otherMunicipality);
 
     test()->actingAs($lgu)->post(route('lgu.monthlyReports.manualEntry.store', $listing), [
-        'period_month' => '2026-09',
+        'period_month' => '2026-09', 'total_visitors' => 2,
         'party_male' => 1, 'party_female' => 1, 'party_adults' => 1,
         'party_children' => 0, 'party_seniors' => 0, 'party_local' => 2, 'party_foreign' => 0,
     ])->assertForbidden();
@@ -177,7 +177,9 @@ test('LGU consolidate only counts Verified reports and computes the total automa
         'lst_slug' => 'xyz-hotel-'.Str::random(6), 'lst_name' => 'XYZ Hotel', 'lst_category' => 'accommodation',
         'lst_municipality' => $municipality->mun_name, 'mun_id' => $municipality->mun_id,
         'lst_barangay' => 'Poblacion', 'lst_status' => 'PUBLISHED', 'lst_created_at' => now(), 'lst_updated_at' => now(),
-    ]);
+    ], 'lst_id');
+    // insertGetId() must name the renamed key: PostgreSQL returns the column it is asked for ("id" no longer exists).
+    expect(DB::table('tbl_listings')->where('lst_id', $listingB)->value('lst_name'))->toBe('XYZ Hotel');
     $lgu = makeLguUser($municipality);
     $establishmentUser = makeEstablishmentUser($listingA);
 
@@ -407,12 +409,12 @@ test('LGU can correct a For Review report and the reason is required', function 
     ]);
 
     test()->actingAs($lgu)->put(route('lgu.monthlyReports.update', $report), [
-        'party_male' => 20, 'party_female' => 5, 'party_adults' => 0, 'party_children' => 0,
+        'total_visitors' => 25, 'party_male' => 20, 'party_female' => 5, 'party_adults' => 0, 'party_children' => 0,
         'party_seniors' => 0, 'party_local' => 0, 'party_foreign' => 0,
     ])->assertSessionHasErrors('reason');
 
     test()->actingAs($lgu)->put(route('lgu.monthlyReports.update', $report), [
-        'party_male' => 20, 'party_female' => 5, 'party_adults' => 0, 'party_children' => 0,
+        'total_visitors' => 25, 'party_male' => 20, 'party_female' => 5, 'party_adults' => 0, 'party_children' => 0,
         'party_seniors' => 0, 'party_local' => 0, 'party_foreign' => 0,
         'reason' => 'Miscounted male visitors on the paper report.',
     ])->assertRedirect();
@@ -441,7 +443,7 @@ test('correcting a Verified report reverts it to For Review', function () {
     ]);
 
     test()->actingAs($lgu)->put(route('lgu.monthlyReports.update', $report), [
-        'party_male' => 1, 'party_female' => 1, 'party_adults' => 0, 'party_children' => 0,
+        'total_visitors' => 2, 'party_male' => 1, 'party_female' => 1, 'party_adults' => 0, 'party_children' => 0,
         'party_seniors' => 0, 'party_local' => 0, 'party_foreign' => 0,
         'reason' => 'Correcting after PTO returned the consolidated report.',
     ])->assertRedirect();
@@ -489,7 +491,7 @@ test('verification history shows on both the LGU and PTO report detail pages', f
     $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
 
     test()->actingAs($lgu)->post(route('lgu.monthlyReports.manualEntry.store', $listing), [
-        'period_month' => '2026-09',
+        'period_month' => '2026-09', 'total_visitors' => 10,
         'party_male' => 5, 'party_female' => 5, 'party_adults' => 10,
         'party_children' => 0, 'party_seniors' => 0, 'party_local' => 10, 'party_foreign' => 0,
     ]);
@@ -515,11 +517,11 @@ test('the Logged Via column on both report detail pages correctly labels staff v
     $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
     $user = makeEstablishmentUser($listing);
 
-    $listing->arrivals()->create([
+    $listing->arrivals()->forceCreate([
         'arr_source' => 'staff', 'arr_date' => '2026-09-05', 'arr_visit_type' => 'Daytour',
         'arr_party_male' => 1, 'arr_party_size' => 1, 'arr_status' => 'Recorded',
     ]);
-    $listing->arrivals()->create([
+    $listing->arrivals()->forceCreate([
         'arr_source' => 'self_checkin', 'arr_date' => '2026-09-06', 'arr_visit_type' => 'Daytour',
         'arr_party_male' => 1, 'arr_party_size' => 1, 'arr_status' => 'Recorded',
     ]);
@@ -529,12 +531,12 @@ test('the Logged Via column on both report detail pages correctly labels staff v
     $report = MonthlyArrivalReport::query()->where('lst_id', $listing->lst_id)->sole();
 
     $lguResponse = test()->actingAs($lgu)->get(route('lgu.monthlyReports.show', $report));
-    $lguResponse->assertSee('Front Desk');
-    $lguResponse->assertSee('QR Self Check-in');
+    $lguResponse->assertSee('Manual Entry');
+    $lguResponse->assertSee('QR Check-in');
 
     $ptoResponse = test()->actingAs($pto)->get(route('pto.monthlyReports.show', $report));
-    $ptoResponse->assertSee('Front Desk');
-    $ptoResponse->assertSee('QR Self Check-in');
+    $ptoResponse->assertSee('Manual Entry');
+    $ptoResponse->assertSee('QR Check-in');
 });
 
 test('the monthly report detail pages show the within/outside-province and top-country breakdown', function () {
@@ -544,17 +546,17 @@ test('the monthly report detail pages show the within/outside-province and top-c
     $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
     $user = makeEstablishmentUser($listing);
 
-    $listing->arrivals()->create([
+    $listing->arrivals()->forceCreate([
         'arr_source' => 'staff', 'arr_date' => '2026-09-05', 'arr_visit_type' => 'Daytour',
         'arr_party_local' => 2, 'arr_party_size' => 2, 'arr_status' => 'Recorded',
         'arr_local_origin_scope' => 'within_province',
     ]);
-    $listing->arrivals()->create([
+    $listing->arrivals()->forceCreate([
         'arr_source' => 'self_checkin', 'arr_date' => '2026-09-06', 'arr_visit_type' => 'Daytour',
         'arr_party_local' => 3, 'arr_party_size' => 3, 'arr_status' => 'Recorded',
         'arr_local_origin_scope' => 'outside_province', 'arr_local_origin_place' => 'Davao del Sur',
     ]);
-    $listing->arrivals()->create([
+    $listing->arrivals()->forceCreate([
         'arr_source' => 'self_checkin', 'arr_date' => '2026-09-07', 'arr_visit_type' => 'Daytour',
         'arr_party_foreign' => 1, 'arr_party_size' => 1, 'arr_status' => 'Recorded',
         'arr_foreign_country' => 'Japan',
@@ -629,7 +631,7 @@ test('a draft cannot be submitted when arrivals were recorded after it was saved
     test()->actingAs($user)->post(route('establishment.arrivals.monthly.draft'), ['period_month' => '2026-09']);
     $report = MonthlyArrivalReport::query()->where('lst_id', $listing->lst_id)->sole();
 
-    $listing->arrivals()->create([
+    $listing->arrivals()->forceCreate([
         'arr_source' => 'staff', 'arr_date' => '2026-09-10', 'arr_visit_type' => 'Daytour',
         'arr_party_male' => 1, 'arr_party_size' => 1, 'arr_status' => 'Recorded',
     ]);
@@ -682,7 +684,7 @@ test('LGU can return a submitted report for correction with required remarks, an
 
     test()->actingAs($user)->get(route('establishment.arrivals.monthly'))->assertSee('Missing the Sept 12 tour group.');
 
-    $listing->arrivals()->create([
+    $listing->arrivals()->forceCreate([
         'arr_source' => 'staff', 'arr_date' => '2026-09-12', 'arr_visit_type' => 'Daytour',
         'arr_party_male' => 4, 'arr_party_female' => 4, 'arr_party_size' => 8, 'arr_status' => 'Recorded',
     ]);
@@ -726,7 +728,7 @@ test('a paper report enters the same Review -> Verify path as a digital one, and
     $figures = ['party_adults' => 10, 'party_children' => 0, 'party_seniors' => 0, 'party_local' => 10, 'party_foreign' => 0];
 
     test()->actingAs($lgu)->post(route('lgu.monthlyReports.manualEntry.store', $listing), [
-        'period_month' => '2026-09', 'party_male' => 5, 'party_female' => 5, ...$figures,
+        'period_month' => '2026-09', 'total_visitors' => 10, 'party_male' => 5, 'party_female' => 5, ...$figures,
     ])->assertRedirect();
     $report = MonthlyArrivalReport::query()->where('lst_id', $listing->lst_id)->sole();
 
@@ -740,7 +742,7 @@ test('a paper report enters the same Review -> Verify path as a digital one, and
     test()->actingAs($lgu)->patch(route('lgu.monthlyReports.return', $report), ['remarks' => 'x'])->assertForbidden();
 
     test()->actingAs($lgu)->put(route('lgu.monthlyReports.update', $report), [
-        'party_male' => 6, 'party_female' => 5, 'party_adults' => 11, 'party_children' => 0,
+        'total_visitors' => 11, 'party_male' => 6, 'party_female' => 5, 'party_adults' => 11, 'party_children' => 0,
         'party_seniors' => 0, 'party_local' => 11, 'party_foreign' => 0,
         'reason' => 'Mis-encoded male count from the paper form.',
     ])->assertRedirect();
@@ -1036,7 +1038,7 @@ test('Prepare Report on a Not Submitted month creates its draft and opens it for
     $listing = makeEstablishmentListing('Lupon', 'LUP6', 'Prepare Resort');
     $user = makeEstablishmentUser($listing);
 
-    $listing->arrivals()->create([
+    $listing->arrivals()->forceCreate([
         'arr_source' => 'staff', 'arr_date' => '2026-03-05', 'arr_visit_type' => 'Daytour',
         'arr_party_male' => 2, 'arr_party_female' => 2, 'arr_party_size' => 4, 'arr_status' => 'Recorded',
     ]);

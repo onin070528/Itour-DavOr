@@ -320,6 +320,11 @@ Route::middleware(['auth', 'role:establishment'])->prefix('establishment')->name
         Route::get('/record', [EstablishmentArrivalsController::class, 'record'])->name('record');
         Route::post('/', [EstablishmentArrivalsController::class, 'store'])->name('store');
         Route::get('/', [EstablishmentArrivalsController::class, 'index'])->name('index');
+        Route::get('/{arrival}/edit', [EstablishmentArrivalsController::class, 'edit'])->whereNumber('arrival')->name('edit');
+        Route::put('/{arrival}', [EstablishmentArrivalsController::class, 'update'])->whereNumber('arrival')->name('update');
+        Route::post('/{arrival}/approve', [EstablishmentArrivalsController::class, 'approve'])->whereNumber('arrival')->name('approve');
+        Route::post('/{arrival}/return', [EstablishmentArrivalsController::class, 'returnForCorrection'])->whereNumber('arrival')->name('return');
+        Route::post('/{arrival}/resubmit', [EstablishmentArrivalsController::class, 'resubmit'])->whereNumber('arrival')->name('resubmit');
         Route::get('/monthly', [EstablishmentArrivalsController::class, 'monthlyReports'])->name('monthly');
         Route::post('/monthly/draft', [EstablishmentArrivalsController::class, 'saveMonthlyDraft'])->name('monthly.draft');
         Route::post('/monthly/submit', [EstablishmentArrivalsController::class, 'submitMonthlyReport'])->name('monthly.submit');

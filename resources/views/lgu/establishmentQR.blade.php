@@ -13,10 +13,12 @@
     CheckinController from the {establishment} uuid in the URL — the same
     uuid every establishment's QR code encodes (App\Services\QrCodeService).
 
-    Layout puts the headcount first: visit type, then the group headcount
-    (the main section, with a live total), then where the group is from,
-    then the lead visitor's details, with a sticky submit bar showing the
-    total. Same fields as staff Arrival Recording
+    Layout puts the headcount first: visit type, then the group size (the
+    one required count — DOT DTA-1: the total number must be reported), then
+    the optional DTA-1 place of residence by sex and age groups, then the
+    lead visitor's details, with a sticky submit bar showing the total. The
+    registration waits for the establishment's verification before it
+    counts. Same fields as staff Arrival Recording
     (resources/views/establishment/arrivals/record.blade.php); both are
     validated and saved by App\Services\ArrivalRecorder.
 
@@ -90,111 +92,87 @@
                         </div>
                     </fieldset>
 
-                    {{-- 2. Group headcount — the main section. A Local/Foreign x
-                         Male/Female x Age-group matrix (12 counters); the JS
-                         rolls it up into the 7 flat totals the backend saves. --}}
+                    {{-- 2. Group size — the one required count (DOT DTA-1: the
+                         total number must be reported). --}}
                     <div class="rounded-md border-2 border-primary-700 bg-sand-0 p-4 shadow-sm">
-                        <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-center justify-between gap-3">
                             <div>
                                 <h2 class="font-display text-base font-bold text-sand-900">How many are in your group?</h2>
                                 <p class="mt-0.5 text-xs text-sand-500">Count everyone, <b>including yourself</b>.</p>
                             </div>
-                            <p class="shrink-0 rounded-md bg-primary-100 px-3 py-1.5 text-center leading-none">
-                                <span id="qr-total-value" class="block font-display text-2xl font-extrabold text-primary-900">0</span>
-                                <span class="text-[10px] font-semibold tracking-wide text-primary-700 uppercase">People</span>
-                            </p>
-                        </div>
-
-                        @foreach ([
-                            ['key' => 'local', 'icon' => 'ti-home', 'label' => 'Local / Domestic', 'caption' => 'Living in the Philippines'],
-                            ['key' => 'foreign', 'icon' => 'ti-world', 'label' => 'Foreign', 'caption' => 'Living outside the Philippines'],
-                        ] as $group)
-                            <div class="mt-4">
-                                <div class="flex items-center justify-between">
-                                    <p class="flex items-center gap-1.5 text-sm font-bold text-sand-900">
-                                        <i class="ti {{ $group['icon'] }} text-base text-primary-700" aria-hidden="true"></i>
-                                        {{ $group['label'] }}
-                                        <span class="text-[11px] font-normal text-sand-500">· {{ $group['caption'] }}</span>
-                                    </p>
-                                    <span class="rounded-sm bg-sand-100 px-2 py-0.5 text-xs font-bold text-sand-700"><span id="qr-{{ $group['key'] }}-value">0</span></span>
-                                </div>
-
-                                <div class="mt-2 overflow-hidden rounded-sm border border-sand-200">
-                                    <div class="grid grid-cols-[1fr_auto_auto] bg-sand-100 text-[10px] font-semibold tracking-wide text-sand-500 uppercase">
-                                        <span class="px-3 py-1.5">Age Group</span>
-                                        <span class="w-[6.5rem] border-l border-sand-200 py-1.5 text-center">Male</span>
-                                        <span class="w-[6.5rem] border-l border-sand-200 py-1.5 text-center">Female</span>
-                                    </div>
-
-                                    @foreach ([
-                                        ['key' => 'adults', 'label' => 'Adults', 'caption' => '18 to 59'],
-                                        ['key' => 'children', 'label' => 'Kids', 'caption' => 'Under 18'],
-                                        ['key' => 'seniors', 'label' => 'Seniors', 'caption' => '60 & above'],
-                                    ] as $row)
-                                        <div class="grid grid-cols-[1fr_auto_auto] items-center border-t border-sand-200">
-                                            <div class="px-3 py-2 leading-tight">
-                                                <p class="text-xs font-semibold text-sand-900">{{ $row['label'] }}</p>
-                                                <p class="text-[10px] text-sand-500">{{ $row['caption'] }}</p>
-                                            </div>
-                                            <div class="flex w-[6.5rem] justify-center border-l border-sand-200 py-2">
-                                                <x-lgu.qr-counter
-                                                    compact
-                                                    name="{{ $group['key'] }}-male-{{ $row['key'] }}"
-                                                    label="{{ $row['label'] }} ({{ $row['caption'] }}) · Male · {{ $group['label'] }}"
-                                                />
-                                            </div>
-                                            <div class="flex w-[6.5rem] justify-center border-l border-sand-200 py-2">
-                                                <x-lgu.qr-counter
-                                                    compact
-                                                    name="{{ $group['key'] }}-female-{{ $row['key'] }}"
-                                                    label="{{ $row['label'] }} ({{ $row['caption'] }}) · Female · {{ $group['label'] }}"
-                                                />
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                </div>
+                            <div data-counter="total" class="flex shrink-0 items-center gap-2">
+                                <button type="button" data-counter-decrement class="flex h-10 w-10 items-center justify-center rounded-sm border border-sand-300 bg-sand-0 text-sand-700 hover:border-primary-300 hover:text-primary-700" aria-label="Decrease group size">
+                                    <i class="ti ti-minus" aria-hidden="true"></i>
+                                </button>
+                                <span id="qr-total-value" data-counter-value class="flex h-10 min-w-12 items-center justify-center rounded-md bg-primary-100 px-2 font-display text-2xl font-extrabold text-primary-900" aria-live="polite">0</span>
+                                <button type="button" data-counter-increment class="flex h-10 w-10 items-center justify-center rounded-sm border border-sand-300 bg-sand-0 text-sand-700 hover:border-primary-300 hover:text-primary-700" aria-label="Increase group size">
+                                    <i class="ti ti-plus" aria-hidden="true"></i>
+                                </button>
                             </div>
-                        @endforeach
+                        </div>
                     </div>
 
-                    {{-- 3. Where the group is from — appears once the group has someone in it --}}
-                    <div id="qr-origin-card" class="hidden rounded-md border border-sand-200 bg-sand-0 p-4 shadow-sm">
-                        <h2 class="font-display text-sm font-bold text-sand-900">Where is your group from? <span class="font-normal text-sand-500">(optional)</span></h2>
+                    {{-- 3. Where the group lives — optional, by DOT DTA-1 place of
+                         residence and sex, plus optional age groups. A counter
+                         left at 0 means "not given", never "zero visitors". --}}
+                    <div class="rounded-md border border-sand-200 bg-sand-0 p-4 shadow-sm">
+                        <h2 class="font-display text-sm font-bold text-sand-900">Where does your group live? <span class="font-normal text-sand-500">(optional)</span></h2>
+                        <p class="mt-0.5 text-xs text-sand-500">Skip anything you would rather not say.</p>
 
-                        <div id="qr-local-origin-wrap" class="mt-3 hidden">
-                            <p class="mb-1.5 text-xs font-semibold text-sand-700">Local / Domestic guests</p>
-                            <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Where local guests are from">
-                                @foreach ([
-                                    ['value' => '', 'label' => 'Prefer not to say'],
-                                    ['value' => 'within_province', 'label' => 'Within Davao Oriental'],
-                                    ['value' => 'outside_province', 'label' => 'Outside Davao Oriental'],
-                                ] as $scope)
-                                    <label class="cursor-pointer">
-                                        <input type="radio" name="localOriginScope" value="{{ $scope['value'] }}" class="peer sr-only" @checked($loop->first)>
-                                        <span class="inline-block rounded-full border border-sand-300 px-3 py-1.5 text-xs font-semibold text-sand-700 transition-colors peer-checked:border-primary-700 peer-checked:bg-primary-700 peer-checked:text-sand-0 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-300">{{ $scope['label'] }}</span>
-                                    </label>
-                                @endforeach
-                            </div>
-
-                            <div id="qr-local-origin-municipality-wrap" class="mt-3 hidden">
-                                <label for="qr-local-origin-municipality" class="mb-1 block text-xs font-semibold text-sand-700">Municipality / City</label>
-                                <select id="qr-local-origin-municipality" class="w-full rounded-sm border border-sand-300 bg-sand-0 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-                                    <option value="">Select a municipality or city</option>
-                                    @foreach ($municipalities as $municipality)
-                                        <option value="{{ $municipality }}">{{ $municipality }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <div id="qr-local-origin-place-wrap" class="mt-3 hidden">
-                                <label for="qr-local-origin-place" class="mb-1 block text-xs font-semibold text-sand-700">Home Province</label>
-                                <input id="qr-local-origin-place" type="text" list="province-options" placeholder="e.g. Davao del Sur" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-                            </div>
+                        <div class="mt-3 overflow-hidden rounded-sm border border-sand-200">
+                            {{-- Label on its own line, Male / Female counters under it: the
+                             form is phone-width at every screen size, and a label beside
+                             two counters either wraps mid-word or pushes the Female
+                             counter past the card edge at 360px. --}}
+                            @foreach ($residenceCategories as $category)
+                                <div @class(['px-3 py-2', 'border-t border-sand-200' => ! $loop->first])>
+                                    <p class="text-xs leading-tight font-semibold text-sand-900">{{ $category->label($municipalityName) }}</p>
+                                    <div class="mt-1.5 grid grid-cols-2 gap-2">
+                                        @foreach (['male' => 'Male', 'female' => 'Female'] as $part => $partLabel)
+                                            <div class="flex min-w-0 flex-col items-center gap-1 rounded-sm bg-sand-50 px-1 py-1.5">
+                                                <span class="text-[10px] font-semibold tracking-wide text-sand-500 uppercase" aria-hidden="true">{{ $partLabel }}</span>
+                                                <x-lgu.qr-counter
+                                                    compact
+                                                    name="residence-{{ $category->value }}-{{ $part }}"
+                                                    label="{{ $partLabel }} · {{ $category->label($municipalityName) }}"
+                                                />
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endforeach
                         </div>
 
-                        <div id="qr-foreign-country-wrap" class="mt-4 hidden">
-                            <label for="qr-foreign-country" class="mb-1 block text-xs font-semibold text-sand-700">Foreign guests · Home Country</label>
-                            <input id="qr-foreign-country" type="text" list="country-options" placeholder="e.g. Japan" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
+                        <div id="qr-origin-province-wrap" class="mt-3 hidden">
+                            <label for="qr-origin-province" class="mb-1 block text-xs font-semibold text-sand-700">Home Province <span class="font-normal text-sand-500">(optional)</span></label>
+                            <input id="qr-origin-province" type="text" list="province-options" maxlength="100" placeholder="e.g. Davao del Sur" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
+                        </div>
+
+                        <div id="qr-foreign-country-wrap" class="mt-3 hidden">
+                            <label for="qr-foreign-country" class="mb-1 block text-xs font-semibold text-sand-700">Country of Residence <span class="font-normal text-sand-500">(optional)</span></label>
+                            <input id="qr-foreign-country" type="text" list="country-options" maxlength="100" placeholder="e.g. Japan" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
+                        </div>
+
+                        {{-- One row per age group with a compact counter, like the
+                             residence rows — three full counters side by side are too
+                             narrow on a phone. --}}
+                        <h3 class="mt-4 text-xs font-semibold text-sand-700">Age groups <span class="font-normal text-sand-500">(optional)</span></h3>
+                        <div class="mt-2 overflow-hidden rounded-sm border border-sand-200">
+                            @foreach ([
+                                ['key' => 'adults', 'label' => 'Adults', 'caption' => '18 to 59'],
+                                ['key' => 'children', 'label' => 'Kids', 'caption' => 'Under 18'],
+                                ['key' => 'seniors', 'label' => 'Seniors', 'caption' => '60 & above'],
+                            ] as $row)
+                                <div @class(['grid grid-cols-[minmax(0,1fr)_auto] items-center', 'border-t border-sand-200' => ! $loop->first])>
+                                    <p class="min-w-0 px-3 py-2 text-xs leading-tight">
+                                        <span class="block font-semibold text-sand-900">{{ $row['label'] }}</span>
+                                        <span class="block text-[10px] text-sand-500">{{ $row['caption'] }}</span>
+                                    </p>
+                                    <div class="flex w-[6.5rem] justify-center py-2">
+                                        <x-lgu.qr-counter compact name="age-{{ $row['key'] }}" label="{{ $row['label'] }} ({{ $row['caption'] }})" />
+                                    </div>
+                                </div>
+                            @endforeach
                         </div>
 
                         <datalist id="province-options">
@@ -248,7 +226,7 @@
                         <i class="ti ti-circle-check text-3xl" aria-hidden="true"></i>
                     </span>
                     <p class="mt-4 font-display text-base font-bold text-sand-900">Registration Submitted</p>
-                    <p class="mt-1 text-sm text-sand-600">Thanks! Your visit to {{ $establishmentName }} has been logged.</p>
+                    <p class="mt-1 text-sm text-sand-600">Thanks! {{ $establishmentName }} will verify your registration.</p>
                     <p id="qr-success-summary" class="mt-3 rounded-sm bg-sand-50 px-3 py-1.5 text-sm font-semibold text-sand-800"></p>
 
                     {{-- Objective 4: only when this establishment accepts public

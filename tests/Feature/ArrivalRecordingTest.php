@@ -65,112 +65,117 @@ function arrivalRecordingCheckinListingFixture(): Listing
     return $listing;
 }
 
-// --- Counting rule: the companion grid includes the lead visitor, so total must be >= 1 ---
+/**
+ * A valid DTA-1 shaped payload for either recording path.
+ */
+function arrivalRecordingPayload(array $overrides = []): array
+{
+    return array_merge([
+        'visitType' => 'Daytour',
+        'totalVisitors' => 1,
+        'submissionKey' => (string) Str::uuid(),
+    ], $overrides);
+}
 
-test('the public self-checkin form rejects a submission with an all-zero headcount', function () {
+function arrivalRecordingQrPayload(array $overrides = []): array
+{
+    return arrivalRecordingPayload(array_merge(['visitorName' => 'Jane Doe', 'visitorContact' => '0912'], $overrides));
+}
+
+function arrivalRecordingStaffPayload(array $overrides = []): array
+{
+    return arrivalRecordingPayload(array_merge(['date' => now()->toDateString()], $overrides));
+}
+
+// --- Counting rule: the reported total is required and at least 1 (DOT DTA-1) ---
+
+test('the public self-checkin form rejects a submission with a zero total', function () {
     $listing = arrivalRecordingCheckinListingFixture();
 
-    $response = test()->postJson(route('checkin.store', $listing->lst_uuid), [
-        'visitorName' => 'Jane Doe',
-        'visitorContact' => '0912',
-        'visitType' => 'Daytour',
-        'male' => 0, 'female' => 0,
-    ]);
+    $response = test()->postJson(route('checkin.store', $listing->lst_uuid), arrivalRecordingQrPayload(['totalVisitors' => 0]));
 
-    $response->assertStatus(422);
+    $response->assertStatus(422)->assertJsonValidationErrors('totalVisitors');
     expect(Arrival::query()->where('lst_id', $listing->lst_id)->count())->toBe(0);
 });
 
-test('the staff Record Arrival form rejects a submission with an all-zero headcount', function () {
+test('the staff Record Arrival form rejects a submission with a zero total', function () {
     $listing = arrivalRecordingListingFixture();
     $user = arrivalRecordingStaffUser($listing);
 
-    $response = test()->actingAs($user)->postJson(route('establishment.arrivals.store'), [
-        'date' => now()->toDateString(),
-        'visitType' => 'Daytour',
-        'male' => 0, 'female' => 0,
-    ]);
+    $response = test()->actingAs($user)->postJson(route('establishment.arrivals.store'), arrivalRecordingStaffPayload(['totalVisitors' => 0]));
 
-    $response->assertStatus(422);
+    $response->assertStatus(422)->assertJsonValidationErrors('totalVisitors');
     expect(Arrival::query()->where('lst_id', $listing->lst_id)->count())->toBe(0);
 });
 
-test('party_size equals the grid sum with no lead-visitor offset, on both recording paths', function () {
+test('party_size is the reported total, not a sum of the breakdown, on both recording paths', function () {
     $listing = arrivalRecordingListingFixture();
     $user = arrivalRecordingStaffUser($listing);
 
-    test()->actingAs($user)->post(route('establishment.arrivals.store'), [
-        'date' => now()->toDateString(),
-        'visitType' => 'Daytour',
-        'male' => 2, 'female' => 1, 'adults' => 3, 'local' => 3,
-    ])->assertOk();
+    test()->actingAs($user)->postJson(route('establishment.arrivals.store'), arrivalRecordingStaffPayload([
+        'totalVisitors' => 5,
+        'residence' => ['this_mun' => ['male' => 2, 'female' => 1]],
+    ]))->assertOk();
 
     $staffArrival = Arrival::query()->where('lst_id', $listing->lst_id)->first();
-    expect($staffArrival->arr_party_size)->toBe(3);
+    expect($staffArrival->arr_party_size)->toBe(5)
+        ->and($staffArrival->arr_party_male)->toBe(2)
+        ->and($staffArrival->arr_party_female)->toBe(1);
 
-    test()->post(route('checkin.store', $listing->lst_uuid), [
-        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour',
-        'male' => 1, 'female' => 1, 'adults' => 2, 'foreign' => 2,
-    ])->assertOk();
+    test()->postJson(route('checkin.store', $listing->lst_uuid), arrivalRecordingQrPayload([
+        'totalVisitors' => 2,
+    ]))->assertOk();
 
     $selfCheckinArrival = Arrival::query()->where('lst_id', $listing->lst_id)->where('arr_source', 'self_checkin')->first();
     expect($selfCheckinArrival->arr_party_size)->toBe(2);
 });
 
-// --- Origin field validation ---
+// --- Breakdown validation ---
 
-test('a within-province origin place must be a Davao Oriental municipality, not a province', function () {
+test('a residence group cannot have more males and females than its own total', function () {
     $listing = arrivalRecordingCheckinListingFixture();
 
-    $response = test()->postJson(route('checkin.store', $listing->lst_uuid), [
-        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour',
-        'male' => 1, 'adults' => 1, 'local' => 1,
-        'localOriginScope' => 'within_province',
-        'localOriginPlace' => 'Davao del Sur',
-    ]);
+    $response = test()->postJson(route('checkin.store', $listing->lst_uuid), arrivalRecordingQrPayload([
+        'totalVisitors' => 5,
+        'residence' => ['other_prov' => ['male' => 2, 'female' => 2, 'total' => 3]],
+    ]));
 
-    $response->assertStatus(422);
-    $response->assertJsonValidationErrors('localOriginPlace');
+    $response->assertStatus(422)->assertJsonValidationErrors('residence.other_prov.total');
 });
 
-test('localOriginScope is rejected when there are no local guests in the party', function () {
+test('a home province is rejected when no Other Province visitors are counted', function () {
     $listing = arrivalRecordingCheckinListingFixture();
 
-    $response = test()->postJson(route('checkin.store', $listing->lst_uuid), [
-        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour',
-        'male' => 1, 'adults' => 1, 'foreign' => 1, 'local' => 0,
-        'localOriginScope' => 'within_province',
-    ]);
+    $response = test()->postJson(route('checkin.store', $listing->lst_uuid), arrivalRecordingQrPayload([
+        'residence' => ['this_mun' => ['female' => 1]],
+        'originProvince' => 'Davao del Sur',
+    ]));
 
-    $response->assertStatus(422);
-    $response->assertJsonValidationErrors('localOriginScope');
+    $response->assertStatus(422)->assertJsonValidationErrors('originProvince');
 });
 
-test('foreignCountry is rejected when there are no foreign guests in the party', function () {
+test('foreignCountry is rejected when no Foreign Country visitors are counted', function () {
     $listing = arrivalRecordingCheckinListingFixture();
 
-    $response = test()->postJson(route('checkin.store', $listing->lst_uuid), [
-        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour',
-        'male' => 1, 'adults' => 1, 'local' => 1, 'foreign' => 0,
+    $response = test()->postJson(route('checkin.store', $listing->lst_uuid), arrivalRecordingQrPayload([
+        'residence' => ['this_mun' => ['male' => 1]],
         'foreignCountry' => 'Japan',
-    ]);
+    ]));
 
-    $response->assertStatus(422);
-    $response->assertJsonValidationErrors('foreignCountry');
+    $response->assertStatus(422)->assertJsonValidationErrors('foreignCountry');
 });
 
-// --- Origin fields are saved on both recording paths ---
+// --- Origin names are saved on both recording paths ---
 
-test('origin fields are saved on the self-checkin path', function () {
+test('home province and country are saved on the self-checkin path', function () {
     $listing = arrivalRecordingCheckinListingFixture();
 
-    test()->post(route('checkin.store', $listing->lst_uuid), [
-        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour',
-        'male' => 1, 'female' => 1, 'adults' => 2, 'local' => 1, 'foreign' => 1,
-        'localOriginScope' => 'outside_province',
-        'localOriginPlace' => 'Davao del Sur',
+    test()->postJson(route('checkin.store', $listing->lst_uuid), arrivalRecordingQrPayload([
+        'totalVisitors' => 2,
+        'residence' => ['other_prov' => ['male' => 1], 'foreign' => ['female' => 1]],
+        'originProvince' => 'Davao del Sur',
         'foreignCountry' => 'Japan',
-    ])->assertOk();
+    ]))->assertOk();
 
     $arrival = Arrival::query()->where('lst_id', $listing->lst_id)->first();
     expect($arrival->arr_local_origin_scope)->toBe(ArrivalOriginScope::OutsideProvince);
@@ -178,22 +183,31 @@ test('origin fields are saved on the self-checkin path', function () {
     expect($arrival->arr_foreign_country)->toBe('Japan');
 });
 
-test('origin fields are saved on the staff recording path', function () {
+test('the DTA-1 residence grid and its derived totals are saved on the staff recording path', function () {
     $listing = arrivalRecordingListingFixture();
     $user = arrivalRecordingStaffUser($listing);
 
-    test()->actingAs($user)->post(route('establishment.arrivals.store'), [
-        'date' => now()->toDateString(),
-        'visitType' => 'Daytour',
-        'male' => 1, 'female' => 1, 'adults' => 2, 'local' => 1, 'foreign' => 1,
-        'localOriginScope' => 'within_province',
+    test()->actingAs($user)->postJson(route('establishment.arrivals.store'), arrivalRecordingStaffPayload([
+        'totalVisitors' => 6,
+        'residence' => [
+            'this_mun' => ['male' => 1, 'female' => 1],
+            'other_mun' => ['total' => 2],
+            'foreign' => ['male' => 1, 'female' => 0, 'total' => 1],
+        ],
         'foreignCountry' => 'South Korea',
-    ])->assertOk();
+    ]))->assertOk();
 
     $arrival = Arrival::query()->where('lst_id', $listing->lst_id)->first();
-    expect($arrival->arr_local_origin_scope)->toBe(ArrivalOriginScope::WithinProvince);
-    expect($arrival->arr_local_origin_place)->toBeNull();
-    expect($arrival->arr_foreign_country)->toBe('South Korea');
+    expect($arrival->arr_res_this_mun_total)->toBe(2)
+        ->and($arrival->arr_res_other_mun_male)->toBeNull()
+        ->and($arrival->arr_res_other_mun_total)->toBe(2)
+        ->and($arrival->arr_res_other_prov_total)->toBeNull()
+        ->and($arrival->arr_party_local)->toBe(4)
+        ->and($arrival->arr_party_foreign)->toBe(1)
+        ->and($arrival->arr_party_male)->toBe(2)
+        ->and($arrival->arr_party_female)->toBe(1)
+        ->and($arrival->arr_local_origin_place)->toBeNull()
+        ->and($arrival->arr_foreign_country)->toBe('South Korea');
 });
 
 // --- Encoder: every arrival keeps who encoded it (CLAUDE.md 2.4.4) ---
@@ -202,13 +216,9 @@ test('the staff recording path stores the encoding user, while self-checkin leav
     $listing = arrivalRecordingListingFixture();
     $user = arrivalRecordingStaffUser($listing);
 
-    test()->actingAs($user)->post(route('establishment.arrivals.store'), [
-        'date' => now()->toDateString(), 'visitType' => 'Daytour', 'male' => 1, 'adults' => 1, 'local' => 1,
-    ])->assertOk();
+    test()->actingAs($user)->postJson(route('establishment.arrivals.store'), arrivalRecordingStaffPayload())->assertOk();
 
-    test()->post(route('checkin.store', $listing->lst_uuid), [
-        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour', 'male' => 1, 'adults' => 1, 'local' => 1,
-    ])->assertOk();
+    test()->postJson(route('checkin.store', $listing->lst_uuid), arrivalRecordingQrPayload())->assertOk();
 
     $staffArrival = Arrival::query()->where('lst_id', $listing->lst_id)->where('arr_source', 'staff')->sole();
     $selfCheckinArrival = Arrival::query()->where('lst_id', $listing->lst_id)->where('arr_source', 'self_checkin')->sole();
@@ -223,55 +233,55 @@ test('an establishment staff user cannot record an arrival for another establish
     $otherListing = arrivalRecordingListingFixture(['lst_name' => 'Other Resort']);
     $owner = arrivalRecordingStaffUser($ownListing);
 
-    test()->actingAs($owner)->postJson(route('establishment.arrivals.store'), [
-        'date' => now()->toDateString(),
-        'visitType' => 'Daytour',
-        'male' => 1,
-        'adults' => 1,
-        'local' => 1,
+    test()->actingAs($owner)->postJson(route('establishment.arrivals.store'), arrivalRecordingStaffPayload([
         'listing_id' => $otherListing->lst_id,
+        'lst_id' => $otherListing->lst_id,
         'municipality_id' => $otherListing->mun_id,
         'establishment_id' => $otherListing->lst_id,
-    ])->assertOk();
+        'arr_status' => 'Approved',
+        'arr_source' => 'self_checkin',
+    ]))->assertOk();
 
     $arrival = Arrival::query()->sole();
 
     expect($arrival->lst_id)->toBe($ownListing->lst_id)
         ->and($arrival->lst_id)->not->toBe($otherListing->lst_id)
-        ->and($arrival->recorded_by)->toBe($owner->usr_id);
+        ->and($arrival->recorded_by)->toBe($owner->usr_id)
+        ->and($arrival->arr_source->value)->toBe('staff')
+        ->and($arrival->arr_status->value)->toBe('Recorded');
 });
 
-// --- Within Davao Oriental: municipality / city (Phase 3) ---
+// --- Within Davao Oriental: This / Other City/Municipality ---
 
-test('a within-province municipality is saved on both recording paths', function () {
+test('This and Other City/Municipality counts roll up into Philippine residents on both recording paths', function () {
     Municipality::query()->firstOrCreate(['mun_code' => 'MATI'], ['mun_name' => 'City of Mati']);
     $listing = arrivalRecordingListingFixture();
     $user = arrivalRecordingStaffUser($listing);
 
-    test()->actingAs($user)->post(route('establishment.arrivals.store'), [
-        'date' => now()->toDateString(), 'visitType' => 'Daytour', 'male' => 1, 'adults' => 1, 'local' => 1,
-        'localOriginScope' => 'within_province', 'localOriginPlace' => 'City of Mati',
-    ])->assertOk();
+    test()->actingAs($user)->postJson(route('establishment.arrivals.store'), arrivalRecordingStaffPayload([
+        'totalVisitors' => 3, 'residence' => ['this_mun' => ['male' => 1], 'other_mun' => ['female' => 2]],
+    ]))->assertOk();
 
-    test()->post(route('checkin.store', $listing->lst_uuid), [
-        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Overnight',
-        'female' => 1, 'adults' => 1, 'local' => 1,
-        'localOriginScope' => 'within_province', 'localOriginPlace' => 'City of Mati',
-    ])->assertOk();
+    test()->postJson(route('checkin.store', $listing->lst_uuid), arrivalRecordingQrPayload([
+        'visitType' => 'Overnight', 'totalVisitors' => 1, 'residence' => ['other_mun' => ['female' => 1]],
+    ]))->assertOk();
 
-    expect(Arrival::query()->where('lst_id', $listing->lst_id)->pluck('arr_local_origin_place')->all())
-        ->toBe(['City of Mati', 'City of Mati']);
+    expect(Arrival::query()->where('lst_id', $listing->lst_id)->orderBy('arr_id')->pluck('arr_party_local')->all())
+        ->toBe([3, 1]);
 });
 
-test('a within-province scope with no municipality is still accepted', function () {
+test('a group with no breakdown at all is accepted, and its breakdown stays not specified rather than zero', function () {
     $listing = arrivalRecordingCheckinListingFixture();
 
-    test()->postJson(route('checkin.store', $listing->lst_uuid), [
-        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour',
-        'male' => 1, 'adults' => 1, 'local' => 1, 'localOriginScope' => 'within_province',
-    ])->assertOk();
+    test()->postJson(route('checkin.store', $listing->lst_uuid), arrivalRecordingQrPayload(['totalVisitors' => 4]))->assertOk();
 
-    expect(Arrival::query()->where('lst_id', $listing->lst_id)->sole()->arr_local_origin_place)->toBeNull();
+    $arrival = Arrival::query()->where('lst_id', $listing->lst_id)->sole();
+    expect($arrival->arr_party_size)->toBe(4)
+        ->and($arrival->arr_party_male)->toBeNull()
+        ->and($arrival->arr_party_local)->toBeNull()
+        ->and($arrival->arr_party_adults)->toBeNull()
+        ->and($arrival->arr_res_this_mun_total)->toBeNull()
+        ->and($arrival->arr_local_origin_place)->toBeNull();
 });
 
 test('the Top Origin Provinces breakdown never lists a within-province municipality', function () {
@@ -288,17 +298,15 @@ test('the Top Origin Provinces breakdown never lists a within-province municipal
     expect($arrBreakdown['outsideProvince'])->toBe(3);
 });
 
-test('a headcount above the per-field maximum is rejected on both paths', function () {
+test('a count above the per-field maximum is rejected on both paths', function () {
     $listing = arrivalRecordingListingFixture();
     $user = arrivalRecordingStaffUser($listing);
 
-    test()->actingAs($user)->postJson(route('establishment.arrivals.store'), [
-        'date' => now()->toDateString(), 'visitType' => 'Daytour', 'male' => 1000,
-    ])->assertJsonValidationErrors('male');
+    test()->actingAs($user)->postJson(route('establishment.arrivals.store'), arrivalRecordingStaffPayload(['totalVisitors' => 1000]))
+        ->assertJsonValidationErrors('totalVisitors');
 
-    test()->postJson(route('checkin.store', $listing->lst_uuid), [
-        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour', 'male' => 1000,
-    ])->assertJsonValidationErrors('male');
+    test()->postJson(route('checkin.store', $listing->lst_uuid), arrivalRecordingQrPayload(['residence' => ['this_mun' => ['male' => 1000]]]))
+        ->assertJsonValidationErrors('residence.this_mun.male');
 
     expect(Arrival::query()->where('lst_id', $listing->lst_id)->count())->toBe(0);
 });

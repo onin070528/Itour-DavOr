@@ -138,6 +138,18 @@
             text-align: left;
         }
 
+        /* With the three "Not Specified" columns (14 in all) the table must
+           still fit the A4 width in DomPDF, so it gets a smaller type size
+           and tighter cells. */
+        table.report-table.report-table--wide {
+            font-size: 7.5pt;
+        }
+
+        table.report-table.report-table--wide th,
+        table.report-table.report-table--wide td {
+            padding: 2px 2px;
+        }
+
         tr.category-row td {
             background: #f0f0f0;
             font-weight: bold;
@@ -147,6 +159,12 @@
         tr.subtotal-row td {
             font-weight: bold;
             background: #fafafa;
+        }
+
+        .unspecified-note {
+            margin: 4px 0 0;
+            font-size: 8.5px;
+            color: #555;
         }
 
         tr.grand-total-row td {
@@ -386,69 +404,66 @@
         </div>
     @endif
 
+    @php
+        // "Not specified" columns only when the report has an unspecified
+        // part (DOT DTA-1: the total must be reported; sex and residence are
+        // optional) — older reports and frozen snapshots render unchanged.
+        $showUnspecified = \App\Support\OfficialReportBuilder::hasUnspecified($report);
+    @endphp
     <div class="report-table-wrap">
-    <table class="report-table">
+    <table @class(['report-table', 'report-table--wide' => $showUnspecified])>
         <thead>
             <tr>
-                <th rowspan="2" style="width: 22%;">Establishment</th>
-                <th colspan="3">Visitors</th>
-                <th colspan="3">Age Group</th>
-                <th colspan="2">Classification</th>
+                <th rowspan="2" style="width: {{ $showUnspecified ? '18%' : '22%' }};">Establishment</th>
+                <th colspan="{{ $showUnspecified ? 4 : 3 }}">Visitors</th>
+                <th colspan="{{ $showUnspecified ? 4 : 3 }}">Age Group</th>
+                <th colspan="{{ $showUnspecified ? 3 : 2 }}">Classification</th>
             </tr>
             <tr>
                 <th>Male</th>
                 <th>Female</th>
+                @if ($showUnspecified)
+                    <th>Not Specified</th>
+                @endif
                 <th>Total</th>
                 <th>Adults</th>
                 <th>Children</th>
                 <th>Seniors</th>
+                @if ($showUnspecified)
+                    <th>Not Specified</th>
+                @endif
                 <th>Local</th>
                 <th>Foreign</th>
+                @if ($showUnspecified)
+                    <th>Not Specified</th>
+                @endif
             </tr>
         </thead>
         <tbody>
             @foreach ($report['groups'] as $category => $group)
                 <tr class="category-row">
-                    <td colspan="9">{{ $category }}</td>
+                    <td colspan="{{ $showUnspecified ? 12 : 9 }}">{{ $category }}</td>
                 </tr>
                 @foreach ($group['rows'] as $row)
                     <tr>
                         <td class="establishment-name">{{ $row['establishment'] }}</td>
-                        <td>{{ $row['male'] }}</td>
-                        <td>{{ $row['female'] }}</td>
-                        <td>{{ $row['total'] }}</td>
-                        <td>{{ $row['adults'] }}</td>
-                        <td>{{ $row['children'] }}</td>
-                        <td>{{ $row['seniors'] }}</td>
-                        <td>{{ $row['local'] }}</td>
-                        <td>{{ $row['foreign'] }}</td>
+                        @include('pdf.partials.report-cells', ['row' => $row, 'showUnspecified' => $showUnspecified])
                     </tr>
                 @endforeach
                 <tr class="subtotal-row">
                     <td class="establishment-name">Subtotal — {{ $category }}</td>
-                    <td>{{ $group['subtotal']['male'] }}</td>
-                    <td>{{ $group['subtotal']['female'] }}</td>
-                    <td>{{ $group['subtotal']['total'] }}</td>
-                    <td>{{ $group['subtotal']['adults'] }}</td>
-                    <td>{{ $group['subtotal']['children'] }}</td>
-                    <td>{{ $group['subtotal']['seniors'] }}</td>
-                    <td>{{ $group['subtotal']['local'] }}</td>
-                    <td>{{ $group['subtotal']['foreign'] }}</td>
+                    @include('pdf.partials.report-cells', ['row' => $group['subtotal'], 'showUnspecified' => $showUnspecified])
                 </tr>
             @endforeach
             <tr class="grand-total-row">
                 <td class="establishment-name">GRAND TOTAL</td>
-                <td>{{ $report['grand_total']['male'] }}</td>
-                <td>{{ $report['grand_total']['female'] }}</td>
-                <td>{{ $report['grand_total']['total'] }}</td>
-                <td>{{ $report['grand_total']['adults'] }}</td>
-                <td>{{ $report['grand_total']['children'] }}</td>
-                <td>{{ $report['grand_total']['seniors'] }}</td>
-                <td>{{ $report['grand_total']['local'] }}</td>
-                <td>{{ $report['grand_total']['foreign'] }}</td>
+                @include('pdf.partials.report-cells', ['row' => $report['grand_total'], 'showUnspecified' => $showUnspecified])
             </tr>
         </tbody>
     </table>
+    @if ($showUnspecified)
+        <p class="unspecified-note">Not Specified: visitors included in the reported Total whose sex, age group, or residence was not recorded. Per DOT Form DTA-1, the total number must be reported; sex and residence entries are optional.</p>
+    @endif
 
     </div>
 

@@ -57,20 +57,66 @@ final class ManualReportForm
         return array_merge(...array_values(self::groups()));
     } // end fields
 
+    /** The reported total (DOT DTA-1: "Total number must be reported"). */
+    public const TOTAL_FIELD = 'total_visitors';
+
+    /** Upper bound for any monthly figure. */
+    public const MAX_FIGURE = 1000000;
+
     /**
-     * Server-side rules: every field is a required whole number.
+     * Server-side rules for the breakdown fields: each is optional (blank =
+     * not specified on the paper report) and, when given, a whole number.
      *
      * @return array<string, array<int, string>>
      */
     public static function rules(): array
     {
-        return array_map(fn () => ['required', 'integer', 'min:0', 'max:1000000'], self::fields());
+        return array_map(fn () => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_FIGURE], self::fields());
     } // end rules
 
     /**
-     * The mar_party_* columns to store from validated input, plus
-     * mar_total_visitors — derived on the server (Male + Female, the same
-     * rule as a digital report), never typed in.
+     * The reported total is required on its own — it is never derived from
+     * a (possibly incomplete) breakdown.
+     *
+     * @return array<int, string>
+     */
+    public static function totalRules(): array
+    {
+        return ['required', 'integer', 'min:0', 'max:'.self::MAX_FIGURE];
+    } // end totalRules
+
+    /**
+     * D4: a breakdown group may add up to less than the total (the rest is
+     * "Not Specified" on the official report) but never to more. Shared by
+     * Manual Entry and the LGU correction form.
+     *
+     * @param  array<string, mixed>  $arrValues  validated input keyed like fields() plus TOTAL_FIELD
+     * @return array<string, string> first field of each offending group => message
+     */
+    public static function breakdownErrors(array $arrValues): array
+    {
+        $intTotal = (int) ($arrValues[self::TOTAL_FIELD] ?? 0);
+        $arrErrors = [];
+
+        foreach (self::groups() as $arrFields) {
+            $intSum = 0;
+
+            foreach (array_keys($arrFields) as $strField) {
+                $intSum += (int) ($arrValues[$strField] ?? 0);
+            } // end foreach field
+
+            if ($intSum > $intTotal) {
+                $arrErrors[array_key_first($arrFields)] = implode(' + ', $arrFields)." ({$intSum}) is more than the Total Visitors ({$intTotal}).";
+            }
+        } // end foreach group
+
+        return $arrErrors;
+    } // end breakdownErrors
+
+    /**
+     * The mar_* columns to store from validated input: the reported total
+     * as typed, and each breakdown figure (a blank one is stored as 0 known
+     * visitors, so the official report shows the rest as Not Specified).
      *
      * @param  array<string, mixed>  $arrValidated
      * @return array<string, int>
@@ -80,10 +126,10 @@ final class ManualReportForm
         $arrFigures = [];
 
         foreach (array_keys(self::fields()) as $strColumn) {
-            $arrFigures['mar_'.$strColumn] = (int) $arrValidated[$strColumn];
+            $arrFigures['mar_'.$strColumn] = (int) ($arrValidated[$strColumn] ?? 0);
         }
 
-        $arrFigures['mar_total_visitors'] = $arrFigures['mar_party_male'] + $arrFigures['mar_party_female'];
+        $arrFigures['mar_total_visitors'] = (int) $arrValidated[self::TOTAL_FIELD];
 
         return $arrFigures;
     } // end figures

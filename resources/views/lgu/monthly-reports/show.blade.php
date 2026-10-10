@@ -185,7 +185,7 @@
                             <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_date->format('M j, Y') }}</td>
                             <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_visit_type ?? '—' }}</td>
                             <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_party_size }}</td>
-                            <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_source === \App\Enums\ArrivalSource::SelfCheckin ? 'QR Self Check-in' : 'Front Desk' }}</td>
+                            <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_source?->label() ?? '—' }}</td>
                         </tr>
                     @endforeach
                 </tbody>
