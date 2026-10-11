@@ -8,6 +8,7 @@
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
 
+use App\Models\MunicipalReport;
 use App\Support\MonthlyReportReminder;
 use Carbon\CarbonImmutable;
 
@@ -35,9 +36,43 @@ test('no reminder once the month has been submitted', function () {
     $objListing = makeEstablishmentListing('City of Mati', 'MATI', 'Botanika Resort');
     $objUser = makeEstablishmentUser($objListing);
 
+    // Save Draft -> Submit, the same two steps the establishment follows.
+    test()->actingAs($objUser)->post(route('establishment.arrivals.monthly.draft'), ['period_month' => '2026-09']);
     test()->actingAs($objUser)->post(route('establishment.arrivals.monthly.submit'), ['period_month' => '2026-09']);
 
     expect(MonthlyReportReminder::forListing($objListing, CarbonImmutable::parse('2026-10-16')))->toBeNull();
+});
+
+test('an LGU is reminded about the 15th deadline until its municipal report reaches the PTO', function () {
+    $objListing = makeEstablishmentListing('City of Mati', 'MATI', 'Botanika Resort');
+    $intMunicipalityId = $objListing->mun_id;
+
+    expect(MonthlyReportReminder::forMunicipality($intMunicipalityId, CarbonImmutable::parse('2026-10-11')))->toBeNull();
+    expect(MonthlyReportReminder::forMunicipality($intMunicipalityId, CarbonImmutable::parse('2026-10-13'))['stage'])->toBe('upcoming');
+    expect(MonthlyReportReminder::forMunicipality($intMunicipalityId, CarbonImmutable::parse('2026-10-15'))['stage'])->toBe('due');
+    expect(MonthlyReportReminder::forMunicipality($intMunicipalityId, CarbonImmutable::parse('2026-10-20'))['stage'])->toBe('overdue');
+
+    MunicipalReport::query()->create([
+        'mrp_municipality' => 'City of Mati',
+        'mun_id' => $intMunicipalityId,
+        'mrp_period_start' => '2026-09-01',
+        'mrp_period_end' => '2026-09-30',
+        'mrp_total_arrivals' => 10,
+        'mrp_status' => MunicipalReport::STATUS_SUBMITTED,
+    ]);
+
+    expect(MonthlyReportReminder::forMunicipality($intMunicipalityId, CarbonImmutable::parse('2026-10-20')))->toBeNull();
+});
+
+test('the reminder command also notifies LGU users once per stage', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-10-15 08:00'));
+    $objListing = makeEstablishmentListing('City of Mati', 'MATI', 'Botanika Resort');
+    $objLgu = makeLguUser($objListing->municipalityRecord);
+
+    test()->artisan('reports:send-reminders')->assertSuccessful();
+    test()->artisan('reports:send-reminders')->assertSuccessful();
+
+    expect($objLgu->notifications()->count())->toBe(1);
 });
 
 test('the reminder modal shows once per session on an establishment page', function () {

@@ -13,10 +13,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Announcement;
 use App\Models\Category;
+use App\Models\Feedback;
+use App\Models\QrFeedback;
 use App\Support\DirectionsLink;
 use App\Support\TourismCatalog;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Throwable;
 
 class LandingController extends Controller
 {
@@ -37,8 +41,8 @@ class LandingController extends Controller
      *
      * The Signature Experiences showcase (a curated mix of destinations and
      * establishments) comes from TourismCatalog, the single source of truth
-     * shared with the /explore hub. Reviews are static frontend mock data —
-     * shaped to match what an API resource will eventually return.
+     * shared with the /explore hub. Tourist feedback comes from the database
+     * (see _touristFeedback()).
      *
      * `moreExperiences` holds every other Active listing, rendered hidden
      * and revealed in place by the showcase's "Explore all" toggle.
@@ -58,7 +62,71 @@ class LandingController extends Controller
             'featuredEstablishments' => TourismCatalog::featuredEstablishments(4),
             'municipalities' => TourismCatalog::municipalities(),
             'announcements' => Announcement::query()->currentlyVisible()->limit(5)->get(),
+            'touristFeedback' => $this->_touristFeedback(),
         ]);
+    }
+
+    /**
+     * Recent tourist feedback for the landing page, merged from both
+     * feedback tables: QR-form feedback and analyzed analytics feedback.
+     * Each item carries its star rating for the card (analytics feedback
+     * has none). Only feedback about publicly
+     * visible listings is used, and only the comment, rating, listing name
+     * and visit month are returned — never the tourist's name, email, or
+     * any internal field. A failure returns an empty list so the landing
+     * page keeps working.
+     *
+     * @return array<int, array{text: string, rating: ?int, listing: string, visited: ?string, at: int}>
+     */
+    private function _touristFeedback(): array
+    {
+        $intLimit = 12;
+        $intTextLength = 220;
+
+        try {
+            $arrQrFeedback = QrFeedback::query()
+                ->with('listing:lst_id,lst_name')
+                ->whereHas('listing', fn ($objQuery) => $objQuery->publiclyVisible())
+                ->whereNotNull('fbk_rating')
+                ->whereNotNull('fbk_text')
+                ->where('fbk_text', '!=', '')
+                ->latest('fbk_created_at')
+                ->limit($intLimit)
+                ->get()
+                ->map(fn (QrFeedback $objFeedback) => [
+                    'text' => Str::limit(trim($objFeedback->fbk_text), $intTextLength),
+                    'rating' => $objFeedback->fbk_rating,
+                    'listing' => $objFeedback->listing->lst_name,
+                    'visited' => $objFeedback->fbk_visit_date?->format('F Y'),
+                    'at' => $objFeedback->fbk_created_at->getTimestamp(),
+                ]);
+
+            $arrAnalyticsFeedback = Feedback::query()
+                ->with('listing:lst_id,lst_name')
+                ->analyzed()
+                ->whereHas('listing', fn ($objQuery) => $objQuery->publiclyVisible())
+                ->latest('fbk_created_at')
+                ->limit($intLimit)
+                ->get()
+                ->map(fn (Feedback $objFeedback) => [
+                    'text' => Str::limit(trim($objFeedback->fbk_translated_text ?: $objFeedback->fbk_original_text), $intTextLength),
+                    'rating' => null,
+                    'listing' => $objFeedback->listing->lst_name,
+                    'visited' => $objFeedback->fbk_visit_date?->format('F Y'),
+                    'at' => $objFeedback->fbk_created_at->getTimestamp(),
+                ]);
+
+            return $arrQrFeedback->concat($arrAnalyticsFeedback)
+                ->filter(fn (array $arrItem) => $arrItem['text'] !== '')
+                ->sortByDesc('at')
+                ->take($intLimit)
+                ->values()
+                ->all();
+        } catch (Throwable $objError) {
+            report($objError);
+
+            return [];
+        }
     }
 
     /**

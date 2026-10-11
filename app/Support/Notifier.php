@@ -46,6 +46,22 @@ class Notifier
     }
 
     /**
+     * Sends a notice to every active account of the given roles (for example
+     * a PTO announcement to all LGU and establishment users).
+     *
+     * @param  array<int, UserRole>  $arrRoles
+     * @param  array<string, mixed>  $arrExtra
+     */
+    public static function toRoles(array $arrRoles, string $strKind, string $strMessage, ?string $strUrl = null, string $strIcon = 'ti-bell', array $arrExtra = []): void
+    {
+        User::query()
+            ->whereIn('usr_role', $arrRoles)
+            ->where('usr_status', 'Active')
+            ->get()
+            ->each(fn (User $objUser) => $objUser->notify(new SystemNotice($strKind, $strMessage, $strUrl, $strIcon, $arrExtra)));
+    }
+
+    /**
      * @param  array<string, mixed>  $arrExtra
      */
     public static function toEstablishment(Listing $objListing, string $strKind, string $strMessage, ?string $strUrl = null, string $strIcon = 'ti-bell', array $arrExtra = []): void

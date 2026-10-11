@@ -309,7 +309,7 @@ class MonthlyReportsController extends PtoController
      */
     private function abortIfUnbalanced(array $arrData): void
     {
-        $objRows = $arrData['groups']->flatMap(fn (array $arrGroup) => $arrGroup['rows']);
+        $objRows = collect($arrData['groups'])->flatMap(fn (array $arrGroup) => $arrGroup['rows']);
         $arrErrors = OfficialReportBuilder::validateColumnSums($objRows);
 
         abort_if($arrErrors !== [], 422, 'This report cannot be generated until its Male/Female, Adults/Children/Seniors, and Local/Foreign columns all add up to the Total for every establishment: '.implode(' ', $arrErrors));

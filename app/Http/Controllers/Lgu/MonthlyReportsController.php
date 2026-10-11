@@ -156,7 +156,7 @@ class MonthlyReportsController extends LguController
         $arrReportData = $this->_municipalReportData($objUser, $dtMonth, $arrSummary);
 
         $arrBalanceErrors = OfficialReportBuilder::validateColumnSums(
-            $arrReportData['groups']->flatMap(fn (array $arrGroup) => $arrGroup['rows'])
+            collect($arrReportData['groups'])->flatMap(fn (array $arrGroup) => $arrGroup['rows'])
         );
 
         $objHistory = $arrSummary['municipalReport']
@@ -510,6 +510,17 @@ class MonthlyReportsController extends LguController
             $monthlyArrivalReport->lst_id,
         );
 
+        $monthlyArrivalReport->loadMissing('listing');
+        if ($monthlyArrivalReport->listing) {
+            Notifier::toEstablishment(
+                $monthlyArrivalReport->listing,
+                'monthly-report-returned',
+                "Your {$monthlyArrivalReport->mar_period_month->format('F Y')} monthly report was returned by your LGU for correction: {$arrData['remarks']}",
+                route('establishment.arrivals.monthly.show', $monthlyArrivalReport),
+                'ti-arrow-back-up',
+            );
+        }
+
         return redirect()->route('lgu.monthlyReports.show', $monthlyArrivalReport)
             ->with('toast', 'Report returned to the establishment for correction.');
     } // end returnForCorrection
@@ -829,7 +840,13 @@ class MonthlyReportsController extends LguController
     {
         return Listing::query()
             ->visibleTo($objUser)
-            ->where('lst_category', '!=', 'destinations')
+            // A destination records arrivals and submits its own monthly
+            // report (Listing::requiresArrivalRecords()), so it is listed once
+            // it has a report; otherwise its report would be dropped from the
+            // municipal counts and the LGU could never submit to PTO.
+            ->where(fn ($objQuery) => $objQuery
+                ->where('lst_category', '!=', 'destinations')
+                ->orWhereHas('monthlyArrivalReports'))
             ->with('categoryRecord')
             ->orderBy('lst_name')
             ->get();

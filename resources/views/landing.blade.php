@@ -104,6 +104,48 @@
         </div>
     </section>
 
+    {{-- What tourists say: recent feedback about public listings
+         (LandingController::_touristFeedback()), each card showing its
+         star rating. Hidden when none. --}}
+    @if (count($touristFeedback) > 0)
+        <section id="feedback" class="border-y border-sand-200 bg-sand-100">
+            <div class="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+                <x-section-heading
+                    eyebrow="Tourist Feedback"
+                    description="Recent experiences shared by visitors across Davao Oriental."
+                >
+                    What tourists are saying
+                </x-section-heading>
+
+                <div class="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                    @foreach ($touristFeedback as $feedback)
+                        <figure class="flex flex-col rounded-lg border border-sand-200 bg-sand-0 p-6">
+                            {{-- Star rating inside the card (QR-form feedback only;
+                                 analytics feedback has no star rating). --}}
+                            @if ($feedback['rating'])
+                                <div class="flex items-center gap-2">
+                                    <div class="flex gap-0.5 text-lg text-accent-500" role="img" aria-label="{{ $feedback['rating'] }} out of 5 stars">
+                                        @for ($i = 1; $i <= 5; $i++)
+                                            <i class="ti {{ $i <= $feedback['rating'] ? 'ti-star-filled' : 'ti-star' }}" aria-hidden="true"></i>
+                                        @endfor
+                                    </div>
+                                    <span class="text-xs font-semibold text-sand-700">{{ $feedback['rating'] }}/5</span>
+                                </div>
+                            @endif
+                            <blockquote class="mt-3 flex-1 text-sm text-sand-700">“{{ $feedback['text'] }}”</blockquote>
+                            <figcaption class="mt-4 text-xs text-sand-600">
+                                <span class="font-semibold text-sand-900">{{ $feedback['listing'] }}</span>
+                                @if ($feedback['visited'])
+                                    · Visited {{ $feedback['visited'] }}
+                                @endif
+                            </figcaption>
+                        </figure>
+                    @endforeach
+                </div>
+            </div>
+        </section>
+    @endif
+
     {{-- Behind iTOUR --}}
     <section id="about" class="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 lg:px-8">
         <div class="flex h-11 w-11 items-center justify-center rounded-md bg-primary-100">

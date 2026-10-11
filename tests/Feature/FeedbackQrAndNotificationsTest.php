@@ -117,10 +117,22 @@ test('the monthly report workflow notifies LGU, establishment and PTO in turn', 
     $objEstablishment = makeEstablishmentUser($objListing);
     $objPto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
 
+    test()->actingAs($objEstablishment)->post(route('establishment.arrivals.monthly.draft'), ['period_month' => '2026-09']);
     test()->actingAs($objEstablishment)->post(route('establishment.arrivals.monthly.submit'), ['period_month' => '2026-09']);
     expect($objLgu->unreadNotifications()->count())->toBe(1);
 
+    // Returned for correction: the establishment is told, with the remarks.
     $objReport = MonthlyArrivalReport::query()->sole();
+    test()->actingAs($objLgu)->patch(route('lgu.monthlyReports.review', $objReport));
+    test()->actingAs($objLgu)->patch(route('lgu.monthlyReports.return', $objReport), ['remarks' => 'Please recheck the foreign guests.']);
+    expect($objEstablishment->unreadNotifications()->count())->toBe(1);
+    expect($objEstablishment->unreadNotifications()->first()->data['message'])->toContain('Please recheck the foreign guests.');
+
+    // Resubmitted, then verified: the establishment is told it is going to the PTO.
+    test()->actingAs($objEstablishment)->post(route('establishment.arrivals.monthly.draft'), ['period_month' => '2026-09']);
+    test()->actingAs($objEstablishment)->post(route('establishment.arrivals.monthly.submit'), ['period_month' => '2026-09']);
+    $objEstablishment->unreadNotifications->markAsRead();
+    test()->actingAs($objLgu)->patch(route('lgu.monthlyReports.review', $objReport));
     test()->actingAs($objLgu)->patch(route('lgu.monthlyReports.verify', $objReport));
     expect($objEstablishment->unreadNotifications()->count())->toBe(1);
     expect($objReport->fresh()->mar_status)->toBe(MonthlyReportStatus::Verified);

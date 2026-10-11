@@ -4,8 +4,9 @@
  * iTOUR — Davao Oriental Tourism Information System
  *
  * Purpose: Daily job that puts a bell notification in front of every
- * establishment whose last-month report is almost due (3 days before the
- * 15th), due, or overdue. Each stage notifies once (overdue: once a week).
+ * establishment (report to its LGU) and every LGU user (municipal report to
+ * the PTO) whose last-month report is almost due (3 days before the 15th),
+ * due, or overdue. Each stage notifies once (overdue: once a week).
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
@@ -40,36 +41,65 @@ class SendMonthlyReportReminders extends Command
                 }
 
                 $arrReminder = MonthlyReportReminder::forListing($objUser->establishment, $dtmToday);
+
+                if ($arrReminder && $this->_notifyOnce($objUser, $arrReminder, $dtmToday, 'your LGU', route('establishment.arrivals.monthly'))) {
+                    $intSent++;
+                }
+            });
+
+        // LGU users: the municipal report is due to the PTO on the same 15th.
+        User::query()
+            ->where('usr_role', UserRole::Lgu)
+            ->whereNotNull('mun_id')
+            ->each(function (User $objUser) use ($dtmToday, &$intSent) {
+                $arrReminder = MonthlyReportReminder::forMunicipality($objUser->mun_id, $dtmToday);
+
                 if (! $arrReminder) {
                     return;
                 }
 
-                $strMonth = $arrReminder['period']->format('F Y');
-                $strDedupe = 'report-reminder:'.$arrReminder['period']->format('Y-m').':'.$arrReminder['stage']
-                    .($arrReminder['stage'] === 'overdue' ? ':'.$dtmToday->format('o-W') : '');
+                $strUrl = route('lgu.monthlyReports.municipal.show', $arrReminder['period']->format('Y-m'));
 
-                if ($objUser->notifications()->where('data', 'like', '%"dedupe":"'.$strDedupe.'"%')->exists()) {
-                    return;
+                if ($this->_notifyOnce($objUser, $arrReminder, $dtmToday, 'the PTO', $strUrl)) {
+                    $intSent++;
                 }
-
-                $strMessage = match ($arrReminder['stage']) {
-                    'upcoming' => "Reminder: your {$strMonth} report is due on {$arrReminder['due']->format('F j')} — send it to your LGU.",
-                    'due' => "Your {$strMonth} report is due today. Please send it to your LGU.",
-                    default => "Your {$strMonth} report is overdue. Please send it to your LGU now.",
-                };
-
-                $objUser->notify(new SystemNotice(
-                    'report-reminder',
-                    $strMessage,
-                    route('establishment.arrivals.monthly'),
-                    'ti-alert-triangle',
-                    ['dedupe' => $strDedupe],
-                ));
-                $intSent++;
             });
 
         $this->info("Sent {$intSent} reminder(s).");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Sends one reminder bell notification unless the same stage was
+     * already sent (overdue repeats weekly). True when one was sent.
+     *
+     * @param  array{stage: string, period: CarbonImmutable, due: CarbonImmutable, daysLeft: int}  $arrReminder
+     */
+    private function _notifyOnce(User $objUser, array $arrReminder, CarbonImmutable $dtmToday, string $strRecipient, string $strUrl): bool
+    {
+        $strMonth = $arrReminder['period']->format('F Y');
+        $strDedupe = 'report-reminder:'.$arrReminder['period']->format('Y-m').':'.$arrReminder['stage']
+            .($arrReminder['stage'] === 'overdue' ? ':'.$dtmToday->format('o-W') : '');
+
+        if ($objUser->notifications()->where('data', 'like', '%"dedupe":"'.$strDedupe.'"%')->exists()) {
+            return false;
+        }
+
+        $strMessage = match ($arrReminder['stage']) {
+            'upcoming' => "Reminder: the {$strMonth} report is due on {$arrReminder['due']->format('F j')} — send it to {$strRecipient}.",
+            'due' => "The {$strMonth} report is due today. Please send it to {$strRecipient}.",
+            default => "The {$strMonth} report is overdue. Please send it to {$strRecipient} now.",
+        };
+
+        $objUser->notify(new SystemNotice(
+            'report-reminder',
+            $strMessage,
+            $strUrl,
+            'ti-alert-triangle',
+            ['dedupe' => $strDedupe],
+        ));
+
+        return true;
     }
 }

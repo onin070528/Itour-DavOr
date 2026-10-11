@@ -12,7 +12,9 @@
 
 namespace App\Http\Controllers\Pto;
 
+use App\Enums\UserRole;
 use App\Models\Announcement;
+use App\Support\Notifier;
 use App\Support\OperationLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -92,6 +94,16 @@ class AnnouncementsController extends PtoController
         }
 
         OperationLogger::updated($objRequest->user(), 'announcement', $announcement->ann_id, null, null, OperationLogger::diff($arrBefore, $announcement));
+
+        if ($announcement->ann_is_published) {
+            Notifier::toRoles(
+                [UserRole::Lgu, UserRole::Establishment],
+                'pto-announcement',
+                "PTO {$announcement->ann_type}: {$announcement->ann_title}",
+                null,
+                'ti-speakerphone',
+            );
+        }
 
         return back()->with('toast', $announcement->ann_is_published ? "{$announcement->ann_title} published." : "{$announcement->ann_title} unpublished.");
     }
