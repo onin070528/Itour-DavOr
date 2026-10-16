@@ -30,23 +30,25 @@
     }
     $legacyLocalCount = $isLegacyRecord ? (int) $arrival->arr_party_local : 0;
 
+    // The residence section starts closed, except when editing a record
+    // that already has figures in it (so nothing recorded is hidden). Age
+    // groups are no longer asked for; an edit keeps any stored ones.
+    $hasResidenceValues = collect($initialResidence)->flatten()->contains(fn ($value) => $value !== '') || $legacyLocalCount > 0;
+
     $formConfig = [
         'actionUrl' => $formAction,
         'method' => $isEdit ? 'PUT' : 'POST',
         'isEdit' => $isEdit,
         'reasonRequired' => $isQrEdit,
         'defaultDate' => now()->toDateString(),
+        'openSections' => ['residence' => $hasResidenceValues],
+        'residenceLabels' => collect($residenceCategories)->mapWithKeys(fn ($category) => [$category->value => $category->label($municipalityName)])->all(),
         'initial' => [
             'date' => $isEdit ? $arrival->arr_date->toDateString() : now()->toDateString(),
             'leadVisitorName' => $isEdit ? (string) $arrival->arr_visitor_name : '',
             'visitType' => $isEdit && $arrival->arr_visit_type ? $arrival->arr_visit_type : 'Daytour',
             'total' => $isEdit ? $countValue($arrival->arr_party_size) : '',
             'residence' => $initialResidence,
-            'ages' => [
-                'adults' => $isEdit ? $countValue($arrival->arr_party_adults) : '',
-                'children' => $isEdit ? $countValue($arrival->arr_party_children) : '',
-                'seniors' => $isEdit ? $countValue($arrival->arr_party_seniors) : '',
-            ],
             'originProvince' => $isEdit && $arrival->arr_local_origin_scope === \App\Enums\ArrivalOriginScope::OutsideProvince ? (string) $arrival->arr_local_origin_place : '',
             'foreignCountry' => $isEdit ? (string) $arrival->arr_foreign_country : '',
         ],
@@ -90,7 +92,7 @@
 
         @if ($legacyLocalCount > 0)
             <div class="mb-4 rounded-md border border-warning bg-warning-bg px-4 py-3 text-sm text-sand-900">
-                This older record listed {{ $legacyLocalCount }} Philippine {{ str('resident')->plural($legacyLocalCount) }} without a DTA-1 residence category. Enter them under the right category below, or they will be saved as Not Specified.
+                This older record listed {{ $legacyLocalCount }} Philippine {{ str('resident')->plural($legacyLocalCount) }} without a place-of-residence group. Enter them under the right group in "Where the visitors live" below, or they will be saved as Not Specified.
             </div>
         @endif
 
@@ -98,6 +100,26 @@
              left column's height, so the sticky summary stays pinned. --}}
         <form @submit.prevent="submit" x-ref="form" novalidate class="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div class="flex min-w-0 flex-col gap-6 lg:col-span-8">
+                {{-- Total Visitors: the one number that must be entered (DOT: "Total number must be reported"). --}}
+                <section class="rounded-md border-2 border-primary-700 bg-sand-0 p-5 shadow-sm" aria-labelledby="total-heading">
+                    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                        <div>
+                            <h2 id="total-heading" class="font-display text-base font-bold text-sand-900">Total Visitors <span class="text-danger" aria-hidden="true">*</span><span class="sr-only"> (required)</span></h2>
+                            <p id="total-help" class="mt-0.5 text-xs text-sand-500">Count everyone in the group, including the lead visitor. This is the only number you must enter.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" @click="stepTotal(-1)" class="flex h-10 w-10 items-center justify-center rounded-sm border border-sand-300 text-sand-700 hover:border-primary-300 hover:text-primary-700" aria-label="Decrease total visitors">
+                                <i class="ti ti-minus" aria-hidden="true"></i>
+                            </button>
+                            <label for="total-visitors" class="sr-only">Total visitors</label>
+                            <input id="total-visitors" type="number" inputmode="numeric" min="1" max="999" step="1" x-model="total" required aria-describedby="total-help" @unless ($isEdit) autofocus @endunless class="h-10 w-24 rounded-sm border border-sand-300 text-center font-display text-lg font-bold text-sand-900 focus:border-primary-500 focus:outline-none">
+                            <button type="button" @click="stepTotal(1)" class="flex h-10 w-10 items-center justify-center rounded-sm border border-sand-300 text-sand-700 hover:border-primary-300 hover:text-primary-700" aria-label="Increase total visitors">
+                                <i class="ti ti-plus" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
                 {{-- Visit Details --}}
                 <section class="rounded-md border border-sand-200 bg-sand-0 p-5 shadow-sm" aria-labelledby="visit-details-heading">
                     <h2 id="visit-details-heading" class="font-display text-sm font-bold text-sand-900">Visit Details</h2>
@@ -148,92 +170,7 @@
                     </div>
                 </section>
 
-                {{-- Reported total (required) --}}
-                <section class="rounded-md border-2 border-primary-700 bg-sand-0 p-5 shadow-sm" aria-labelledby="total-heading">
-                    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                        <div>
-                            <h2 id="total-heading" class="font-display text-base font-bold text-sand-900">Total Visitors <span class="text-danger" aria-hidden="true">*</span></h2>
-                            <p class="mt-0.5 text-xs text-sand-500">Everyone in the group, including the lead visitor. DOT DTA-1: the total must be reported.</p>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <button type="button" @click="stepTotal(-1)" class="flex h-10 w-10 items-center justify-center rounded-sm border border-sand-300 text-sand-700 hover:border-primary-300 hover:text-primary-700" aria-label="Decrease total visitors">
-                                <i class="ti ti-minus" aria-hidden="true"></i>
-                            </button>
-                            <label for="total-visitors" class="sr-only">Total visitors</label>
-                            <input id="total-visitors" type="number" inputmode="numeric" min="1" max="999" step="1" x-model="total" required class="h-10 w-24 rounded-sm border border-sand-300 text-center font-display text-lg font-bold text-sand-900 focus:border-primary-500 focus:outline-none">
-                            <button type="button" @click="stepTotal(1)" class="flex h-10 w-10 items-center justify-center rounded-sm border border-sand-300 text-sand-700 hover:border-primary-300 hover:text-primary-700" aria-label="Increase total visitors">
-                                <i class="ti ti-plus" aria-hidden="true"></i>
-                            </button>
-                        </div>
-                    </div>
-                </section>
-
-                {{-- DTA-1 Place of Residence (optional) --}}
-                <section class="rounded-md border border-sand-200 bg-sand-0 p-5 shadow-sm" aria-labelledby="residence-heading">
-                    <h2 id="residence-heading" class="font-display text-sm font-bold text-sand-900">Place of Residence <span class="font-normal text-sand-500">(optional · DOT DTA-1)</span></h2>
-                    <p class="mt-0.5 text-xs text-sand-500">Leave a box blank if you don't know — blank means Not Specified, not zero. A category's Total fills in from Male + Female when left blank.</p>
-
-                    <div class="mt-4 hidden grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)] gap-2 text-[10px] font-semibold tracking-wide text-sand-500 uppercase sm:grid">
-                        <span>Residence</span>
-                        <span class="text-center">Male</span>
-                        <span class="text-center">Female</span>
-                        <span class="text-center">Total</span>
-                    </div>
-
-                    <div class="mt-2 flex flex-col divide-y divide-sand-100">
-                        @foreach ($residenceCategories as $category)
-                            <div role="group" aria-label="{{ $category->label($municipalityName) }}" class="grid grid-cols-3 items-center gap-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)]">
-                                <p class="col-span-3 text-sm font-semibold text-sand-900 sm:col-span-1">
-                                    @if ($category === \App\Enums\ArrivalResidence::ThisMunicipality)
-                                        <span class="text-xs font-normal text-sand-500">Philippines ·</span>
-                                    @endif
-                                    {{ $category->label($municipalityName) }}
-                                </p>
-                                @foreach (['male' => 'Male', 'female' => 'Female', 'total' => 'Total'] as $part => $partLabel)
-                                    <label class="flex flex-col gap-0.5">
-                                        <span class="text-[10px] font-semibold text-sand-500 uppercase sm:sr-only">{{ $partLabel }}<span class="sr-only"> · {{ $category->label($municipalityName) }}</span></span>
-                                        <input
-                                            type="number"
-                                            inputmode="numeric"
-                                            min="0"
-                                            max="999"
-                                            step="1"
-                                            x-model="residence['{{ $category->value }}'].{{ $part }}"
-                                            @if ($part === 'total') :placeholder="residencePlaceholder('{{ $category->value }}')" @endif
-                                            :class="hasCategoryError('{{ $category->value }}') && '{{ $part }}' === 'total' ? 'border-danger' : 'border-sand-300'"
-                                            class="h-10 w-full rounded-sm border px-2 text-center text-sm focus:border-primary-500 focus:outline-none"
-                                        >
-                                    </label>
-                                @endforeach
-                            </div>
-                        @endforeach
-                    </div>
-
-                    <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div x-show="categoryTotal('other_prov') > 0" x-cloak>
-                            <label for="origin-province" class="mb-1 block text-xs font-semibold text-sand-700">Home Province <span class="font-normal text-sand-500">(optional)</span></label>
-                            <input id="origin-province" type="text" list="province-options" x-model="originProvince" maxlength="100" placeholder="e.g. Davao del Sur" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-                        </div>
-                        <div x-show="categoryTotal('foreign') > 0" x-cloak>
-                            <label for="foreign-country" class="mb-1 block text-xs font-semibold text-sand-700">Country of Residence <span class="font-normal text-sand-500">(optional)</span></label>
-                            <input id="foreign-country" type="text" list="country-options" x-model="foreignCountry" maxlength="100" placeholder="e.g. Japan" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-                        </div>
-                    </div>
-                </section>
-
-                {{-- iTOUR age groups (optional, not part of DTA-1) --}}
-                <section class="rounded-md border border-sand-200 bg-sand-0 p-5 shadow-sm" aria-labelledby="age-heading">
-                    <h2 id="age-heading" class="font-display text-sm font-bold text-sand-900">Age Groups <span class="font-normal text-sand-500">(optional · iTOUR)</span></h2>
-                    <p class="mt-0.5 text-xs text-sand-500">Additional iTOUR detail, not required by DTA-1. Leave blank if unknown.</p>
-                    <div class="mt-3 grid grid-cols-3 gap-3">
-                        @foreach (['adults' => 'Adults (18 to 59)', 'children' => 'Kids (Under 18)', 'seniors' => 'Seniors (60 & above)'] as $age => $ageLabel)
-                            <label class="flex flex-col gap-1">
-                                <span class="text-xs font-semibold text-sand-700">{{ $ageLabel }}</span>
-                                <input type="number" inputmode="numeric" min="0" max="999" step="1" x-model="ages.{{ $age }}" class="h-10 w-full rounded-sm border border-sand-300 px-2 text-center text-sm focus:border-primary-500 focus:outline-none">
-                            </label>
-                        @endforeach
-                    </div>
-                </section>
+                @include('establishment.arrivals.partials.residence-fields')
 
                 @if ($isEdit)
                     <section class="rounded-md border border-sand-200 bg-sand-0 p-5 shadow-sm">
@@ -248,17 +185,6 @@
                         <textarea id="correction-reason" x-model="reason" rows="3" maxlength="1000" @if ($isQrEdit) required @endif placeholder="e.g. Tourist entered 3 instead of 4 — confirmed at the front desk." class="mt-2 w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"></textarea>
                     </section>
                 @endif
-
-                <datalist id="province-options">
-                    @foreach (config('ph_provinces') as $province)
-                        <option value="{{ $province }}"></option>
-                    @endforeach
-                </datalist>
-                <datalist id="country-options">
-                    @foreach (config('countries') as $country)
-                        <option value="{{ $country }}"></option>
-                    @endforeach
-                </datalist>
             </div>
 
             {{-- Right column: sticky live summary + submit --}}
@@ -266,11 +192,11 @@
                 <div class="sticky top-6 flex flex-col gap-4 rounded-md border border-sand-200 bg-sand-0 p-5 shadow-sm">
                     <div>
                         <h2 class="font-display text-sm font-bold text-sand-900">Registration Summary</h2>
-                        <p class="text-xs text-sand-500">Updates as you fill in the form.</p>
+                        <p class="text-xs text-sand-500">Check this before saving. It updates as you fill in the form.</p>
                     </div>
 
                     <div class="rounded-md border-2 border-primary-700 bg-primary-100/40 px-4 py-3">
-                        <p class="text-[10px] font-semibold tracking-wide text-primary-700 uppercase">Reported Total Visitors</p>
+                        <p class="text-[10px] font-semibold tracking-wide text-primary-700 uppercase">Total Visitors</p>
                         <p class="mt-1 font-display text-3xl font-extrabold text-primary-900">
                             <span x-text="totalNumber ?? '—'"></span> <span class="text-sm font-semibold text-sand-500">People</span>
                         </p>
@@ -296,7 +222,8 @@
                     </dl>
 
                     <div class="flex flex-col gap-1.5 border-t border-sand-200 pt-3 text-xs">
-                        <p class="font-semibold text-sand-700">Breakdown completeness</p>
+                        <p class="font-semibold text-sand-700">Optional details</p>
+                        <p class="text-sand-500">"Not specified" is fine: the total still counts.</p>
                         <template x-for="line in completeness" :key="line.label">
                             <p class="flex items-center justify-between gap-3">
                                 <span class="text-sand-500" x-text="line.label"></span>

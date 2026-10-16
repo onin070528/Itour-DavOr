@@ -6,6 +6,10 @@
  * Purpose: Handles the Establishment role's merged Profile & Photos page —
  * editing profile details, managing the reviewed photo gallery, and the
  * self-review submission to the LGU (DRAFT/UNPUBLISHED → FOR_LGU_REVIEW).
+ * On a published profile the same page edits a change request instead
+ * (QA D2): changes are held in lst_pending_changes, sent to the LGU, and
+ * go live only when the PTO approves them; visitors keep seeing the
+ * published version meanwhile.
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
@@ -40,6 +44,10 @@ class ProfileController extends EstablishmentController
 
         return $this->renderEstablishment($objRequest, 'establishment.profile', 'establishment.profile', 'Establishment Profile', [
             'listing' => $objListing,
+            // The form shows the establishment's held changes, if any.
+            'formListing' => $objListing->withEstablishmentDraft(),
+            'blnIsLive' => $objListing->isPubliclyVisible(),
+            'changeRows' => $objListing->hasEstablishmentChangeRequest() ? $objListing->pendingChangeRows() : collect(),
             'images' => $objListing->establishmentImages,
             'categories' => Category::query()->active()->forEstablishments()->get(),
             'blnIsReadOnly' => $this->isReadOnly($objListing),
@@ -53,12 +61,20 @@ class ProfileController extends EstablishmentController
      * "Save draft" — saves the details form without validating required
      * fields and never changes status. Always available in DRAFT/UNPUBLISHED.
      */
-    public function update(Request $objRequest): RedirectResponse
+    public function update(Request $objRequest, ListingPublishWorkflow $objWorkflow): RedirectResponse
     {
         $objListing = $this->ownListing($objRequest);
         abort_unless($objRequest->user()->can('update', $objListing), 403);
 
         $arrData = $this->validateDetails($objRequest, $objListing);
+
+        // Summary comment: a published profile is never edited in place —
+        // the changes are held for LGU and PTO review (QA D2).
+        if ($objListing->isPubliclyVisible()) {
+            $objWorkflow->saveEstablishmentChanges($objRequest->user(), $objListing, $this->_proposedChanges($objListing, $arrData));
+
+            return back()->with('toast', 'Changes saved. Visitors still see your published profile until your changes are approved.');
+        }
 
         if (! $this->saveDetails($objRequest, $objListing, $arrData)) {
             return back()->with('toast', 'Something went wrong while saving. Please try again.')->with('toast_tone', 'danger');
@@ -80,6 +96,10 @@ class ProfileController extends EstablishmentController
 
         $arrData = $this->validateDetails($objRequest, $objListing);
 
+        if ($objListing->isPubliclyVisible()) {
+            return $this->_submitChanges($objRequest, $objListing, $arrData, $objWorkflow);
+        }
+
         if (! $this->saveDetails($objRequest, $objListing, $arrData)) {
             return back()->with('toast', 'Something went wrong while saving. Please try again.')->with('toast_tone', 'danger');
         }
@@ -99,6 +119,58 @@ class ProfileController extends EstablishmentController
         }
 
         return back()->with('toast', 'Submitted to your LGU tourism office for review.');
+    }
+
+    /**
+     * "Submit changes to LGU" on a published profile: save the held
+     * changes, check the profile as it would look once approved, then send
+     * the change request (fields and/or photos) to the LGU.
+     *
+     * @param  array<string, mixed>  $arrData
+     */
+    private function _submitChanges(Request $objRequest, Listing $objListing, array $arrData, ListingPublishWorkflow $objWorkflow): RedirectResponse
+    {
+        $objWorkflow->saveEstablishmentChanges($objRequest->user(), $objListing, $this->_proposedChanges($objListing, $arrData));
+        $objListing->refresh();
+
+        if (! $objListing->hasEstablishmentChangeRequest()) {
+            return back()->with('toast', 'There are no changes to submit yet.')->with('toast_tone', 'danger');
+        }
+
+        $arrMissingFields = ListingReadinessChecklist::missingFields($objListing->withEstablishmentDraft());
+
+        if ($arrMissingFields !== []) {
+            return back()->with('arrMissingFields', $arrMissingFields)->with('toast', 'A few things are missing before this can be submitted.')->with('toast_tone', 'danger');
+        }
+
+        $objWorkflow->submitChangesToLgu($objRequest->user(), $objListing);
+
+        return back()->with('toast', 'Your changes were sent to your LGU tourism office. Visitors still see your published profile until the PTO approves them.');
+    }
+
+    /**
+     * The submitted values for ESTABLISHMENT_CHANGE_FIELDS that differ from
+     * the live listing, with the same "blank keeps the current value" rule
+     * as saveDetails() for name, category, type, and address.
+     *
+     * @param  array<string, mixed>  $arrData
+     * @return array<string, mixed>
+     */
+    private function _proposedChanges(Listing $objListing, array $arrData): array
+    {
+        $arrSubmitted = [
+            'lst_name' => $arrData['name'] ?? $objListing->lst_name,
+            'cat_id' => $arrData['cat_id'] ?? $objListing->cat_id,
+            'lst_type' => $arrData['type'] ?? $objListing->lst_type,
+            'lst_barangay' => $arrData['address'] ?? $objListing->lst_barangay,
+            'lst_description' => $arrData['description'] ?? null,
+            'lst_contact_phone' => $arrData['phone'] ?? null,
+            'lst_hours' => $arrData['hours'] ?? null,
+            'lst_email' => $arrData['email'] ?? null,
+            'lst_website' => $arrData['website'] ?? null,
+        ];
+
+        return $objListing->publicFieldChanges($arrSubmitted, Listing::ESTABLISHMENT_CHANGE_FIELDS);
     }
 
     /**
@@ -144,6 +216,12 @@ class ProfileController extends EstablishmentController
         $objCategory = isset($arrData['cat_id']) ? Category::query()->find($arrData['cat_id']) : null;
 
         try {
+            // Held changes kept after an unpublish (QA P6) were shown in the
+            // form; saving the unsent profile applies them and closes the request.
+            if ($objListing->hasEstablishmentChangeRequest()) {
+                $objListing->forceFill(['lst_pending_changes' => null, 'lst_pending_stage' => null]);
+            }
+
             $objListing->update([
                 'lst_name' => $arrData['name'] ?? $objListing->lst_name,
                 // cat_id and the legacy `lst_category` slug always change together.
@@ -177,18 +255,28 @@ class ProfileController extends EstablishmentController
     }
 
     /**
-     * Read-only once the package leaves the establishment's hands — only
-     * DRAFT/UNPUBLISHED are editable (matches ListingPolicy::update()).
+     * Read-only once the package (or change request) leaves the
+     * establishment's hands (matches ListingPolicy::update()).
      */
     private function isReadOnly(Listing $objListing): bool
     {
-        return ! in_array($objListing->lst_status, ['DRAFT', 'UNPUBLISHED'], true);
+        return ! $objListing->isEditableByEstablishment();
     }
 
     private function statusLabel(Listing $objListing): string
     {
         if ($this->returnReason($objListing) !== null) {
             return 'Returned';
+        }
+
+        // A change request on the published profile (QA D2).
+        if ($objListing->isPubliclyVisible() && ($objListing->hasEstablishmentChangeRequest() || $objListing->hasLguHeldChanges())) {
+            return match ($objListing->lst_pending_stage) {
+                Listing::PENDING_STAGE_ESTABLISHMENT => 'Live · Your changes are not sent yet',
+                Listing::PENDING_STAGE_LGU => 'Live · Your changes are with your LGU',
+                Listing::PENDING_STAGE_PTO => 'Live · Your changes are waiting for the PTO',
+                default => 'Live · Your LGU has changes waiting for the PTO',
+            };
         }
 
         return match ($objListing->lst_status) {
@@ -208,6 +296,10 @@ class ProfileController extends EstablishmentController
             return 'warning';
         }
 
+        if ($objListing->isPubliclyVisible() && ($objListing->hasEstablishmentChangeRequest() || $objListing->hasLguHeldChanges())) {
+            return $objListing->lst_pending_stage === Listing::PENDING_STAGE_ESTABLISHMENT ? 'neutral' : 'info';
+        }
+
         return match ($objListing->lst_status) {
             'FOR_LGU_REVIEW', 'FOR_PTO_REVIEW' => 'info',
             'FOR_CORRECTION' => 'warning',
@@ -224,7 +316,12 @@ class ProfileController extends EstablishmentController
      */
     private function returnReason(Listing $objListing): ?string
     {
-        if (! in_array($objListing->lst_status, ['DRAFT', 'UNPUBLISHED'], true)) {
+        // A change request the LGU returned keeps its reason on the listing.
+        if ($objListing->isPubliclyVisible()) {
+            return $objListing->lst_pending_stage === Listing::PENDING_STAGE_ESTABLISHMENT ? $objListing->lst_review_remarks : null;
+        }
+
+        if (! in_array($objListing->lst_status, Listing::UNSUBMITTED_STATUSES, true)) {
             return null;
         }
 

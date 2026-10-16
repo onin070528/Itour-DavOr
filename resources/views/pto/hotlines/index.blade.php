@@ -57,7 +57,7 @@
                         <td class="px-4 py-3"><x-dashboard.status-badge :tone="$hotline->hot_is_active ? 'success' : 'neutral'">{{ $hotline->hot_is_active ? 'Active' : 'Deactivated' }}</x-dashboard.status-badge></td>
                         <td class="px-4 py-3 text-right">
                             <div class="relative inline-block">
-                                <button type="button" data-dropdown-toggle class="text-sand-500 hover:text-sand-800">
+                                <button type="button" data-dropdown-toggle class="text-sand-500 hover:text-sand-800" aria-label="Actions for {{ $hotline->hot_agency_name }}">
                                     <i class="ti ti-dots-vertical" aria-hidden="true"></i>
                                 </button>
                                 <div data-dropdown-menu class="absolute right-0 z-10 mt-1 hidden w-40 rounded-md border border-sand-200 bg-sand-0 py-1 shadow-md">

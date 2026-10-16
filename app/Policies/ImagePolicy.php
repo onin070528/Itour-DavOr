@@ -11,7 +11,6 @@
 namespace App\Policies;
 
 use App\Enums\ImageSourceRole;
-use App\Enums\ReportingMethod;
 use App\Enums\UserRole;
 use App\Models\EstablishmentImage;
 use App\Models\Listing;
@@ -26,23 +25,24 @@ class ImagePolicy
 {
     /**
      * I1: who may upload a photo for $objListing. Establishment users may
-     * only upload for their own linked listing. LGU may upload on behalf
-     * only within their own municipality, and only for a listing with no
-     * linked account or whose reporting method is Manual/Paper. PTO may upload for
+     * only upload for their own linked listing. LGU may upload within its
+     * own municipality for any listing it manages — including an
+     * establishment with an Online iTOUR account (QA D3); its uploads are
+     * still approved by the PTO before they are public. PTO may upload for
      * any listing.
      */
     public function uploadFor(User $objUser, Listing $objListing): bool
     {
         return match ($objUser->usr_role) {
-            // Establishment self-review (see ListingPolicy::update()): no
-            // uploads once the package has been submitted, until it's
-            // returned — same editable window as the profile form.
+            // Establishment self-review (see ListingPolicy::update()): the
+            // same editable window as the profile form — an unsent profile,
+            // or a live one whose change request is still with the
+            // establishment (Listing::isEditableByEstablishment()).
             UserRole::Establishment => $objUser->lst_id === $objListing->lst_id
-                && in_array($objListing->lst_status, ['DRAFT', 'UNPUBLISHED'], true),
+                && $objListing->isEditableByEstablishment(),
             UserRole::Lgu => $objUser->mun_id !== null
                 && $objUser->mun_id === $objListing->mun_id
-                && ! $objListing->isManagedByPto()
-                && ($objListing->establishmentUser === null || $objListing->reportingMethod() === ReportingMethod::ManualPaper),
+                && ! $objListing->isManagedByPto(),
             UserRole::PtoAdministrator => true,
             default => false,
         };
@@ -65,24 +65,28 @@ class ImagePolicy
 
     /**
      * Approval routing (single source of truth, alongside
-     * ImageSourceRole::getApproverRole()): an Establishment-sourced image
-     * is approved by the LGU Admin of the SAME municipality; an
-     * LGU-sourced image is approved only by PTO — an LGU can never approve
-     * its own upload or replacement, even one of its own establishments'.
-     * PTO uploads auto-publish and are never routed here at all.
+     * EstablishmentImage::currentApproverRole()): an Establishment-sourced
+     * image is first verified by the LGU Admin of the SAME municipality and
+     * then approved by the PTO — LGU verification alone never publishes it
+     * (QA P2); an LGU-sourced image is approved only by PTO — an LGU can
+     * never approve its own upload or replacement, even one of its own
+     * establishments'. PTO uploads auto-publish and are never routed here
+     * at all.
      */
     public function approve(User $objUser, EstablishmentImage $objImage): bool
     {
-        $objApproverRole = $objImage->img_source_role->getApproverRole();
+        $objApproverRole = $objImage->currentApproverRole();
 
         if ($objApproverRole === null) {
             return false;
         }
 
         return match ($objApproverRole) {
+            // Not before the establishment has submitted its profile (QA D1).
             ImageSourceRole::Lgu => $objUser->usr_role === UserRole::Lgu
                 && $objUser->mun_id !== null
-                && $objUser->mun_id === $objImage->listing->mun_id,
+                && $objUser->mun_id === $objImage->listing->mun_id
+                && ! $objImage->isAwaitingProfileSubmission(),
             ImageSourceRole::Pto => $objUser->usr_role === UserRole::PtoAdministrator,
             ImageSourceRole::Establishment => false,
         };
@@ -91,11 +95,43 @@ class ImagePolicy
     /**
      * Remove / cover / order / credit / caption — same reach as approve()'s
      * scope, minus the "never your own upload" restriction (I4: these
-     * actions need no approval at all).
+     * actions need no approval at all). On a live profile the establishment
+     * may only withdraw or edit its own not-yet-published photos: the
+     * published photos stay exactly as they are until the PTO approves a
+     * change (QA P2), so they are changed only through Replace.
      */
     public function manage(User $objUser, EstablishmentImage $objImage): bool
     {
-        return $this->manageListing($objUser, $objImage->listing);
+        $objListing = $objImage->listing;
+        $blnIsLiveEstablishmentEdit = $objUser->usr_role === UserRole::Establishment && $objListing->isPubliclyVisible();
+
+        if ($blnIsLiveEstablishmentEdit) {
+            return $objUser->lst_id === $objListing->lst_id
+                && $objListing->isEditableByEstablishment()
+                && ! $objImage->isPublished();
+        }
+
+        return $this->manageListing($objUser, $objListing);
+    }
+
+    /**
+     * Replace a published photo: the new one stays pending and the old one
+     * stays public until the replacement is approved. Same reach as
+     * manage(), except that on a live profile the establishment may replace
+     * its published photos as part of its change request.
+     */
+    public function replace(User $objUser, EstablishmentImage $objImage): bool
+    {
+        $objListing = $objImage->listing;
+        $blnIsLiveEstablishmentEdit = $objUser->usr_role === UserRole::Establishment && $objListing->isPubliclyVisible();
+
+        if ($blnIsLiveEstablishmentEdit) {
+            return $objUser->lst_id === $objListing->lst_id
+                && $objListing->isEditableByEstablishment()
+                && $objImage->isPublished();
+        }
+
+        return $this->manage($objUser, $objImage);
     }
 
     /**
@@ -111,7 +147,7 @@ class ImagePolicy
             // is unaffected. An LGU never manages a PTO-managed
             // destination's photos (Objective 3, D10).
             UserRole::Establishment => $objUser->lst_id === $objListing->lst_id
-                && in_array($objListing->lst_status, ['DRAFT', 'UNPUBLISHED'], true),
+                && in_array($objListing->lst_status, Listing::UNSUBMITTED_STATUSES, true),
             UserRole::Lgu => $objUser->mun_id !== null
                 && $objUser->mun_id === $objListing->mun_id
                 && ! $objListing->isManagedByPto(),

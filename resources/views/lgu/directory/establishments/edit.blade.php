@@ -17,6 +17,13 @@
         </x-slot:actions>
     </x-dashboard.page-header>
 
+    @if ($listing->hasEstablishmentChangeRequest())
+        <p class="mt-6 flex items-start gap-2 rounded-sm border border-warning/30 bg-warning-bg px-3 py-2.5 text-sm text-warning-strong" role="status">
+            <i class="ti ti-lock mt-0.5" aria-hidden="true"></i>
+            <span>The establishment has changes to its published profile in review. Until they are approved or returned, its name, category, type, address, description, contact details, and hours can't be edited here — review the changes on the details page.</span>
+        </p>
+    @endif
+
     <form method="POST" action="{{ route('lgu.directory.establishments.update', $listing) }}" data-listing-form class="mt-6 flex flex-col gap-5">
         @csrf
         @method('PUT')

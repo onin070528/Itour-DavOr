@@ -96,6 +96,15 @@ function verificationQrPayload(array $arrOverrides = []): array
 }
 
 /**
+ * A JSON fragment as Js::from() writes it into the page (each quote as the
+ * escape sequence backslash-u0022).
+ */
+function verificationJsConfig(string $strJson): string
+{
+    return str_replace('"', chr(92).'u0022', $strJson);
+}
+
+/**
  * A QR Check-in as the public form would save it (Pending).
  */
 function verificationQrArrival(Listing $objListing, array $arrOverrides = []): Arrival
@@ -569,6 +578,54 @@ test('Record Arrival shows the registered listing identity and warns about pendi
         ->assertSee('1 QR check-in from today is waiting for verification');
 });
 
+test('Record Arrival puts Total Visitors first and keeps the optional details collapsed', function () {
+    $objUser = verificationStaff(verificationListing());
+
+    $objResponse = test()->actingAs($objUser)->get(route('establishment.arrivals.record'))
+        ->assertOk()
+        ->assertSeeInOrder(['Total Visitors', 'This is the only number you must enter.', 'Visit Details', 'Optional details', 'Where the visitors live, by sex'])
+        ->assertSee('a blank box is recorded as', false)
+        ->assertSee('never as zero')
+        ->assertSee('aria-controls="residence-panel"', false)
+        // Age groups are no longer asked for.
+        ->assertDontSee('aria-controls="age-panel"', false)
+        ->assertDontSee('Age groups')
+        ->assertDontSee('Adults (18 to 59)');
+
+    // The total gets the focus, and the optional residence section starts closed.
+    expect($objResponse->getContent())->toMatch('/id="total-visitors"[^>]*autofocus/')
+        ->toContain(verificationJsConfig('"openSections":{"residence":false}'));
+});
+
+test('editing an arrival opens only the optional sections that already hold figures', function () {
+    $objListing = verificationListing();
+    $objUser = verificationStaff($objListing);
+    test()->actingAs($objUser)->postJson(route('establishment.arrivals.store'), verificationStaffPayload([
+        'residence' => ['this_mun' => ['male' => 2, 'female' => null, 'total' => null]],
+    ]))->assertOk();
+    $objArrival = $objListing->arrivals()->sole();
+
+    $objResponse = test()->actingAs($objUser)->get(route('establishment.arrivals.edit', $objArrival))->assertOk();
+
+    expect($objResponse->getContent())->toContain(verificationJsConfig('"openSections":{"residence":true}'))
+        ->not->toMatch('/id="total-visitors"[^>]*autofocus/')
+        // Stored as before: the unknown Female stays NULL, the group's Total comes from Male + Female.
+        ->and($objArrival->arr_res_this_mun_female)->toBeNull()
+        ->and($objArrival->arr_res_this_mun_total)->toBe(2)
+        ->and($objArrival->arr_party_size)->toBe(4);
+});
+
+test('Total Visitors errors say what to fix', function (mixed $mixTotal, string $strMessage) {
+    $objUser = verificationStaff(verificationListing());
+
+    test()->actingAs($objUser)->postJson(route('establishment.arrivals.store'), verificationStaffPayload(['totalVisitors' => $mixTotal]))
+        ->assertJsonValidationErrors(['totalVisitors' => $strMessage]);
+})->with([
+    'too many' => [1000, 'Total Visitors can\'t be more than 999 in one record.'],
+    'not whole' => [2.5, 'Total Visitors must be a whole number.'],
+    'missing' => [null, 'Enter the total number of visitors in the group.'],
+]);
+
 test('Arrival Records shows record-count cards, status-appropriate actions, and server-side filters', function () {
     $objListing = verificationListing();
     $objUser = verificationStaff($objListing);
@@ -637,20 +694,77 @@ test('the Record Arrival Alpine component starts only after its module constants
         ->and(strpos($strSource, "Alpine.data('arrivalForm', arrivalForm);"))->toBeGreaterThan($intLastConstant);
 });
 
-test('the QR form stacks residence labels above compact Male/Female counters and uses compact age counters', function () {
+test('the QR form follows Record Arrival: Total Visitors first, the shared residence section, no age groups, no date field', function () {
     $objListing = verificationListing();
     verificationStaff($objListing);
 
-    $strHtml = test()->get(route('lgu.establishmentQr', ['establishment' => $objListing->lst_uuid]))->assertOk()->getContent();
+    $objResponse = test()->get(route('lgu.establishmentQr', ['establishment' => $objListing->lst_uuid]))
+        ->assertOk()
+        ->assertSeeInOrder(['Total Visitors', 'This is the only number you must enter.', 'Visit Type', 'Your Details', 'Optional details', 'Where the visitors live, by sex'])
+        ->assertSee('id="total-visitors"', false)
+        ->assertSee('id="residence-panel"', false)
+        ->assertSee("x-model=\"residence['other_prov'].female\"", false)
+        ->assertSee('never as zero')
+        // QR-only parts kept: required name and contact, honeypot, success step.
+        ->assertSee('name="visitorName"', false)
+        ->assertSee('name="visitorContact"', false)
+        ->assertSee('name="website"', false)
+        ->assertSee('Register Another Group')
+        // No age groups, no counters, and no date field (the server records today).
+        ->assertDontSee('Age groups')
+        ->assertDontSee('data-counter', false)
+        ->assertDontSee('id="arrival-date"', false);
 
-    // A label beside two counters pushed the Female counter past the card edge at 360px.
-    expect($strHtml)->not->toContain('grid-cols-[1fr_auto_auto]')
-        ->and($strHtml)->toContain('mt-1.5 grid grid-cols-2 gap-2');
+    // The same Alpine component as Record Arrival, in public mode, with the residence section closed.
+    expect($objResponse->getContent())->toContain(verificationJsConfig('"isPublic":true'))
+        ->toContain(verificationJsConfig('"openSections":{"residence":false}'));
+});
 
-    // Three full-size age counters in a 3-column grid squeezed their buttons to 16px.
-    foreach (['adults', 'children', 'seniors'] as $strAge) {
-        expect($strHtml)->toContain('data-counter="age-'.$strAge.'" class="flex items-center justify-center gap-1.5"');
-    }
+test('a QR check-in with only a total is Pending, has no breakdown, and counts only once approved', function () {
+    $objListing = verificationListing();
+    $objUser = verificationStaff($objListing);
+
+    test()->postJson(route('checkin.store', $objListing->lst_uuid), verificationQrPayload(['totalVisitors' => 4]))->assertOk();
+    $objArrival = $objListing->arrivals()->sole();
+
+    expect($objArrival->arr_status)->toBe(ArrivalStatus::Pending)
+        ->and($objArrival->arr_party_size)->toBe(4)
+        ->and($objArrival->arr_res_this_mun_total)->toBeNull()
+        ->and($objArrival->arr_party_male)->toBeNull()
+        ->and($objArrival->arr_party_adults)->toBeNull()
+        ->and($objListing->arrivals()->counted()->count())->toBe(0);
+
+    test()->actingAs($objUser)->post(route('establishment.arrivals.approve', $objArrival))->assertRedirect();
+
+    expect($objArrival->fresh()->arr_status)->toBe(ArrivalStatus::Approved)
+        ->and($objListing->arrivals()->counted()->sum('arr_party_size'))->toBe(4);
+});
+
+test('editing an arrival without age fields keeps its stored age groups', function () {
+    $objListing = verificationListing();
+    $objUser = verificationStaff($objListing);
+    // An older record saved while the form still asked for age groups.
+    test()->actingAs($objUser)->postJson(route('establishment.arrivals.store'), verificationStaffPayload(['adults' => 2, 'children' => 1, 'seniors' => 1]))->assertOk();
+    $objArrival = $objListing->arrivals()->sole();
+
+    // The form no longer sends ages: correct the total and the residence only.
+    test()->actingAs($objUser)->putJson(route('establishment.arrivals.update', $objArrival), verificationEditPayload($objArrival, [
+        'totalVisitors' => 5,
+        'residence' => ['this_mun' => ['male' => 2, 'female' => 0, 'total' => null]],
+    ]))->assertOk();
+
+    $objArrival->refresh();
+    expect($objArrival->arr_party_size)->toBe(5)
+        ->and($objArrival->arr_res_this_mun_total)->toBe(2)
+        ->and($objArrival->arr_party_adults)->toBe(2)
+        ->and($objArrival->arr_party_children)->toBe(1)
+        ->and($objArrival->arr_party_seniors)->toBe(1);
+
+    // Ages are still accepted and validated when a client does send them.
+    test()->actingAs($objUser)->putJson(route('establishment.arrivals.update', $objArrival), verificationEditPayload($objArrival, ['totalVisitors' => 5, 'adults' => 3]))->assertOk();
+    expect($objArrival->fresh()->arr_party_adults)->toBe(3);
+    test()->actingAs($objUser)->putJson(route('establishment.arrivals.update', $objArrival), verificationEditPayload($objArrival, ['totalVisitors' => 5, 'adults' => 9]))
+        ->assertJsonValidationErrors('adults');
 });
 
 test('the official Excel export writes zero figures as 0, not as blank cells', function () {

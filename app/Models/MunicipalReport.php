@@ -73,6 +73,17 @@ class MunicipalReport extends Model
     }
 
     /**
+     * Whether the PTO can decide on this report now (Verify or Return):
+     * only while it is submitted and pending review. A Draft, a Verified
+     * report, and a report returned to the LGU are not — a returned report
+     * must be corrected and resubmitted by the LGU first.
+     */
+    public function isAwaitingPtoDecision(): bool
+    {
+        return in_array($this->mrp_status, [self::STATUS_SUBMITTED, self::STATUS_REVIEWED], true);
+    }
+
+    /**
      * The LGU Tourism Admin who submitted this report.
      */
     public function submitter(): BelongsTo

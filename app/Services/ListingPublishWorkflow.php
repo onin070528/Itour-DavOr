@@ -10,8 +10,11 @@
 
 namespace App\Services;
 
+use App\Enums\ImageSourceRole;
+use App\Enums\ImageStatus;
 use App\Enums\UserRole;
 use App\Models\Category;
+use App\Models\EstablishmentImage;
 use App\Models\Listing;
 use App\Models\User;
 use App\Notifications\DestinationListingPublished;
@@ -70,6 +73,129 @@ class ListingPublishWorkflow
             },
         );
     }
+
+    /**
+     * Establishment edits to its own live profile (QA D2): the changed
+     * fields are held in lst_pending_changes while the published version
+     * stays public, and the request stays with the establishment
+     * (stage ESTABLISHMENT) until it submits it. Contact details and hours
+     * are held too. Putting every value back (and having no unsent photo)
+     * withdraws the request. One open request per listing (QA P1): never
+     * while LGU-held changes or a sent request are open.
+     *
+     * @param  array<string, mixed>  $arrProposed  ESTABLISHMENT_CHANGE_FIELDS that differ from the live listing
+     */
+    public function saveEstablishmentChanges(User $objEstablishment, Listing $objListing, array $arrProposed): void
+    {
+        $this->_transition(
+            $objListing,
+            fn (Listing $objLocked) => $objLocked->isPubliclyVisible() && $objLocked->isEditableByEstablishment(),
+            'These changes can no longer be edited. Please refresh and try again.',
+            function (Listing $objLocked) use ($objEstablishment, $arrProposed) {
+                $arrBefore = $objLocked->getOriginal();
+                $blnHasRequest = $arrProposed !== [] || $this->_hasUnsentEstablishmentPhotos($objLocked);
+
+                $objLocked->forceFill([
+                    'lst_pending_changes' => $arrProposed === [] ? null : $arrProposed,
+                    'lst_pending_stage' => $blnHasRequest ? Listing::PENDING_STAGE_ESTABLISHMENT : null,
+                    // LGU return remarks stay visible until the changes are sent again.
+                    'lst_review_remarks' => $blnHasRequest ? $objLocked->lst_review_remarks : null,
+                ])->save();
+
+                if ($objLocked->wasChanged()) {
+                    OperationLogger::updated($objEstablishment, 'establishment', $objLocked->lst_id, $objLocked->mun_id, $objLocked->lst_id, OperationLogger::diff($arrBefore, $objLocked), 'Changes to the published profile saved, not yet sent.');
+                }
+            },
+        );
+    } // end saveEstablishmentChanges
+
+    /**
+     * Opens the establishment's change request on its live profile when
+     * it adds or replaces a photo there (the photo is part of the request,
+     * shown as "Not yet submitted" until the request is sent).
+     */
+    public function openEstablishmentChangeRequest(User $objEstablishment, Listing $objListing): void
+    {
+        $this->_transition(
+            $objListing,
+            fn (Listing $objLocked) => $objLocked->isPubliclyVisible() && $objLocked->isEditableByEstablishment(),
+            'These changes can no longer be edited. Please refresh and try again.',
+            function (Listing $objLocked) use ($objEstablishment) {
+                if ($objLocked->lst_pending_stage !== null) {
+                    return;
+                }
+
+                $arrBefore = $objLocked->getOriginal();
+                $objLocked->forceFill(['lst_pending_stage' => Listing::PENDING_STAGE_ESTABLISHMENT])->save();
+
+                OperationLogger::updated($objEstablishment, 'establishment', $objLocked->lst_id, $objLocked->mun_id, $objLocked->lst_id, OperationLogger::diff($arrBefore, $objLocked), 'Photo changes to the published profile started, not yet sent.');
+            },
+        );
+    } // end openEstablishmentChangeRequest
+
+    /**
+     * Establishment → LGU: sends its change request (fields and/or
+     * photos) to its LGU. The published version stays public.
+     */
+    public function submitChangesToLgu(User $objEstablishment, Listing $objListing): void
+    {
+        $this->_transition(
+            $objListing,
+            fn (Listing $objLocked) => $objLocked->isPubliclyVisible()
+                && $objLocked->lst_pending_stage === Listing::PENDING_STAGE_ESTABLISHMENT
+                && (! empty($objLocked->lst_pending_changes) || $this->_hasUnsentEstablishmentPhotos($objLocked)),
+            'There are no unsent changes to submit. Please refresh and try again.',
+            function (Listing $objLocked) use ($objEstablishment) {
+                $arrBefore = $objLocked->getOriginal();
+                $objLocked->forceFill(['lst_pending_stage' => Listing::PENDING_STAGE_LGU, 'lst_review_remarks' => null])->save();
+
+                OperationLogger::submitted($objEstablishment, 'establishment', $objLocked->lst_id, $objLocked->mun_id, OperationLogger::diff($arrBefore, $objLocked));
+                $this->_notifyLgu($objLocked, new EstablishmentListingSubmittedToLgu($objLocked));
+            },
+        );
+    } // end submitChangesToLgu
+
+    /**
+     * LGU → PTO: the LGU verified the establishment's change request and
+     * forwards it (also after a PTO return). The LGU never edits the
+     * establishment's values (QA P4).
+     */
+    public function forwardChangesToPto(User $objLgu, Listing $objListing): void
+    {
+        $this->_transition(
+            $objListing,
+            fn (Listing $objLocked) => $objLocked->isEstablishmentRequestWithLgu(),
+            'These changes are no longer waiting for your review. Please refresh and try again.',
+            function (Listing $objLocked) use ($objLgu) {
+                $arrBefore = $objLocked->getOriginal();
+                $objLocked->forceFill(['lst_pending_stage' => Listing::PENDING_STAGE_PTO, 'lst_review_remarks' => null])->save();
+
+                OperationLogger::submitted($objLgu, 'establishment', $objLocked->lst_id, $objLocked->mun_id, OperationLogger::diff($arrBefore, $objLocked));
+                $this->_notifyPto(new DestinationListingSubmittedForReview($objLocked, true));
+            },
+        );
+    } // end forwardChangesToPto
+
+    /**
+     * LGU → establishment: returns the change request for correction
+     * (reason required). The held values are kept for the establishment
+     * to correct; the published version stays public.
+     */
+    public function returnChangesToEstablishment(User $objLgu, Listing $objListing, string $strReason): void
+    {
+        $this->_transition(
+            $objListing,
+            fn (Listing $objLocked) => $objLocked->isEstablishmentRequestWithLgu(),
+            'These changes are no longer waiting for your review. Please refresh and try again.',
+            function (Listing $objLocked) use ($objLgu, $strReason) {
+                $arrBefore = $objLocked->getOriginal();
+                $objLocked->forceFill(['lst_pending_stage' => Listing::PENDING_STAGE_ESTABLISHMENT, 'lst_review_remarks' => $strReason])->save();
+
+                OperationLogger::returned($objLgu, 'establishment', $objLocked->lst_id, $strReason, $objLocked->mun_id, OperationLogger::diff($arrBefore, $objLocked), $objLocked->lst_id);
+                $objLocked->establishmentUser?->notify(new EstablishmentListingReturned($objLocked, $strReason));
+            },
+        );
+    } // end returnChangesToEstablishment
 
     /**
      * LGU → PTO: "Request to feature as tourist destination" (from DRAFT,
@@ -180,11 +306,13 @@ class ListingPublishWorkflow
             function (Listing $objLocked) use ($objPto) {
                 $arrBefore = $objLocked->getOriginal();
                 $blnIsChangeRequest = $objLocked->hasPendingChanges();
+                $blnIsEstablishmentRequest = $objLocked->hasEstablishmentChangeRequest();
 
                 if ($blnIsChangeRequest) {
                     $objLocked->forceFill([
-                        ...$this->_withLegacyCategory($objLocked->lst_pending_changes),
+                        ...$this->_withLegacyCategory($objLocked->lst_pending_changes ?? []),
                         'lst_pending_changes' => null,
+                        'lst_pending_stage' => null,
                         'lst_review_remarks' => null,
                     ])->save();
                 } else {
@@ -193,8 +321,20 @@ class ListingPublishWorkflow
 
                 OperationLogger::published($objPto, $objLocked->auditEntityType(), $objLocked->lst_id, $objLocked->mun_id, OperationLogger::diff($arrBefore, $objLocked), $blnIsChangeRequest ? 'Changes to the published listing approved.' : null);
 
-                if (! $blnIsChangeRequest) {
-                    $objLocked->establishmentUser?->notify(new EstablishmentListingPublished($objLocked));
+                // Summary comment: establishment photos the LGU verified are
+                // published with this approval (QA P2) — a replacement
+                // swaps in only now, so the old photo stayed public until here.
+                EstablishmentImage::query()
+                    ->where('lst_id', $objLocked->lst_id)
+                    ->where('img_status', ImageStatus::Pending->value)
+                    ->where('img_source_role', ImageSourceRole::Establishment->value)
+                    ->whereNotNull('img_lgu_verified_at')
+                    ->orderBy('img_id')
+                    ->get()
+                    ->each(fn (EstablishmentImage $objImage) => app(EstablishmentImageReviewer::class)->approve($objPto, $objImage));
+
+                if (! $blnIsChangeRequest || $blnIsEstablishmentRequest) {
+                    $objLocked->establishmentUser?->notify(new EstablishmentListingPublished($objLocked, $blnIsChangeRequest));
                 }
 
                 $this->_notifyLgu($objLocked, new DestinationListingPublished($objLocked, $blnIsChangeRequest));
@@ -219,9 +359,11 @@ class ListingPublishWorkflow
             function (Listing $objLocked) use ($objPto, $strReason) {
                 $arrBefore = $objLocked->getOriginal();
                 $blnIsChangeRequest = $objLocked->hasPendingChanges();
+                $blnIsEstablishmentRequest = $objLocked->lst_pending_stage === Listing::PENDING_STAGE_PTO;
 
                 $objLocked->forceFill([
                     ...($blnIsChangeRequest ? [] : ['lst_status' => Listing::STATUS_FOR_CORRECTION]),
+                    ...($blnIsEstablishmentRequest ? ['lst_pending_stage' => Listing::PENDING_STAGE_LGU] : []),
                     'lst_review_remarks' => $strReason,
                 ])->save();
 
@@ -248,10 +390,20 @@ class ListingPublishWorkflow
             'This listing was already updated by someone else. Please refresh and try again.',
             function (Listing $objLocked) use ($objPto, $strReason) {
                 $arrBefore = $objLocked->getOriginal();
-                $objLocked->forceFill([
+                $blnIsUnverifiedRequest = in_array($objLocked->lst_pending_stage, [Listing::PENDING_STAGE_ESTABLISHMENT, Listing::PENDING_STAGE_LGU], true);
+
+                // Summary comment: changes the LGU has not verified are never
+                // merged into the stored listing (QA P6) — they stay held,
+                // back with the establishment, which applies them only by
+                // saving its own (now unpublished) profile again.
+                $objLocked->forceFill($blnIsUnverifiedRequest ? [
+                    'lst_status' => 'UNPUBLISHED',
+                    'lst_pending_stage' => Listing::PENDING_STAGE_ESTABLISHMENT,
+                ] : [
                     ...$this->_withLegacyCategory($objLocked->lst_pending_changes ?? []),
                     'lst_status' => 'UNPUBLISHED',
                     'lst_pending_changes' => null,
+                    'lst_pending_stage' => null,
                     'lst_review_remarks' => null,
                 ])->save();
 
@@ -302,8 +454,9 @@ class ListingPublishWorkflow
     } // end changeStatus
 
     /**
-     * Held public-field values, plus the legacy `category` slug whenever
-     * cat_id is among them — cat_id and `category` always change together.
+     * Held field values (public content, and the establishment's contact
+     * fields), plus the legacy `category` slug whenever cat_id is among
+     * them — cat_id and `category` always change together.
      *
      * @param  array<string, mixed>  $arrChanges
      * @return array<string, mixed>
@@ -314,8 +467,22 @@ class ListingPublishWorkflow
             $arrChanges['lst_category'] = Category::query()->findOrFail($arrChanges['cat_id'])->legacySlug();
         }
 
-        return array_intersect_key($arrChanges, array_flip([...Listing::PUBLIC_CONTENT_FIELDS, 'lst_category']));
+        return array_intersect_key($arrChanges, array_flip([...Listing::PUBLIC_CONTENT_FIELDS, ...Listing::ESTABLISHMENT_CHANGE_FIELDS, 'lst_category']));
     } // end _withLegacyCategory
+
+    /**
+     * Whether the listing has establishment photos not yet sent to the
+     * LGU (pending, establishment-sourced, not LGU-verified).
+     */
+    private function _hasUnsentEstablishmentPhotos(Listing $objListing): bool
+    {
+        return EstablishmentImage::query()
+            ->where('lst_id', $objListing->lst_id)
+            ->where('img_status', ImageStatus::Pending->value)
+            ->where('img_source_role', ImageSourceRole::Establishment->value)
+            ->whereNull('img_lgu_verified_at')
+            ->exists();
+    } // end _hasUnsentEstablishmentPhotos
 
     /**
      * Every PTO Administrator — the office reviews destination listings.

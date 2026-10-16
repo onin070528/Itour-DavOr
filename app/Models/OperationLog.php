@@ -89,13 +89,19 @@ class OperationLog extends Model
     /**
      * PTO sees every row; LGU sees only its own municipality's; Establishment
      * sees only its own establishment's. Default deny for any other role.
+     * An LGU without a municipality, or an establishment account not yet
+     * linked to a listing, sees nothing — where('col', null) would
+     * otherwise match every province-level row whose column is NULL.
      */
     public function scopeVisibleTo(Builder $objQuery, User $objViewer): Builder
     {
-        return match ($objViewer->usr_role) {
-            UserRole::PtoAdministrator => $objQuery,
-            UserRole::Lgu => $objQuery->where('mun_id', $objViewer->mun_id),
-            UserRole::Establishment => $objQuery->where('lst_id', $objViewer->lst_id),
+        $blnHasMunicipality = $objViewer->mun_id !== null;
+        $blnHasListing = $objViewer->lst_id !== null;
+
+        return match (true) {
+            $objViewer->usr_role === UserRole::PtoAdministrator => $objQuery,
+            $objViewer->usr_role === UserRole::Lgu && $blnHasMunicipality => $objQuery->where('mun_id', $objViewer->mun_id),
+            $objViewer->usr_role === UserRole::Establishment && $blnHasListing => $objQuery->where('lst_id', $objViewer->lst_id),
             default => $objQuery->whereRaw('1 = 0'),
         };
     }

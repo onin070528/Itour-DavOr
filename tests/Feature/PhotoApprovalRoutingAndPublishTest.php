@@ -126,6 +126,8 @@ test('badges drop to zero after the decision', function () {
     $listing->update(['mun_id' => $mati->mun_id]);
     $uploader = establishmentImageUserFixture($listing);
     $lgu = User::factory()->create(['usr_role' => UserRole::Lgu, 'mun_id' => $mati->mun_id]);
+    // The establishment submits its profile, so its photos reach the LGU (QA D1).
+    $listing->update(['lst_status' => 'FOR_LGU_REVIEW']);
 
     $image = EstablishmentImage::query()->create([
         'lst_id' => $listing->lst_id,

@@ -253,7 +253,7 @@
     <x-slot:footer>
         <div class="flex w-full flex-wrap items-center justify-end gap-2">
             @can('returnForCorrection', $record)
-                <button type="button" data-modal-open="arrival-return-{{ $record->arr_id }}" class="min-h-10 rounded-sm border border-danger px-4 py-2 text-sm font-semibold text-danger hover:bg-danger-bg">Return for Correction</button>
+                <button type="button" data-modal-open="arrival-return-{{ $record->arr_id }}" class="btn-warning min-h-10 px-4 py-2 text-sm">Return for Correction</button>
             @endcan
             @can('update', $record)
                 <a href="{{ route('establishment.arrivals.edit', $record) }}" class="flex min-h-10 items-center rounded-sm border border-sand-300 px-4 py-2 text-sm font-semibold text-sand-700 hover:border-primary-300">{{ $record->isQrCheckin() ? 'Edit on Behalf' : 'Edit' }}</a>
@@ -292,7 +292,7 @@
         </form>
         <x-slot:footer>
             <button type="button" data-modal-close class="min-h-10 rounded-sm border border-sand-300 px-4 py-2 text-sm font-semibold text-sand-700 hover:border-primary-300">Cancel</button>
-            <button type="submit" form="arrival-return-form-{{ $record->arr_id }}" class="min-h-10 rounded-sm bg-danger px-4 py-2 text-sm font-semibold text-sand-0 hover:opacity-90">Return for Correction</button>
+            <button type="submit" form="arrival-return-form-{{ $record->arr_id }}" class="btn-warning bg-warning-bg min-h-10 px-4 py-2 text-sm">Return for Correction</button>
         </x-slot:footer>
     </x-dashboard.modal>
 @endcan

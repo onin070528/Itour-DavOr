@@ -41,6 +41,10 @@
                     <i class="ti ti-download" aria-hidden="true"></i>
                     Download PDF
                 </a>
+                <a href="{{ route('lgu.monthlyReports.municipal.dta', $period) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
+                    <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+                    Download Municipal Tourist Arrival Report (Excel)
+                </a>
             @endif
             @if ($summary['canSubmit'])
                 <form method="POST" action="{{ route('lgu.monthlyReports.consolidate') }}">

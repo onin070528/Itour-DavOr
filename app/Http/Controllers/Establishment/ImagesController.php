@@ -24,6 +24,7 @@ use App\Http\Controllers\Concerns\ManagesEstablishmentImages;
 use App\Http\Requests\UploadEstablishmentImageRequest;
 use App\Models\Listing;
 use App\Services\EstablishmentImageUploader;
+use App\Services\ListingPublishWorkflow;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -31,16 +32,22 @@ class ImagesController extends EstablishmentController
 {
     use ManagesEstablishmentImages;
 
-    public function store(UploadEstablishmentImageRequest $objRequest, EstablishmentImageUploader $objUploader): RedirectResponse
+    public function store(UploadEstablishmentImageRequest $objRequest, EstablishmentImageUploader $objUploader, ListingPublishWorkflow $objWorkflow): RedirectResponse
     {
         $objListing = $this->_ownListing($objRequest);
         $arrData = $objRequest->validated();
 
         $arrUploadedImages = $objUploader->upload($objRequest->user(), $objListing, $arrData['photos'], $arrData['credit'] ?? null);
 
+        // On a published profile the photo is part of the change request (QA D2).
+        if ($objListing->isPubliclyVisible()) {
+            $objWorkflow->openEstablishmentChangeRequest($objRequest->user(), $objListing);
+        }
+
+        // Establishment uploads only happen while the profile or its change request is unsent (ImagePolicy::uploadFor()).
         return back()->with('toast', count($arrUploadedImages) === 1
-            ? 'Your photo was submitted for approval.'
-            : count($arrUploadedImages).' photos were submitted for approval.');
+            ? 'Photo added. It is sent for review when you submit to the LGU.'
+            : count($arrUploadedImages).' photos added. They are sent for review when you submit to the LGU.');
     }
 
     private function _ownListing(Request $objRequest): Listing

@@ -11,8 +11,6 @@
 
 namespace App\Http\Controllers\Pto;
 
-use App\Enums\ImageSourceRole;
-use App\Enums\ImageStatus;
 use App\Http\Controllers\Concerns\ManagesEstablishmentImages;
 use App\Http\Controllers\Concerns\ReviewsEstablishmentImageQueue;
 use App\Http\Requests\UploadEstablishmentImageRequest;
@@ -149,7 +147,8 @@ class ImagesController extends PtoController
     }
 
     /**
-     * Every PENDING, LGU-sourced image routed to PTO — province-wide, or
+     * Every PENDING image routed to PTO — LGU uploads and LGU-verified
+     * establishment photos (EstablishmentImage::scopeAwaitingPtoDecision()) — province-wide, or
      * narrowed to one municipality when $intMunicipalityId is given.
      *
      * @return Collection<int, EstablishmentImage>
@@ -158,8 +157,7 @@ class ImagesController extends PtoController
     {
         return EstablishmentImage::query()
             ->with(['listing', 'uploadedBy', 'replaces'])
-            ->where('img_status', ImageStatus::Pending->value)
-            ->where('img_source_role', ImageSourceRole::Lgu->value)
+            ->awaitingPtoDecision()
             ->when($intMunicipalityId !== null, fn ($objQuery) => $objQuery->whereHas('listing', fn ($objListingQuery) => $objListingQuery->where('mun_id', $intMunicipalityId)))
             ->orderBy('img_created_at')
             ->get();

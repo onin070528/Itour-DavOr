@@ -85,6 +85,9 @@ class SaveArrivalRequest extends FormRequest
         return [
             'totalVisitors.required' => 'Enter the total number of visitors in the group.',
             'totalVisitors.min' => 'The group must have at least one visitor.',
+            'totalVisitors.integer' => 'Total Visitors must be a whole number.',
+            'totalVisitors.max' => 'Total Visitors can\'t be more than '.ArrivalRecorder::MAX_COUNT.' in one record.',
+            'date.required' => 'Enter the visit date.',
             'date.before_or_equal' => 'The visit date cannot be in the future.',
             'reason.required' => 'Give a reason for correcting the tourist\'s submission.',
             'originProvince.prohibited' => 'A home province can only be given when Other Province visitors are counted.',

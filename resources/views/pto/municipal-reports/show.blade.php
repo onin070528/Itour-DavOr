@@ -28,6 +28,10 @@
                 <i class="ti ti-file-description" aria-hidden="true"></i>
                 Official Report
             </a>
+            <a href="{{ route('pto.municipalReports.dta', $report) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
+                <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+                Download Municipal Tourist Arrival Report (Excel)
+            </a>
             <button type="button" data-modal-open="report-history-modal" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
                 <i class="ti ti-history" aria-hidden="true"></i>
                 View History
@@ -141,13 +145,13 @@
 
     @if ($missingEstablishments->isNotEmpty())
         <div class="mt-4 rounded-md border border-warning/20 bg-warning-bg p-4">
-            <p class="flex items-center gap-2 text-sm font-semibold text-warning">
+            <p class="flex items-center gap-2 text-sm font-semibold text-warning-strong">
                 <i class="ti ti-alert-triangle" aria-hidden="true"></i>
                 {{ $missingEstablishments->count() }} QR-enabled {{ Str::plural('establishment', $missingEstablishments->count()) }} did not submit a report for this period
             </p>
             <div class="mt-2 flex flex-wrap gap-2">
                 @foreach ($missingEstablishments as $establishment)
-                    <span class="inline-flex items-center rounded-full border border-warning/30 bg-sand-0 px-3 py-1.5 text-xs font-semibold text-warning">
+                    <span class="inline-flex items-center gap-1.5 border-l-2 border-warning bg-sand-0 px-2.5 py-1 text-xs font-semibold text-warning-strong">
                         {{ $establishment->lst_name }}
                     </span>
                 @endforeach
@@ -159,6 +163,14 @@
         <div class="mt-6 flex items-center gap-2 rounded-md border border-success/20 bg-success-bg px-4 py-3 text-sm font-semibold text-success">
             <i class="ti ti-circle-check" aria-hidden="true"></i>
             This report has been verified and is now read-only. Only a fresh LGU resubmission can reopen it.
+        </div>
+    @elseif (! $report->isAwaitingPtoDecision())
+        {{-- Returned (or not yet submitted): no Verify/Return until the LGU resubmits it — the same rule MunicipalReportPolicy enforces on the server. --}}
+        <div class="mt-6 flex items-center gap-2 rounded-md border border-sand-200 bg-sand-50 px-4 py-3 text-sm text-sand-700">
+            <i class="ti ti-info-circle" aria-hidden="true"></i>
+            {{ $report->mrp_status === \App\Models\MunicipalReport::STATUS_RETURNED
+                ? 'This report was returned to the LGU for clarification. It can be verified or returned again only after the LGU corrects and resubmits it.'
+                : 'This report has not been submitted for review yet.' }}
         </div>
     @else
         <div class="mt-6 flex flex-wrap items-center gap-2">
@@ -178,7 +190,7 @@
                 </button>
             </form>
 
-            <button type="button" data-modal-open="return-report-modal" class="inline-flex items-center gap-2 rounded-sm border border-danger/30 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-danger hover:bg-danger-bg">
+            <button type="button" data-modal-open="return-report-modal" class="btn-warning px-4 py-2.5 text-sm">
                 <i class="ti ti-arrow-back-up" aria-hidden="true"></i>
                 Return for Clarification
             </button>
@@ -200,7 +212,7 @@
 
             <x-slot:footer>
                 <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
-                <button type="submit" form="return-report-form" class="rounded-sm bg-danger px-4 py-2 text-sm font-semibold text-sand-0 hover:opacity-90">Return for Clarification</button>
+                <button type="submit" form="return-report-form" class="btn-warning bg-warning-bg px-4 py-2 text-sm">Return for Clarification</button>
             </x-slot:footer>
         </x-dashboard.modal>
     @endif

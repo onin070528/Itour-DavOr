@@ -58,6 +58,12 @@ class OfficialReportBuilder
     } // end municipalBreakdown
 
     /**
+     * One row per establishment report. Besides the figures the official
+     * report shows, each row carries the DOT DTA-1 place-of-residence
+     * figures (keyed "this_mun_male" ... "foreign_total", NULL = not
+     * recorded) for Form DTA-2M; a frozen snapshot saved before they
+     * existed simply has no such keys.
+     *
      * @param  Collection<int, MonthlyArrivalReport>  $objBreakdown
      * @return Collection<int, array<string, mixed>>
      */
@@ -75,8 +81,25 @@ class OfficialReportBuilder
             'seniors' => (int) $objMonthlyReport->mar_party_seniors,
             'local' => (int) $objMonthlyReport->mar_party_local,
             'foreign' => (int) $objMonthlyReport->mar_party_foreign,
+            ...array_map(
+                fn (string $strColumn) => $objMonthlyReport->{$strColumn} === null ? null : (int) $objMonthlyReport->{$strColumn},
+                MonthlyArrivalReport::residenceColumns()
+            ),
         ])->values();
     } // end breakdownRows
+
+    /**
+     * A breakdown figure stored in a non-nullable column (sex, age group),
+     * or NULL when it can't be told apart from "not recorded": a 0 whose
+     * group adds up to less than the total. A complete group's 0 is a real
+     * zero; a partial group's 0 might only mean nobody counted it.
+     */
+    public static function knownPart(int $intValue, int $intGroupSum, int $intTotal): ?int
+    {
+        $blnIsUnknownZero = $intValue === 0 && $intGroupSum < $intTotal;
+
+        return $blnIsUnknownZero ? null : $intValue;
+    } // end knownPart
 
     /**
      * Official Report data for a saved MunicipalReport (moved unchanged

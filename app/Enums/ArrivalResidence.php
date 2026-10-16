@@ -50,4 +50,31 @@ enum ArrivalResidence: string
     {
         return "arr_res_{$this->value}_{$strPart}";
     } // end column
+
+    /**
+     * Column on tbl_monthly_arrival_reports for one part of this group
+     * ('male', 'female' or 'total').
+     */
+    public function reportColumn(string $strPart): string
+    {
+        return "mar_res_{$this->value}_{$strPart}";
+    } // end reportColumn
+
+    /**
+     * A group's effective total: its Total when given, else Male + Female
+     * when either is given, else NULL (not recorded) — never zero for
+     * "unknown".
+     */
+    public static function effectiveTotal(?int $intMale, ?int $intFemale, ?int $intTotal): ?int
+    {
+        if ($intTotal !== null) {
+            return $intTotal;
+        }
+
+        if ($intMale === null && $intFemale === null) {
+            return null;
+        }
+
+        return (int) $intMale + (int) $intFemale;
+    } // end effectiveTotal
 }

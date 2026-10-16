@@ -148,4 +148,44 @@ class DirectoryController extends LguController
 
         return back()->with('toast', "{$listing->lst_name} was returned to the establishment.");
     }
+
+    /**
+     * Verify an establishment's change request to its published profile
+     * and send it to the PTO (QA D2/P4) — also after a PTO return. The
+     * published version stays public; the LGU never edits the
+     * establishment's values.
+     */
+    public function forwardChanges(Request $objRequest, Listing $listing, ListingPublishWorkflow $objWorkflow): RedirectResponse
+    {
+        abort_unless($objRequest->user()->can('submit', $listing), 403);
+        abort_if($listing->isDestinationOnly(), 404);
+
+        try {
+            $objWorkflow->forwardChangesToPto($objRequest->user(), $listing);
+        } catch (ValidationException $objException) {
+            return back()->with('toast', $objException->validator->errors()->first())->with('toast_tone', 'danger');
+        }
+
+        return back()->with('toast', "The changes to {$listing->lst_name} were sent to the Provincial Tourism Office. The published profile stays as it is until the PTO approves them.");
+    }
+
+    /**
+     * Return an establishment's change request for correction (reason
+     * required). Its values are kept for the establishment to correct.
+     */
+    public function returnChanges(Request $objRequest, Listing $listing, ListingPublishWorkflow $objWorkflow): RedirectResponse
+    {
+        abort_unless($objRequest->user()->can('submit', $listing), 403);
+        abort_if($listing->isDestinationOnly(), 404);
+
+        $arrData = $objRequest->validate(['reason' => ['required', 'string', 'max:500']]);
+
+        try {
+            $objWorkflow->returnChangesToEstablishment($objRequest->user(), $listing, $arrData['reason']);
+        } catch (ValidationException $objException) {
+            return back()->with('toast', $objException->validator->errors()->first())->with('toast_tone', 'danger');
+        }
+
+        return back()->with('toast', "The changes to {$listing->lst_name} were returned to the establishment.");
+    }
 }

@@ -312,3 +312,42 @@ test('the local English check accepts clear English and sends anything uncertain
     'uncommon English words only' => ['Superb snorkeling, crystal lagoon', false],
     'no words' => ['!!!', false],
 ]);
+
+// --- QA Phase 4: the improved negation reaches feedback through translation, too ---
+
+test('a Cebuano review translated as "not very clean" is scored Negative on the translation, with the original kept', function () {
+    Http::fake(['api.openai.com/*' => Http::response(pipelineReply('ceb', 'The comfort room is not very clean.'))]);
+    $objFeedback = pipelineProcess(pipelineFeedback('Dili kaayo limpyo ang CR.'));
+
+    Http::assertSentCount(1);
+    expect($objFeedback->fbk_status)->toBe(FeedbackAnalysisStatus::Analyzed)
+        ->and($objFeedback->fbk_original_text)->toBe('Dili kaayo limpyo ang CR.')
+        ->and($objFeedback->fbk_translated_text)->toBe('The comfort room is not very clean.')
+        ->and($objFeedback->fbk_detected_language)->toBe('ceb')
+        ->and($objFeedback->fbk_negative_count)->toBe(1)
+        ->and($objFeedback->fbk_positive_count)->toBe(0)
+        ->and($objFeedback->fbk_matched_terms)->toBe(['positive' => [], 'negative' => ['not very clean']])
+        ->and($objFeedback->fbk_sentiment)->toBe(SentimentClassification::Negative);
+});
+
+test('English typed without apostrophes is recognized locally and analyzed without a translation call', function () {
+    Http::fake();
+    $objFeedback = pipelineProcess(pipelineFeedback('The room isnt clean and the staff werent friendly'));
+
+    Http::assertNothingSent();
+    expect($objFeedback->fbk_status)->toBe(FeedbackAnalysisStatus::Analyzed)
+        ->and($objFeedback->fbk_detected_language)->toBe('en')
+        ->and($objFeedback->fbk_translated_text)->toBe('The room isnt clean and the staff werent friendly')
+        ->and($objFeedback->fbk_matched_terms)->toBe(['positive' => [], 'negative' => ['isnt clean', 'werent friendly']])
+        ->and($objFeedback->fbk_sentiment)->toBe(SentimentClassification::Negative);
+});
+
+test('a translation that fails leaves the review unscored, never scored as if the original were English', function () {
+    Http::fake(['api.openai.com/*' => Http::response(['error' => ['message' => 'down']], 503)]);
+    $objFeedback = pipelineProcess(pipelineFeedback('Hindi masyadong malinis ang banyo.'));
+
+    expect($objFeedback->fbk_status)->toBe(FeedbackAnalysisStatus::Failed)
+        ->and($objFeedback->fbk_original_text)->toBe('Hindi masyadong malinis ang banyo.')
+        ->and($objFeedback->fbk_failure_reason)->not->toBeNull();
+    pipelineExpectNoAnalysis($objFeedback);
+});

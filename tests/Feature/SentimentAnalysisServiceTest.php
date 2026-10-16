@@ -112,17 +112,33 @@ test('every listed negator flips, including contractions with a typographic apos
 
     expect($arrResult['negative_word_count'])->toBe(1)
         ->and($arrResult['positive_word_count'])->toBe(0);
-})->with(['not', 'never', "isn't", "wasn't", "don't", "doesn't", "didn't", "can't", 'cannot', 'hardly', 'wasn’t']);
+})->with([
+    'not', 'never', "isn't", "wasn't", "don't", "doesn't", "didn't", "can't", 'cannot', 'hardly', 'wasn’t',
+    // QA Phase 4: the same contractions typed without the apostrophe, and the other n't forms.
+    'isnt', 'wasnt', 'dont', 'doesnt', 'didnt', 'cant', "aren't", 'arent', "weren't", 'werent',
+    "won't", 'wont', "wouldn't", 'wouldnt', "couldn't", 'couldnt', "haven't", 'havent', 'barely',
+]);
 
-test('negation looks back one token only and negators count toward T', function () {
-    // "very" sits between the negator and "good", so "good" is not flipped.
+test('"no" is not a negator, so "no" before a word never flips it', function () {
+    expect(sentimentOf('no friendly staff')['matched_terms'])->toBe(['positive' => ['friendly'], 'negative' => []]);
+});
+
+test('negation reaches past up to two intensifiers only, and negators and intensifiers count toward T', function () {
+    // QA rule (Phase 4, approved D5): "very" between the negator and "good" no longer breaks the negation.
     $arrResult = sentimentOf('Not very good');
 
-    expect($arrResult['positive_word_count'])->toBe(1)
-        ->and($arrResult['negative_word_count'])->toBe(0)
+    expect($arrResult['positive_word_count'])->toBe(0)
+        ->and($arrResult['negative_word_count'])->toBe(1)
         ->and($arrResult['total_word_count'])->toBe(3)
+        ->and($arrResult['matched_terms']['negative'])->toBe(['not very good'])
+        ->and($arrResult['sentiment_score'])->toBe(-0.3333)
         ->and(sentimentOf('not good')['sentiment_score'])->toBe(-0.5)
         ->and(sentimentOf('The trip was good, not bad')['matched_terms'])->toBe(['positive' => ['good', 'not bad'], 'negative' => []]);
+
+    // Two intensifiers are still bridged; a third, or any other word, ends the negation.
+    expect(sentimentOf('not really that clean')['matched_terms'])->toBe(['positive' => [], 'negative' => ['not really that clean']])
+        ->and(sentimentOf('not so very really clean')['matched_terms'])->toBe(['positive' => ['clean'], 'negative' => []])
+        ->and(sentimentOf('not only clean but friendly')['matched_terms'])->toBe(['positive' => ['clean', 'friendly'], 'negative' => []]);
 });
 
 test('empty or unusable text has T = 0 and is never divided or classified', function (string $strText) {
@@ -177,3 +193,48 @@ test('the analysis core source has no HTTP, network, process, or AI dependency',
     FeedbackTextTokenizer::class,
     EnglishTextDetector::class,
 ]);
+
+/*
+ * QA Phase 4 regression set. These are representative tourism-review
+ * wordings written for the tests (no QA review texts were provided); each
+ * expectation follows S = (P - N) / T with the seeded lexicon.
+ */
+dataset('qa representative reviews', [
+    'positive everyday wording' => ['We loved the beach, the staff were attentive and the cottages were tidy', 3, 0, SentimentClassification::Positive],
+    'negative everyday wording' => ['I was disappointed, the toilets were dirty and the food was bland', 0, 3, SentimentClassification::Negative],
+    'contraction without apostrophe' => ['The room isnt clean and the staff dont care', 0, 1, SentimentClassification::Negative],
+    'negation past an intensifier' => ['The beach was not very clean', 0, 1, SentimentClassification::Negative],
+    'negation past two intensifiers' => ['The guide was not really that friendly', 0, 1, SentimentClassification::Negative],
+    'not bad stays positive' => ['Honestly not so bad', 1, 0, SentimentClassification::Positive],
+    'would not recommend' => ['I would not recommend this resort', 0, 1, SentimentClassification::Negative],
+    'not worth the price' => ['The tour was not worth the price', 0, 1, SentimentClassification::Negative],
+    'no sentiment words' => ['We arrived at nine and left after lunch', 0, 0, SentimentClassification::Neutral],
+    'unrecognized words only' => ['Zorblat quixen mavorn', 0, 0, SentimentClassification::Neutral],
+    'positive and negative balance to zero' => ['Beautiful view but the road is slippery', 1, 1, SentimentClassification::Neutral],
+    'one negative word in a positive review' => ['Beautiful, clean beach, only a bit crowded', 2, 1, SentimentClassification::Positive],
+    'mixed, negative outweighs positive' => ['Nice place but dirty, smelly and overpriced', 1, 3, SentimentClassification::Negative],
+]);
+
+test('representative reviews are classified by the sign of P - N, never by one keyword', function (string $strText, int $intPositive, int $intNegative, SentimentClassification $objClass) {
+    $arrResult = sentimentOf($strText);
+    $intTotal = count(app(FeedbackTextTokenizer::class)->tokenize($strText));
+
+    expect($arrResult['positive_word_count'])->toBe($intPositive)
+        ->and($arrResult['negative_word_count'])->toBe($intNegative)
+        ->and($arrResult['total_word_count'])->toBe($intTotal)
+        ->and($arrResult['sentiment_score'])->toBe(round(($intPositive - $intNegative) / $intTotal, 4))
+        ->and($arrResult['sentiment_classification'])->toBe($objClass);
+})->with('qa representative reviews');
+
+test('the seeded lexicon has no duplicates, no word on both sides, and only single lowercase words', function () {
+    $arrWords = SentimentLexicon::query()->pluck('slx_polarity', 'slx_word');
+
+    expect(SentimentLexicon::query()->count())->toBe($arrWords->count())
+        ->and($arrWords->keys()->every(fn (string $strWord) => preg_match('/^[a-z]+$/', $strWord) === 1))->toBeTrue()
+        ->and($arrWords->filter(fn ($strPolarity) => $strPolarity === SentimentLexicon::POLARITY_POSITIVE)->count())->toBe(65)
+        ->and($arrWords->filter(fn ($strPolarity) => $strPolarity === SentimentLexicon::POLARITY_NEGATIVE)->count())->toBe(66);
+
+    // Re-running the seeder is idempotent.
+    test()->seed(SentimentLexiconSeeder::class);
+    expect(SentimentLexicon::query()->count())->toBe(131);
+});

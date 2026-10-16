@@ -93,8 +93,9 @@ class ListingPolicy
     /**
      * Establishment users may update only their own linked listing, never
      * a destination and never another establishment, and only while their
-     * package is editable (DRAFT or UNPUBLISHED) — once submitted, the
-     * profile page goes read-only until it's returned. PTO/LGU are
+     * package is editable (DRAFT or UNPUBLISHED, or a live profile whose
+     * change request is still with them — Listing::isEditableByEstablishment())
+     * — once submitted, the profile page goes read-only until it's returned. PTO/LGU are
      * unaffected: their own review work is untouched by this status check.
      * Which *fields* an establishment may change (a "limited" edit per the
      * matrix) is enforced by the controller/validation, not this ability.
@@ -106,9 +107,11 @@ class ListingPolicy
         return match ($objUser->usr_role) {
             UserRole::PtoAdministrator => true,
             UserRole::Lgu => $objListing->mun_id === $objUser->mun_id && ! $objListing->isManagedByPto(),
+            // An unsent profile, or a live one whose change request is still
+            // with the establishment (QA D2, one open request per listing).
             UserRole::Establishment => $objListing->lst_category !== 'destinations'
                 && $objListing->lst_id === $objUser->lst_id
-                && in_array($objListing->lst_status, ['DRAFT', 'UNPUBLISHED'], true),
+                && $objListing->isEditableByEstablishment(),
             default => false,
         };
     }

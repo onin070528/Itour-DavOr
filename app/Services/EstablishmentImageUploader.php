@@ -227,11 +227,18 @@ class EstablishmentImageUploader
         return ['path' => $strPath, 'thumbnailPath' => $strThumbnailPath, 'hash' => $strHash];
     }
 
+    /**
+     * Blocks a photo that duplicates one still on this establishment
+     * (waiting for approval, live, or returned). A removed (Archived)
+     * photo no longer counts, so the same image can be uploaded again
+     * after it was removed; the archived row itself is kept as history.
+     */
     private function _guardAgainstDuplicateHash(Listing $objListing, string $strHash): void
     {
         $blnIsDuplicate = EstablishmentImage::query()
             ->where('lst_id', $objListing->lst_id)
             ->where('img_hash', $strHash)
+            ->where('img_status', '!=', ImageStatus::Archived->value)
             ->exists();
 
         if ($blnIsDuplicate) {

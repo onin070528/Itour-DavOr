@@ -16,12 +16,17 @@ namespace App\Http\Controllers\Pto;
 
 use App\Enums\MonthlyReportStatus;
 use App\Enums\ReportSubmissionSource;
+use App\Exports\DtaFormPdf;
+use App\Exports\DtaOneReportExport;
+use App\Exports\DtaProvincialReportExport;
 use App\Exports\OfficialReportExport;
 use App\Http\Controllers\Concerns\TracksReportHistory;
 use App\Models\Listing;
 use App\Models\MonthlyArrivalReport;
 use App\Models\Municipality;
 use App\Models\MunicipalReport;
+use App\Support\DtaOneReportBuilder;
+use App\Support\DtaProvincialReportBuilder;
 use App\Support\OfficialReportBuilder;
 use App\Support\OperationLogger;
 use App\Support\TourismAnalytics;
@@ -33,6 +38,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MonthlyReportsController extends PtoController
 {
@@ -175,7 +181,7 @@ class MonthlyReportsController extends PtoController
                 'municipality' => $objMunicipality,
                 'report' => $objReport,
                 'status' => MunicipalReportsController::statusLabel($objReport?->mrp_status),
-                'isPendingPto' => in_array($objReport?->mrp_status, [MunicipalReport::STATUS_SUBMITTED, MunicipalReport::STATUS_REVIEWED], true),
+                'isPendingPto' => $objReport?->isAwaitingPtoDecision() ?? false,
                 'establishments' => $objEstablishments,
                 'verifiedEstablishmentCount' => $objEstReports->where('mar_status', MonthlyReportStatus::Verified)->count(),
             ];
@@ -229,8 +235,153 @@ class MonthlyReportsController extends PtoController
             'report' => $monthlyArrivalReport,
             'history' => $this->reportHistory($monthlyArrivalReport),
             'originBreakdown' => $monthlyArrivalReport->originBreakdown(),
+            'dtaOneUrl' => DtaOneReportBuilder::isAvailableFor($monthlyArrivalReport) ? route('pto.monthlyReports.dtaOne', $monthlyArrivalReport) : null,
         ]);
     }
+
+    /**
+     * Download DOT Form DTA-2P (Excel) for the selected month: the
+     * province-wide record built from every LGU's PTO-verified municipal
+     * report (frozen snapshots), the same reports the official provincial
+     * totals count.
+     */
+    public function dtaProvincial(Request $objRequest): StreamedResponse
+    {
+        $arrReport = $this->_availableProvincialDtaReport($this->resolvePeriod($objRequest));
+
+        return DtaProvincialReportExport::download($arrReport, $objRequest->user());
+    } // end dtaProvincial
+
+    /**
+     * Official DOT Reports: the province's Provincial Tourist Arrival
+     * Report (DOT Form DTA-2P) for a month — the preview on the form's
+     * page, PDF and Excel — with the LGUs it covers and the LGUs still
+     * missing (never counted as zero). Built only from PTO-verified,
+     * latest-revision municipal reports, so it is always official.
+     * Viewing changes nothing.
+     */
+    public function officialReports(Request $objRequest): View
+    {
+        $dtmMonth = $this->resolvePeriod($objRequest);
+        $strPeriod = $dtmMonth->format('Y-m');
+        [$arrReport, $strUnavailable] = $this->_provincialDtaReport($dtmMonth);
+        $blnIsAvailable = $strUnavailable === null;
+
+        $intLguCount = Municipality::query()->count();
+        $arrUnreported = $arrReport['unreported_lgus'] ?? Municipality::query()->orderBy('mun_name')->pluck('mun_name')->all();
+        $intApprovedCount = $intLguCount - count($arrUnreported);
+
+        $objPeriodOptions = collect(range(0, 11))
+            ->map(fn (int $intIndex) => CarbonImmutable::now()->subMonthsNoOverflow($intIndex)->startOfMonth())
+            ->mapWithKeys(fn (CarbonImmutable $dtmOption) => [$dtmOption->format('Y-m') => $dtmOption->format('F Y')]);
+
+        return $this->renderPto($objRequest, 'pto.monthly-reports.official-reports', 'monthlyReports', 'Official DOT Reports', [
+            'periodOptions' => $objPeriodOptions->all(),
+            'period' => $strPeriod,
+            'reportStatus' => [
+                'available' => $blnIsAvailable,
+                'isOfficial' => $blnIsAvailable,
+                'statusLabel' => "{$intApprovedCount} of {$intLguCount} LGUs verified",
+                'statusTone' => match (true) {
+                    $intApprovedCount === $intLguCount => 'success',
+                    $intApprovedCount > 0 => 'warning',
+                    default => 'neutral',
+                },
+                'message' => $strUnavailable ?? 'Official report: built only from municipal reports the PTO verified (latest revision).',
+                'facts' => [
+                    'LGUs with a PTO-verified report' => "{$intApprovedCount} of {$intLguCount}",
+                    'Total visitors' => $blnIsAvailable ? number_format($arrReport['grand_total']) : '—',
+                ],
+                'gaps' => $arrUnreported === [] ? [] : ['No PTO-verified report yet (not listed, not counted as zero): '.implode(', ', $arrUnreported).'.'],
+                'previewUrl' => $blnIsAvailable ? route('pto.monthlyReports.dtaProvincial.preview', ['period' => $strPeriod]) : null,
+                'pdfUrl' => $blnIsAvailable ? route('pto.monthlyReports.dtaProvincial.pdf', ['period' => $strPeriod]) : null,
+                'excelUrl' => $blnIsAvailable ? route('pto.monthlyReports.dtaProvincial', ['period' => $strPeriod]) : null,
+            ],
+        ]);
+    } // end officialReports
+
+    /**
+     * Preview of the Provincial Tourist Arrival Report on the form's page.
+     */
+    public function dtaProvincialPreview(Request $objRequest): View
+    {
+        $dtmMonth = $this->resolvePeriod($objRequest);
+        $arrReport = $this->_availableProvincialDtaReport($dtmMonth);
+
+        return DtaFormPdf::preview(
+            DtaProvincialReportExport::document($arrReport),
+            route('pto.monthlyReports.dtaProvincial.pdf', ['period' => $dtmMonth->format('Y-m')]),
+            route('pto.monthlyReports.dtaProvincial', ['period' => $dtmMonth->format('Y-m')]),
+        );
+    } // end dtaProvincialPreview
+
+    /**
+     * PDF of the Provincial Tourist Arrival Report — the same document as
+     * the preview, logged like the Excel download.
+     */
+    public function dtaProvincialPdf(Request $objRequest): Response
+    {
+        $arrReport = $this->_availableProvincialDtaReport($this->resolvePeriod($objRequest));
+
+        return DtaFormPdf::download(
+            DtaProvincialReportExport::document($arrReport),
+            "Provincial-Tourist-Arrival-Report_Davao-Oriental_{$arrReport['period']->format('Y-m')}",
+            $objRequest->user(),
+            'provincial_report',
+            null,
+            ['action' => 'export_dta2p', 'period' => $arrReport['period']->toDateString(), 'municipal_report_ids' => $arrReport['municipal_report_ids']],
+        );
+    } // end dtaProvincialPdf
+
+    /**
+     * The month's DTA-2P data from every PTO-verified, latest-revision
+     * municipal report, and why it can't be generated (NULL when it can).
+     *
+     * @return array{0: ?array<string, mixed>, 1: ?string}
+     */
+    private function _provincialDtaReport(CarbonImmutable $dtmMonth): array
+    {
+        $objApprovedReports = TourismAnalytics::approvedMunicipalReportsFor($dtmMonth);
+
+        if ($objApprovedReports->isEmpty()) {
+            return [null, "No LGU report for {$dtmMonth->format('F Y')} has been verified by the PTO yet."];
+        }
+
+        $arrReport = DtaProvincialReportBuilder::build($objApprovedReports, $dtmMonth);
+
+        if ($arrReport['lgus'] === []) {
+            return [$arrReport, "The verified LGU reports for {$dtmMonth->format('F Y')} have no establishment reports to put on the Provincial Tourist Arrival Report."];
+        }
+
+        return [$arrReport, null];
+    } // end _provincialDtaReport
+
+    /**
+     * As _provincialDtaReport(), for a download or preview: 422 when the
+     * month has nothing to show.
+     *
+     * @return array<string, mixed>
+     */
+    private function _availableProvincialDtaReport(CarbonImmutable $dtmMonth): array
+    {
+        [$arrReport, $strUnavailable] = $this->_provincialDtaReport($dtmMonth);
+
+        abort_if($strUnavailable !== null, 422, (string) $strUnavailable);
+
+        return $arrReport;
+    } // end _availableProvincialDtaReport
+
+    /**
+     * Download DOT Form DTA-1 (Excel) of an establishment report — the same
+     * workbook the establishment and its LGU download.
+     */
+    public function dtaOne(Request $objRequest, MonthlyArrivalReport $monthlyArrivalReport): StreamedResponse
+    {
+        abort_unless($objRequest->user()->can('view', $monthlyArrivalReport), 403);
+        abort_unless(DtaOneReportBuilder::isAvailableFor($monthlyArrivalReport), 422, DtaOneReportBuilder::UNAVAILABLE_MESSAGE);
+
+        return DtaOneReportExport::download($monthlyArrivalReport, $objRequest->user());
+    } // end dtaOne
 
     /**
      * Official Report (Provincial Reports). If the municipality already has

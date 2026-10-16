@@ -32,7 +32,9 @@ use Illuminate\Validation\Validator;
  *  - residence.<category>.male|female|total (optional): DTA-1 place of
  *    residence by sex (see App\Enums\ArrivalResidence). A blank part is
  *    "not provided" (NULL), never zero.
- *  - adults / children / seniors (optional): iTOUR's extra age groups.
+ *  - adults / children / seniors (optional): iTOUR's extra age groups. The
+ *    arrival forms no longer ask for them; they are still accepted and
+ *    validated when sent, and an edit without them keeps the stored ones.
  *
  * Known parts may be partial but can never add up to more than the
  * reported total; when they equal it the breakdown is complete. The old
@@ -158,19 +160,11 @@ class ArrivalRecorder
      */
     private function _effectiveResidenceTotal(array $arrPart): ?int
     {
-        $intMale = $this->_countOrNull($arrPart['male'] ?? null);
-        $intFemale = $this->_countOrNull($arrPart['female'] ?? null);
-        $intTotal = $this->_countOrNull($arrPart['total'] ?? null);
-
-        if ($intTotal !== null) {
-            return $intTotal;
-        }
-
-        if ($intMale === null && $intFemale === null) {
-            return null;
-        }
-
-        return (int) $intMale + (int) $intFemale;
+        return ArrivalResidence::effectiveTotal(
+            $this->_countOrNull($arrPart['male'] ?? null),
+            $this->_countOrNull($arrPart['female'] ?? null),
+            $this->_countOrNull($arrPart['total'] ?? null),
+        );
     } // end _effectiveResidenceTotal
 
     private function _countOrNull(mixed $mixValue): ?int
@@ -219,8 +213,13 @@ class ArrivalRecorder
         $arrColumns['arr_party_local'] = $intPhilippines;
         $arrColumns['arr_party_foreign'] = $arrColumns[ArrivalResidence::ForeignCountry->column('total')];
 
+        // Age groups only when the input carries them: the arrival forms no
+        // longer ask for ages, so editing an older record keeps its stored
+        // age groups instead of clearing them.
         foreach (self::AGE_FIELDS as $strField => $strColumn) {
-            $arrColumns[$strColumn] = $this->_countOrNull($arrData[$strField] ?? null);
+            if (array_key_exists($strField, $arrData)) {
+                $arrColumns[$strColumn] = $this->_countOrNull($arrData[$strField]);
+            }
         } // end foreach age field
 
         // Home province / country names feed the reports' "Top Origin

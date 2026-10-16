@@ -107,6 +107,29 @@ test('an approved municipal report cannot be approved or returned again', functi
     test()->actingAs($pto)->patch(route('pto.municipalReports.return', $report), ['remarks' => 'x'])->assertForbidden();
 });
 
+test('a returned municipal report offers no Verify or Return, and both are refused on the server until the LGU resubmits', function () {
+    $report = makeMunicipalReport(['mrp_status' => MunicipalReport::STATUS_RETURNED, 'mrp_remarks' => 'Please recheck the totals.']);
+    $pto = actingAsPtoAdministrator();
+
+    test()->actingAs($pto)->get(route('pto.municipalReports.show', $report))
+        ->assertOk()
+        ->assertSee('returned to the LGU for clarification')
+        ->assertDontSee(route('pto.municipalReports.approve', $report), false)
+        ->assertDontSee(route('pto.municipalReports.return', $report), false);
+
+    test()->actingAs($pto)->patch(route('pto.municipalReports.approve', $report))->assertForbidden();
+    test()->actingAs($pto)->patch(route('pto.municipalReports.return', $report), ['remarks' => 'Again.'])->assertForbidden();
+    expect($report->fresh()->mrp_status)->toBe(MunicipalReport::STATUS_RETURNED);
+    expect($report->fresh()->mrp_remarks)->toBe('Please recheck the totals.');
+
+    // Once the LGU resubmits, the PTO can decide again.
+    $report->forceFill(['mrp_status' => MunicipalReport::STATUS_SUBMITTED])->save();
+    test()->actingAs($pto)->get(route('pto.municipalReports.show', $report))
+        ->assertOk()
+        ->assertSee(route('pto.municipalReports.approve', $report), false)
+        ->assertSee(route('pto.municipalReports.return', $report), false);
+});
+
 test('the LGU Submissions page uses the Not Submitted / For Review / For Clarification / Verified terminology', function () {
     makeMunicipalReport(['mrp_status' => MunicipalReport::STATUS_SUBMITTED]);
 

@@ -19,12 +19,18 @@ use App\Enums\ArrivalSource;
 use App\Enums\ArrivalStatus;
 use App\Enums\MonthlyReportStatus;
 use App\Enums\ReportSubmissionSource;
+use App\Enums\UserRole;
+use App\Exports\DtaFormPdf;
+use App\Exports\DtaOneReportExport;
 use App\Http\Requests\SaveArrivalRequest;
 use App\Models\Arrival;
 use App\Models\Listing;
 use App\Models\MonthlyArrivalReport;
 use App\Models\OperationLog;
+use App\Models\User;
+use App\Notifications\MonthlyArrivalReportSubmittedToLgu;
 use App\Services\ArrivalRecorder;
+use App\Support\DtaOneReportBuilder;
 use App\Support\OfficialReportBuilder;
 use App\Support\OperationLogger;
 use App\Support\SecurityLogger;
@@ -40,6 +46,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ArrivalsController extends EstablishmentController
 {
@@ -519,6 +526,15 @@ class ArrivalsController extends EstablishmentController
      */
     private function _monthFigures(Listing $objListing, CarbonImmutable $dtMonth): array
     {
+        // DTA-1 residence groups: SUM() without COALESCE, so a group no
+        // counted arrival recorded stays NULL (not recorded), never 0.
+        $strResidenceSums = collect(ArrivalResidence::cases())
+            ->flatMap(fn (ArrivalResidence $objResidence) => array_map(
+                fn (string $strPart) => "SUM({$objResidence->column($strPart)}) AS {$objResidence->reportColumn($strPart)}",
+                ['male', 'female', 'total']
+            ))
+            ->implode(', ');
+
         $objTotals = $objListing->arrivals()
             ->counted()
             ->inMonth($dtMonth)
@@ -531,8 +547,8 @@ class ArrivalsController extends EstablishmentController
                 COALESCE(SUM(arr_party_children), 0) AS party_children,
                 COALESCE(SUM(arr_party_seniors), 0) AS party_seniors,
                 COALESCE(SUM(arr_party_local), 0) AS party_local,
-                COALESCE(SUM(arr_party_foreign), 0) AS party_foreign
-            ')
+                COALESCE(SUM(arr_party_foreign), 0) AS party_foreign,
+            '.$strResidenceSums)
             ->first();
 
         return [
@@ -544,6 +560,10 @@ class ArrivalsController extends EstablishmentController
             'mar_party_local' => (int) $objTotals->party_local,
             'mar_party_foreign' => (int) $objTotals->party_foreign,
             'mar_total_visitors' => (int) $objTotals->total_visitors,
+            ...array_map(
+                fn (string $strColumn) => $objTotals->{$strColumn} === null ? null : (int) $objTotals->{$strColumn},
+                array_combine(MonthlyArrivalReport::residenceColumns(), MonthlyArrivalReport::residenceColumns())
+            ),
         ];
     } // end _monthFigures
 
@@ -755,6 +775,7 @@ class ArrivalsController extends EstablishmentController
             'activeView' => $objRequest->query('view') === 'a4' ? 'a4' : 'details',
             'originBreakdown' => $monthlyArrivalReport->originBreakdown(),
             'pendingQrCount' => $this->_pendingQrCount($monthlyArrivalReport->listing, CarbonImmutable::parse($monthlyArrivalReport->mar_period_month)),
+            'dtaOneUrl' => DtaOneReportBuilder::isAvailableFor($monthlyArrivalReport) ? route('establishment.arrivals.monthly.dtaOne', $monthlyArrivalReport) : null,
         ]);
     } // end showMonthlyReport
 
@@ -793,6 +814,129 @@ class ArrivalsController extends EstablishmentController
             abort(500, 'The PDF could not be generated. Please use Print instead.');
         }
     } // end downloadMonthlyReportPdf
+
+    /**
+     * Download DOT Form DTA-1 (Excel) — the month's counted arrivals, day
+     * by day, in the official template. Another establishment's report is
+     * refused and security-logged.
+     */
+    public function downloadMonthlyReportDtaOne(Request $objRequest, MonthlyArrivalReport $monthlyArrivalReport): StreamedResponse
+    {
+        $this->_authorizeDtaOne($objRequest, $monthlyArrivalReport);
+
+        return DtaOneReportExport::download($monthlyArrivalReport, $objRequest->user());
+    } // end downloadMonthlyReportDtaOne
+
+    /**
+     * Official DOT Reports: the establishment's Monthly Tourist Arrival
+     * Report (DOT Form DTA-1) for a month it has a monthly report for —
+     * the preview on the form's own page, PDF and Excel. Official once the
+     * LGU verified the report, a working copy before that. Only months
+     * with a monthly report are offered; a missing report is never zero.
+     * Viewing changes nothing.
+     */
+    public function officialReports(Request $objRequest): View
+    {
+        $objListing = $this->_ownListing($objRequest);
+        $objReports = MonthlyArrivalReport::query()
+            ->where('lst_id', $objListing->lst_id)
+            ->orderByDesc('mar_period_month')
+            ->get()
+            ->keyBy(fn (MonthlyArrivalReport $objReport) => CarbonImmutable::parse($objReport->mar_period_month)->format('Y-m'));
+
+        $strPeriod = (string) $objRequest->query('period');
+        $objReport = $objReports->get($strPeriod) ?? $objReports->first();
+
+        return $this->renderEstablishment($objRequest, 'establishment.arrivals.official-reports', 'arrivals.monthly', 'Official DOT Reports', [
+            'periodOptions' => $objReports->map(fn (MonthlyArrivalReport $objMonthReport) => CarbonImmutable::parse($objMonthReport->mar_period_month)->format('F Y'))->all(),
+            'period' => $objReport === null ? null : CarbonImmutable::parse($objReport->mar_period_month)->format('Y-m'),
+            'reportStatus' => $objReport === null ? null : $this->_dtaOneStatus($objReport),
+        ]);
+    } // end officialReports
+
+    /**
+     * Preview of the Monthly Tourist Arrival Report on its A4 page.
+     */
+    public function previewMonthlyReportDtaOne(Request $objRequest, MonthlyArrivalReport $monthlyArrivalReport): View
+    {
+        $this->_authorizeDtaOne($objRequest, $monthlyArrivalReport);
+
+        return DtaFormPdf::preview(
+            DtaOneReportExport::document(DtaOneReportBuilder::build($monthlyArrivalReport)),
+            route('establishment.arrivals.monthly.dtaOne.pdf', $monthlyArrivalReport),
+            route('establishment.arrivals.monthly.dtaOne', $monthlyArrivalReport),
+        );
+    } // end previewMonthlyReportDtaOne
+
+    /**
+     * PDF of the Monthly Tourist Arrival Report — the same document as the
+     * preview, logged like the Excel download.
+     */
+    public function downloadMonthlyReportDtaOnePdf(Request $objRequest, MonthlyArrivalReport $monthlyArrivalReport): Response
+    {
+        $this->_authorizeDtaOne($objRequest, $monthlyArrivalReport);
+
+        $arrReport = DtaOneReportBuilder::build($monthlyArrivalReport);
+
+        return DtaFormPdf::download(
+            DtaOneReportExport::document($arrReport),
+            "{$arrReport['reference']}_Monthly-Tourist-Arrival-Report_{$arrReport['period']->format('Y-m')}",
+            $objRequest->user(),
+            'monthly_arrival_report',
+            $monthlyArrivalReport->mun_id,
+            ['action' => 'export_dta1', 'report_id' => $monthlyArrivalReport->mar_id, 'listing_id' => $monthlyArrivalReport->lst_id, 'period' => $arrReport['period']->toDateString()],
+        );
+    } // end downloadMonthlyReportDtaOnePdf
+
+    /**
+     * The Monthly Tourist Arrival Report may be generated only for the
+     * establishment's own report (anything else is refused and
+     * security-logged) that has daily arrival records (422 otherwise).
+     */
+    private function _authorizeDtaOne(Request $objRequest, MonthlyArrivalReport $objReport): void
+    {
+        if (! $objRequest->user()->can('view', $objReport)) {
+            SecurityLogger::accessDenied($objRequest->user(), 'monthly_report_export', MonthlyArrivalReport::class, $objReport->mun_id);
+
+            abort(403);
+        }
+
+        abort_unless(DtaOneReportBuilder::isAvailableFor($objReport), 422, DtaOneReportBuilder::UNAVAILABLE_MESSAGE);
+    } // end _authorizeDtaOne
+
+    /**
+     * What the Official DOT Reports page shows about one monthly report:
+     * whether the form can be generated, whether it is official or a
+     * working copy, and the links.
+     *
+     * @return array<string, mixed>
+     */
+    private function _dtaOneStatus(MonthlyArrivalReport $objReport): array
+    {
+        $blnIsAvailable = DtaOneReportBuilder::isAvailableFor($objReport);
+        $blnIsOfficial = $objReport->mar_status === MonthlyReportStatus::Verified;
+
+        return [
+            'available' => $blnIsAvailable,
+            'isOfficial' => $blnIsOfficial,
+            'statusLabel' => $objReport->mar_status->label(),
+            'statusTone' => $objReport->mar_status->badgeTone(),
+            'message' => match (true) {
+                ! $blnIsAvailable => DtaOneReportBuilder::UNAVAILABLE_MESSAGE,
+                $blnIsOfficial => 'Official report: your LGU verified this monthly report.',
+                default => 'Working copy — not yet approved. It becomes the official report once your LGU verifies this monthly report.',
+            },
+            'facts' => [
+                'Reference' => sprintf('MAR-%06d', $objReport->mar_id),
+                'Monthly report status' => $objReport->mar_status->label(),
+                'Total visitors on the report' => number_format((int) $objReport->mar_total_visitors),
+            ],
+            'gaps' => [],
+            'previewUrl' => $blnIsAvailable ? route('establishment.arrivals.monthly.dtaOne.preview', $objReport) : null,
+            'pdfUrl' => $blnIsAvailable ? route('establishment.arrivals.monthly.dtaOne.pdf', $objReport) : null,
+            'excelUrl' => $blnIsAvailable ? route('establishment.arrivals.monthly.dtaOne', $objReport) : null,
+        ];
+    } // end _dtaOneStatus
 
     /**
      * Submit to LGU: sends the saved Draft / For Correction report for the
@@ -837,8 +981,13 @@ class ArrivalsController extends EstablishmentController
             ->inMonth($dtMonth)
             ->whereNull('mar_id')
             ->exists();
+        // Residence figures may be NULL (not recorded), which is not 0.
         $blnFiguresChanged = collect($this->_monthFigures($objListing, $dtMonth))
-            ->contains(fn (int $intValue, string $strColumn) => (int) $objReport->getAttribute($strColumn) !== $intValue);
+            ->contains(function (?int $intValue, string $strColumn) use ($objReport) {
+                $mixSaved = $objReport->getAttribute($strColumn);
+
+                return ($mixSaved === null ? null : (int) $mixSaved) !== $intValue;
+            });
 
         if ($blnHasUnsavedArrivals || $blnFiguresChanged) {
             return redirect()->route('establishment.arrivals.monthly.show', $objReport)
@@ -846,25 +995,66 @@ class ArrivalsController extends EstablishmentController
                 ->with('toast_tone', 'danger');
         }
 
-        $arrBefore = $objReport->getOriginal();
+        // Summary comment: the status is re-checked under a row lock, so a
+        // double click or a resent request submits (and notifies) once.
+        $objSubmitted = DB::transaction(function () use ($objRequest, $objReport, $objListing) {
+            $objLocked = MonthlyArrivalReport::query()->lockForUpdate()->findOrFail($objReport->mar_id);
 
-        $objReport->update([
-            'mar_status' => MonthlyReportStatus::Submitted,
-            'mar_submitted_by' => $objRequest->user()->usr_id,
-            'mar_submitted_at' => now(),
-        ]);
+            if (! $objLocked->mar_status->isEditableByOwner()) {
+                return null;
+            }
 
-        OperationLogger::submitted(
-            $objRequest->user(),
-            'monthly_arrival_report',
-            $objReport->mar_id,
-            $objListing->mun_id,
-            OperationLogger::diff($arrBefore, $objReport),
-            $objListing->lst_id,
-        );
+            $arrBefore = $objLocked->getOriginal();
+
+            $objLocked->update([
+                'mar_status' => MonthlyReportStatus::Submitted,
+                'mar_submitted_by' => $objRequest->user()->usr_id,
+                'mar_submitted_at' => now(),
+            ]);
+
+            OperationLogger::submitted(
+                $objRequest->user(),
+                'monthly_arrival_report',
+                $objLocked->mar_id,
+                $objListing->mun_id,
+                OperationLogger::diff($arrBefore, $objLocked),
+                $objListing->lst_id,
+            );
+
+            return $objLocked;
+        });
+
+        if ($objSubmitted === null) {
+            return back()->with('toast', "A report for {$dtMonth->format('F Y')} has already been submitted.")->with('toast_tone', 'danger');
+        }
+
+        $this->_notifyLguOfSubmission($objSubmitted, $objListing);
 
         // Back to Monthly Records so the owner immediately sees the new status.
         return redirect()->route('establishment.arrivals.monthly', ['year' => $dtMonth->year, 'tab' => 'records'])
             ->with('toast', "{$dtMonth->format('F Y')} report submitted for LGU review.");
+    }
+
+    /**
+     * Tells the LGU users of the establishment's own municipality that its
+     * monthly report was submitted. Only after a real transition into
+     * Submitted — never for a draft save, a refresh, or an export. A
+     * notification failure is logged and never undoes the submission.
+     */
+    private function _notifyLguOfSubmission(MonthlyArrivalReport $objReport, Listing $objListing): void
+    {
+        if ($objReport->mun_id === null) {
+            return;
+        }
+
+        try {
+            User::query()
+                ->where('usr_role', UserRole::Lgu)
+                ->where('mun_id', $objReport->mun_id)
+                ->get()
+                ->each(fn (User $objLguUser) => $objLguUser->notify(new MonthlyArrivalReportSubmittedToLgu($objReport, $objListing)));
+        } catch (\Throwable $objException) {
+            Log::error('Failed to notify the LGU of a monthly report submission.', ['exception' => $objException, 'mar_id' => $objReport->mar_id]);
+        }
     }
 }

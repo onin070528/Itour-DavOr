@@ -503,8 +503,11 @@ test('verification history shows on both the LGU and PTO report detail pages', f
 
     $lguResponse = test()->actingAs($lgu)->get(route('lgu.monthlyReports.show', $report));
     $lguResponse->assertSee('Verification History');
-    $lguResponse->assertSee('Create');
-    $lguResponse->assertSee('Validate');
+    // Readable action labels, not the stored action codes.
+    $lguResponse->assertSee('Report created');
+    $lguResponse->assertSee('Submitted');
+    $lguResponse->assertSee('Opened for review');
+    $lguResponse->assertSee('Verified');
 
     $ptoResponse = test()->actingAs($pto)->get(route('pto.monthlyReports.show', $report));
     $ptoResponse->assertSee('Verification History');
@@ -681,6 +684,10 @@ test('LGU can return a submitted report for correction with required remarks, an
 
     test()->actingAs($lgu)->patch(route('lgu.monthlyReports.verify', $report))->assertForbidden();
     test()->actingAs($lgu)->get(route('lgu.monthlyReports.edit', $report))->assertForbidden();
+    // A returned report shows no Verify action until it is resubmitted and reviewed.
+    test()->actingAs($lgu)->get(route('lgu.monthlyReports.show', $report))
+        ->assertOk()
+        ->assertDontSee(route('lgu.monthlyReports.verify', $report), false);
 
     test()->actingAs($user)->get(route('establishment.arrivals.monthly'))->assertSee('Missing the Sept 12 tour group.');
 

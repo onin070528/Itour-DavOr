@@ -103,6 +103,8 @@
             @endforeach
         </dl>
 
+        <x-dashboard.residence-breakdown :report="$report" />
+
         @if ($originBreakdown['withinProvince'] > 0 || $originBreakdown['outsideProvince'] > 0 || $originBreakdown['topForeignCountries']->isNotEmpty())
             <div class="mt-5 border-t border-sand-200 pt-5">
                 <h3 class="font-display text-sm font-bold text-sand-900">Local Guest Origin</h3>
@@ -200,6 +202,7 @@
             frame-id="lgu-report-preview-frame"
             :preview-url="route('lgu.monthlyReports.preview', $report)"
             :pdf-url="route('lgu.monthlyReports.pdf', $report)"
+            :dta-url="$dtaOneUrl"
         />
     </div>
     </div>
@@ -270,7 +273,7 @@
             @endcan
 
             @can('returnForCorrection', $report)
-                <button type="button" data-modal-open="return-report-modal" class="inline-flex items-center gap-2 rounded-sm border border-danger/30 px-4 py-2.5 text-sm font-semibold text-danger hover:bg-danger-bg">
+                <button type="button" data-modal-open="return-report-modal" class="btn-warning px-4 py-2.5 text-sm">
                     <i class="ti ti-arrow-back-up" aria-hidden="true"></i>
                     Return for Correction
                 </button>
@@ -291,7 +294,7 @@
                 </form>
                 <x-slot:footer>
                     <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
-                    <button type="submit" form="return-report-form" class="rounded-sm bg-danger px-4 py-2 text-sm font-semibold text-sand-0 hover:opacity-90">Return</button>
+                    <button type="submit" form="return-report-form" class="btn-warning bg-warning-bg px-4 py-2 text-sm">Return</button>
                 </x-slot:footer>
             </x-dashboard.modal>
         @endcan
@@ -312,17 +315,17 @@
                 <tbody class="divide-y divide-sand-100">
                     @foreach ($history as $entry)
                         <tr>
-                            <td class="px-4 py-3 whitespace-nowrap text-sand-700">{{ $entry->opl_created_at->format('M j, Y g:i A') }}</td>
-                            <td class="px-4 py-3"><x-dashboard.status-badge :tone="\App\Models\OperationLog::badgeTone($entry->opl_action)">{{ ucfirst($entry->opl_action) }}</x-dashboard.status-badge></td>
-                            <td class="px-4 py-3 text-sand-700">{{ $entry->user->usr_name ?? '—' }}</td>
+                            <td class="px-4 py-3 whitespace-nowrap text-sand-700">{{ $entry['when']->format('M j, Y g:i A') }}</td>
+                            <td class="px-4 py-3"><x-dashboard.status-badge :tone="$entry['tone']">{{ $entry['action'] }}</x-dashboard.status-badge></td>
+                            <td class="px-4 py-3 text-sand-700">{{ $entry['actor'] ?? '—' }}</td>
                             <td class="px-4 py-3 text-sand-600">
-                                {{ $entry->opl_reason ?? '—' }}
-                                @if ($entry->opl_old_values || $entry->opl_new_values)
-                                    <p class="mt-1 text-xs text-sand-500">
-                                        @foreach (array_keys($entry->opl_new_values ?? []) as $field)
-                                            {{ $field }}: {{ $entry->opl_old_values[$field] ?? '—' }} → {{ $entry->opl_new_values[$field] ?? '—' }}@if (! $loop->last), @endif
+                                {{ $entry['reason'] ?? '—' }}
+                                @if ($entry['changes'] !== [])
+                                    <ul class="mt-1 flex flex-col gap-0.5 text-xs text-sand-500">
+                                        @foreach ($entry['changes'] as $strChange)
+                                            <li>{{ $strChange }}</li>
                                         @endforeach
-                                    </p>
+                                    </ul>
                                 @endif
                             </td>
                         </tr>

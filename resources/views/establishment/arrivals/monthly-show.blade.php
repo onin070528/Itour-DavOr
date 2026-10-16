@@ -208,6 +208,7 @@
             frame-id="report-preview-frame"
             :preview-url="route('establishment.arrivals.monthly.preview', $report)"
             :pdf-url="route('establishment.arrivals.monthly.pdf', $report)"
+            :dta-url="$dtaOneUrl"
         />
     </div>
     </div>

@@ -56,7 +56,7 @@ test('two photos from one establishment appear on one card', function () {
     $response->assertSee('2 photos waiting');
 });
 
-test('Approve all publishes both photos and sends one notification', function () {
+test('Approve all verifies both photos for the PTO (one notification), and the PTO approval publishes them', function () {
     Notification::fake();
     $mati = Municipality::query()->firstOrCreate(['mun_code' => 'MATI'], ['mun_name' => 'City of Mati']);
     $image = establishmentImageFixture(['listing_overrides' => ['lst_municipality' => 'City of Mati']]);
@@ -69,10 +69,21 @@ test('Approve all publishes both photos and sends one notification', function ()
     ]);
 
     $response->assertRedirect();
-    $response->assertSessionHas('toast', '2 photos approved.');
+    $response->assertSessionHas('toast', '2 photos verified and sent to the PTO.');
+    // QA P2: the LGU's approval verifies; nothing is public yet.
+    expect($image->fresh()->img_status->value)->toBe('PENDING');
+    expect($image->fresh()->img_lgu_verified_by)->toBe($lgu->usr_id);
+    expect($second->fresh()->img_status->value)->toBe('PENDING');
+    expect($second->fresh()->isVerifiedByLgu())->toBeTrue();
+    Notification::assertSentTo($image->uploadedBy, EstablishmentImageBatchDecided::class, 1);
+
+    $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+    test()->actingAs($pto)->patch(route('pto.images.approveBatch', $image->listing), [
+        'image_ids' => [$image->img_id, $second->img_id],
+    ])->assertSessionHas('toast', '2 photos approved.');
     expect($image->fresh()->img_status->value)->toBe('PUBLISHED');
     expect($second->fresh()->img_status->value)->toBe('PUBLISHED');
-    Notification::assertSentTo($image->uploadedBy, EstablishmentImageBatchDecided::class, 1);
+    Notification::assertSentTo($image->uploadedBy, EstablishmentImageBatchDecided::class, 2);
 });
 
 test('Return all rejects both photos with the same note', function () {
@@ -96,7 +107,7 @@ test('Return all rejects both photos with the same note', function () {
     Notification::assertSentTo($image->uploadedBy, EstablishmentImageBatchDecided::class, 1);
 });
 
-test('Return one, then Approve all: one returned, the rest published', function () {
+test('Return one, then Approve all: one returned, the rest verified and then published by the PTO', function () {
     $mati = Municipality::query()->firstOrCreate(['mun_code' => 'MATI'], ['mun_name' => 'City of Mati']);
     $image = establishmentImageFixture(['listing_overrides' => ['lst_municipality' => 'City of Mati']]);
     $image->listing->update(['mun_id' => $mati->mun_id]);
@@ -114,7 +125,12 @@ test('Return one, then Approve all: one returned, the rest published', function 
         'image_ids' => [$second->img_id],
     ]);
 
-    $response->assertSessionHas('toast', '1 photo approved.');
+    $response->assertSessionHas('toast', '1 photo verified and sent to the PTO.');
+    expect($image->fresh()->img_status->value)->toBe('REJECTED');
+    expect($second->fresh()->img_status->value)->toBe('PENDING');
+
+    $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+    test()->actingAs($pto)->patch(route('pto.images.approve', $second))->assertRedirect();
     expect($image->fresh()->img_status->value)->toBe('REJECTED');
     expect($second->fresh()->img_status->value)->toBe('PUBLISHED');
 });
@@ -146,8 +162,9 @@ test('an LGU cannot act on its own uploads routed to PTO instead', function () {
         'image_ids' => [$ownUpload->img_id],
     ]);
 
-    $response->assertSessionHas('toast', 'No photos were approved. 1 photo was already decided by someone else and was skipped.');
+    $response->assertSessionHas('toast', 'No photos were verified and sent to the PTO. 1 photo was already decided by someone else and was skipped.');
     expect($ownUpload->fresh()->img_status->value)->toBe('PENDING');
+    expect($ownUpload->fresh()->isVerifiedByLgu())->toBeFalse();
 });
 
 test('an LGU cannot act on another municipality\'s queue', function () {
@@ -193,7 +210,8 @@ test('a partially failing batch changes nothing', function () {
     // legitimate, scoped way to prove the whole transaction rolls back,
     // without mocking any of the service's own code.
     EstablishmentImage::saving(function (EstablishmentImage $objImage) use ($second) {
-        if ($objImage->img_id === $second->img_id && $objImage->img_status->value === 'PUBLISHED') {
+        // The LGU's batch decision verifies (QA P2): fail the second image's verification.
+        if ($objImage->img_id === $second->img_id && $objImage->isDirty('img_lgu_verified_at')) {
             throw new RuntimeException('Simulated failure.');
         }
     });
@@ -206,6 +224,9 @@ test('a partially failing batch changes nothing', function () {
 
         expect($image->fresh()->img_status->value)->toBe('PENDING');
         expect($second->fresh()->img_status->value)->toBe('PENDING');
+        // The first image's verification was rolled back too.
+        expect($image->fresh()->isVerifiedByLgu())->toBeFalse();
+        expect($second->fresh()->isVerifiedByLgu())->toBeFalse();
     } finally {
         EstablishmentImage::flushEventListeners();
     }
@@ -226,11 +247,12 @@ test('a photo already decided elsewhere is skipped with a message', function () 
         'image_ids' => [$image->img_id, $second->img_id],
     ]);
 
-    $response->assertSessionHas('toast', '1 photo approved. 1 photo was already decided by someone else and was skipped.');
-    expect($image->fresh()->img_status->value)->toBe('PUBLISHED');
+    $response->assertSessionHas('toast', '1 photo verified and sent to the PTO. 1 photo was already decided by someone else and was skipped.');
+    expect($image->fresh()->img_status->value)->toBe('PENDING');
+    expect($image->fresh()->isVerifiedByLgu())->toBeTrue();
 });
 
-test('a replacement approved in a batch swaps atomically with exactly one cover', function () {
+test('a replacement verified by the LGU keeps the old photo public, and the PTO approval swaps atomically with exactly one cover', function () {
     $mati = Municipality::query()->firstOrCreate(['mun_code' => 'MATI'], ['mun_name' => 'City of Mati']);
     $image = establishmentImageFixture(['listing_overrides' => ['lst_municipality' => 'City of Mati'], 'img_status' => ImageStatus::Published, 'img_is_cover' => true]);
     $image->listing->update(['mun_id' => $mati->mun_id]);
@@ -250,6 +272,15 @@ test('a replacement approved in a batch swaps atomically with exactly one cover'
     ]);
 
     $response->assertRedirect();
+    // QA P2: verified, not published — the old photo stays public as the cover.
+    expect($replacement->fresh()->img_status->value)->toBe('PENDING');
+    expect($image->fresh()->img_status->value)->toBe('PUBLISHED');
+    expect($image->fresh()->img_is_cover)->toBeTrue();
+
+    $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+    test()->actingAs($pto)->patch(route('pto.images.approveBatch', $image->listing), [
+        'image_ids' => [$replacement->img_id],
+    ])->assertRedirect();
     expect($replacement->fresh()->img_status->value)->toBe('PUBLISHED');
     expect($replacement->fresh()->img_is_cover)->toBeTrue();
     expect($image->fresh()->img_status->value)->toBe('ARCHIVED');

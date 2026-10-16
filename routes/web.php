@@ -140,6 +140,7 @@ Route::middleware(['auth', 'role:pto_administrator'])->prefix('pto')->name('pto.
         Route::get('/{municipalReport}/official-report', [PtoMunicipalReportsController::class, 'officialReport'])->middleware('throttle:report-export')->name('officialReport');
         Route::get('/{municipalReport}/official-report.pdf', [PtoMunicipalReportsController::class, 'officialReportPdf'])->middleware('throttle:report-export')->name('officialReport.pdf');
         Route::get('/{municipalReport}/official-report.xlsx', [PtoMunicipalReportsController::class, 'officialReportExcel'])->middleware('throttle:report-export')->name('officialReport.excel');
+        Route::get('/{municipalReport}/dta-2m.xlsx', [PtoMunicipalReportsController::class, 'dta'])->middleware('throttle:report-export')->name('dta');
     });
 
     Route::prefix('monthly-reports')->name('monthlyReports.')->group(function () {
@@ -147,7 +148,12 @@ Route::middleware(['auth', 'role:pto_administrator'])->prefix('pto')->name('pto.
         Route::get('/official-report', [PtoMonthlyReportsController::class, 'officialReport'])->middleware('throttle:report-export')->name('officialReport');
         Route::get('/official-report.pdf', [PtoMonthlyReportsController::class, 'officialReportPdf'])->middleware('throttle:report-export')->name('officialReport.pdf');
         Route::get('/official-report.xlsx', [PtoMonthlyReportsController::class, 'officialReportExcel'])->middleware('throttle:report-export')->name('officialReport.excel');
+        Route::get('/dta-2p.xlsx', [PtoMonthlyReportsController::class, 'dtaProvincial'])->middleware('throttle:report-export')->name('dtaProvincial');
+        Route::get('/official-dot-reports', [PtoMonthlyReportsController::class, 'officialReports'])->name('officialReports');
+        Route::get('/dta-2p/preview', [PtoMonthlyReportsController::class, 'dtaProvincialPreview'])->middleware('throttle:report-export')->name('dtaProvincial.preview');
+        Route::get('/dta-2p.pdf', [PtoMonthlyReportsController::class, 'dtaProvincialPdf'])->middleware('throttle:report-export')->name('dtaProvincial.pdf');
         Route::get('/{monthlyArrivalReport}', [PtoMonthlyReportsController::class, 'show'])->name('show');
+        Route::get('/{monthlyArrivalReport}/dta-1.xlsx', [PtoMonthlyReportsController::class, 'dtaOne'])->middleware('throttle:report-export')->name('dtaOne');
     });
 
     Route::prefix('directory')->name('directory.')->group(function () {
@@ -241,6 +247,9 @@ Route::middleware(['auth', 'role:lgu', 'lgu.municipality'])->prefix('lgu')->name
         Route::patch('/establishments/{listing}/manual-reporting', [LguEstablishmentAdoptionController::class, 'switchToManual'])->name('establishments.switchToManual');
         Route::patch('/establishments/{listing}/submit', [LguDirectoryController::class, 'submitToPto'])->name('establishments.submit');
         Route::patch('/establishments/{listing}/return', [LguDirectoryController::class, 'returnToEstablishment'])->name('establishments.return');
+        // An establishment's change request to its published profile (QA D2).
+        Route::patch('/establishments/{listing}/changes/forward', [LguDirectoryController::class, 'forwardChanges'])->name('establishments.forwardChanges');
+        Route::patch('/establishments/{listing}/changes/return', [LguDirectoryController::class, 'returnChanges'])->name('establishments.returnChanges');
         // Tourist attractions (destination-only records): listed on the Establishments page (Attractions view).
         Route::get('/attractions/create', [LguAttractionsController::class, 'create'])->name('attractions.create');
         Route::post('/attractions', [LguAttractionsController::class, 'store'])->middleware('throttle:establishment-image-upload')->name('attractions.store');
@@ -260,12 +269,17 @@ Route::middleware(['auth', 'role:lgu', 'lgu.municipality'])->prefix('lgu')->name
         Route::get('/municipal/{period}', [LguMonthlyReportsController::class, 'municipalShow'])->where('period', '[0-9]{4}-(0[1-9]|1[0-2])')->name('municipal.show');
         Route::get('/municipal/{period}/preview', [LguMonthlyReportsController::class, 'municipalPreview'])->where('period', '[0-9]{4}-(0[1-9]|1[0-2])')->name('municipal.preview');
         Route::get('/municipal/{period}/report.pdf', [LguMonthlyReportsController::class, 'municipalPdf'])->where('period', '[0-9]{4}-(0[1-9]|1[0-2])')->middleware('throttle:report-export')->name('municipal.pdf');
+        Route::get('/municipal/{period}/dta-2m.xlsx', [LguMonthlyReportsController::class, 'municipalDta'])->where('period', '[0-9]{4}-(0[1-9]|1[0-2])')->middleware('throttle:report-export')->name('municipal.dta');
+        Route::get('/municipal/{period}/dta-2m/preview', [LguMonthlyReportsController::class, 'municipalDtaPreview'])->where('period', '[0-9]{4}-(0[1-9]|1[0-2])')->middleware('throttle:report-export')->name('municipal.dta.preview');
+        Route::get('/municipal/{period}/dta-2m.pdf', [LguMonthlyReportsController::class, 'municipalDtaPdf'])->where('period', '[0-9]{4}-(0[1-9]|1[0-2])')->middleware('throttle:report-export')->name('municipal.dta.pdf');
+        Route::get('/official-dot-reports', [LguMonthlyReportsController::class, 'officialReports'])->name('officialReports');
         Route::get('/{monthlyArrivalReport}', [LguMonthlyReportsController::class, 'show'])->name('show');
         Route::patch('/{monthlyArrivalReport}/verify', [LguMonthlyReportsController::class, 'verify'])->name('verify');
         Route::patch('/{monthlyArrivalReport}/submit', [LguMonthlyReportsController::class, 'submit'])->name('submit');
         Route::patch('/{monthlyArrivalReport}/review', [LguMonthlyReportsController::class, 'startReview'])->name('review');
         Route::get('/{monthlyArrivalReport}/preview', [LguMonthlyReportsController::class, 'preview'])->name('preview');
         Route::get('/{monthlyArrivalReport}/report.pdf', [LguMonthlyReportsController::class, 'pdf'])->middleware('throttle:report-export')->name('pdf');
+        Route::get('/{monthlyArrivalReport}/dta-1.xlsx', [LguMonthlyReportsController::class, 'dtaOne'])->middleware('throttle:report-export')->name('dtaOne');
         Route::patch('/{monthlyArrivalReport}/return', [LguMonthlyReportsController::class, 'returnForCorrection'])->name('return');
         Route::get('/{monthlyArrivalReport}/edit', [LguMonthlyReportsController::class, 'edit'])->name('edit');
         Route::put('/{monthlyArrivalReport}', [LguMonthlyReportsController::class, 'update'])->name('update');
@@ -331,6 +345,10 @@ Route::middleware(['auth', 'role:establishment'])->prefix('establishment')->name
         Route::get('/monthly/{monthlyArrivalReport}', [EstablishmentArrivalsController::class, 'showMonthlyReport'])->whereNumber('monthlyArrivalReport')->name('monthly.show');
         Route::get('/monthly/{monthlyArrivalReport}/preview', [EstablishmentArrivalsController::class, 'previewMonthlyReport'])->whereNumber('monthlyArrivalReport')->name('monthly.preview');
         Route::get('/monthly/{monthlyArrivalReport}/report.pdf', [EstablishmentArrivalsController::class, 'downloadMonthlyReportPdf'])->whereNumber('monthlyArrivalReport')->middleware('throttle:report-export')->name('monthly.pdf');
+        Route::get('/monthly/{monthlyArrivalReport}/dta-1.xlsx', [EstablishmentArrivalsController::class, 'downloadMonthlyReportDtaOne'])->whereNumber('monthlyArrivalReport')->middleware('throttle:report-export')->name('monthly.dtaOne');
+        Route::get('/monthly/{monthlyArrivalReport}/dta-1/preview', [EstablishmentArrivalsController::class, 'previewMonthlyReportDtaOne'])->whereNumber('monthlyArrivalReport')->middleware('throttle:report-export')->name('monthly.dtaOne.preview');
+        Route::get('/monthly/{monthlyArrivalReport}/dta-1.pdf', [EstablishmentArrivalsController::class, 'downloadMonthlyReportDtaOnePdf'])->whereNumber('monthlyArrivalReport')->middleware('throttle:report-export')->name('monthly.dtaOne.pdf');
+        Route::get('/official-dot-reports', [EstablishmentArrivalsController::class, 'officialReports'])->name('officialReports');
     });
 
     Route::prefix('feedback')->name('feedback.')->group(function () {

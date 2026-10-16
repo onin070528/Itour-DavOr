@@ -20,6 +20,7 @@
     <title>{{ $report['title'] }} — {{ $report['period_label'] }}</title>
     <style>
         @page {
+            size: A4 portrait;
             margin: 18mm 14mm 20mm 14mm;
         }
 
@@ -254,6 +255,34 @@
                 box-shadow: 0 0 8px rgba(0, 0, 0, 0.08);
             }
         }
+
+        /* The on-screen preview is shown on an A4 portrait sheet with the
+           printed page margins, the same paper as the PDF (setPaper('a4'))
+           and @page above. Preview only: DomPDF renders screen media, so
+           the PDF keeps its own layout. */
+        @if ($preview ?? false)
+            @media screen {
+                html {
+                    background: #e7e5e4;
+                }
+
+                body {
+                    width: 210mm;
+                    max-width: 100%;
+                    min-height: 297mm;
+                    padding: 18mm 14mm 20mm;
+                    border: 0;
+                    background: #fff;
+                }
+            }
+
+            /* The toolbar spans the sheet's full width above the margins. */
+            @media screen and (min-width: 641px) {
+                body .preview-toolbar {
+                    margin: -18mm -14mm 20px;
+                }
+            }
+        @endif
 
         .preview-toolbar {
             display: flex;

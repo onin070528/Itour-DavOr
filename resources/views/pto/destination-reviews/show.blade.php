@@ -7,13 +7,17 @@
 --}}
 @php
     $blnIsChangeRequest = $listing->hasPendingChanges();
+    // An establishment's own change request (QA D2), verified by its LGU, versus LGU-held edits.
+    $strChangeSource = $listing->hasEstablishmentChangeRequest()
+        ? 'The establishment requested changes to this published listing and the '.$listing->lst_municipality.' LGU verified them.'
+        : 'The '.$listing->lst_municipality.' LGU changed this published listing.';
 @endphp
 
 <x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('pto.settings')">
     <x-dashboard.page-header
         :title="'Review '.$listing->lst_name"
         :description="$blnIsChangeRequest
-            ? 'The '.$listing->lst_municipality.' LGU changed this published listing. The published version stays live until you approve the changes.'
+            ? $strChangeSource.' The published version stays live until you approve the changes.'
             : 'Request to feature this establishment as a tourist destination, submitted by the '.$listing->lst_municipality.' LGU.'"
     >
         <x-slot:actions>
@@ -141,7 +145,7 @@
                                 Approve &amp; Publish
                             </button>
                         </form>
-                        <button type="button" data-modal-open="return-for-correction-modal" class="btn-secondary w-full justify-center border-danger/30 text-danger hover:bg-danger-bg">
+                        <button type="button" data-modal-open="return-for-correction-modal" class="btn-warning w-full px-4 py-2.5 text-sm">
                             <i class="ti ti-arrow-back-up" aria-hidden="true"></i>
                             Return for Correction
                         </button>
@@ -160,8 +164,23 @@
                         @endforeach
                     </div>
                 @endif
-                @if ($pendingImageCount > 0)
-                    <p class="mt-3 text-xs text-sand-500">{{ $pendingImageCount }} more {{ \Illuminate\Support\Str::plural('photo', $pendingImageCount) }} waiting for photo approval.</p>
+                {{-- Establishment photos the LGU verified are published together with Approve & Publish (QA P2). --}}
+                @if ($verifiedImages->isNotEmpty())
+                    <p class="mt-4 text-xs font-semibold tracking-wide text-sand-500 uppercase">Verified by the LGU — published when you approve</p>
+                    <div class="mt-2 grid grid-cols-2 gap-2" data-verified-photos>
+                        @foreach ($verifiedImages as $objImage)
+                            <figure>
+                                <img src="{{ route('establishmentImages.file', [$objImage->img_id, 'thumbnail']) }}" alt="{{ $objImage->img_alt_text ?? '' }}" loading="lazy" class="h-24 w-full rounded-sm object-cover">
+                                @if ($objImage->img_replaces_id)
+                                    <figcaption class="mt-0.5 text-[11px] text-sand-500">Replaces a published photo</figcaption>
+                                @endif
+                            </figure>
+                        @endforeach
+                    </div>
+                @endif
+                @php($intOtherPendingImages = $pendingImageCount - $verifiedImages->count())
+                @if ($intOtherPendingImages > 0)
+                    <p class="mt-3 text-xs text-sand-500">{{ $intOtherPendingImages }} more {{ \Illuminate\Support\Str::plural('photo', $intOtherPendingImages) }} waiting for photo approval.</p>
                 @endif
                 <a href="{{ route('pto.images.manage', $listing) }}" class="mt-3 inline-flex text-xs font-semibold text-primary-700 hover:text-primary-900">Manage photos</a>
             </section>
@@ -197,7 +216,7 @@
             </form>
             <x-slot:footer>
                 <button type="button" data-modal-close class="btn-secondary">Cancel</button>
-                <button type="submit" form="return-for-correction-form" class="inline-flex items-center gap-2 rounded-sm bg-danger px-4 py-2.5 text-sm font-semibold text-sand-0 hover:opacity-90">Return for Correction</button>
+                <button type="submit" form="return-for-correction-form" class="btn-warning bg-warning-bg px-4 py-2.5 text-sm">Return for Correction</button>
             </x-slot:footer>
         </x-dashboard.modal>
     @endif

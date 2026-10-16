@@ -267,21 +267,58 @@ test('an unknown check-in uuid is a 404 for both the form and the submit', funct
     ])->assertNotFound();
 });
 
-test('the form offers visit type, the group size, and the DOT DTA-1 places of residence', function () {
+test('the form offers the total, visit type, and the DOT DTA-1 places of residence by Male / Female / Total', function () {
     $listing = qrScanListingFixture();
 
     test()->get(route('lgu.establishmentQr', ['establishment' => $listing->lst_uuid]))
         ->assertOk()
+        ->assertSee('Total Visitors')
+        ->assertSee('id="total-visitors"', false)
         ->assertSee('name="visitType" value="Daytour"', false)
         ->assertSee('name="visitType" value="Overnight"', false)
-        ->assertSee('How many are in your group?')
-        ->assertSee('data-counter="total"', false)
         ->assertSee('This City/Municipality (City of Mati)')
         ->assertSee('Other City/Municipality in Davao Oriental')
         ->assertSee('Other Province (Philippines)')
         ->assertSee('Foreign Country Residence')
-        ->assertSee('data-counter="residence-other_prov-female"', false);
+        ->assertSee("x-model=\"residence['other_prov'].female\"", false)
+        ->assertSee("x-model=\"residence['other_prov'].total\"", false)
+        ->assertDontSee('Age groups');
 });
+
+test('a QR check-in keeps a 0 as zero and a blank as not specified, and counts a blank group Total from Male + Female', function () {
+    $listing = qrScanListingFixture();
+
+    test()->postJson(route('checkin.store', $listing->lst_uuid), [
+        'visitorName' => 'Ana Cruz', 'visitorContact' => '0917 222 3333', 'visitType' => 'Daytour',
+        'totalVisitors' => 5, 'submissionKey' => (string) Str::uuid(),
+        'residence' => ['this_mun' => ['male' => 2, 'female' => 0, 'total' => null], 'other_mun' => ['male' => null, 'female' => null, 'total' => null]],
+    ])->assertOk();
+
+    $arrival = Arrival::query()->where('lst_id', $listing->lst_id)->sole();
+    expect($arrival->arr_res_this_mun_male)->toBe(2)
+        ->and($arrival->arr_res_this_mun_female)->toBe(0)
+        ->and($arrival->arr_res_this_mun_total)->toBe(2)
+        ->and($arrival->arr_res_other_mun_total)->toBeNull()
+        ->and($arrival->arr_res_foreign_total)->toBeNull()
+        ->and($arrival->arr_party_male)->toBe(2)
+        ->and($arrival->arr_party_female)->toBe(0)
+        ->and($arrival->arr_party_size)->toBe(5)
+        ->and($arrival->arr_status)->toBe(ArrivalStatus::Pending);
+});
+
+test('a QR check-in whose breakdown exceeds the total is rejected and saves nothing', function (array $arrResidence, string $strErrorKey) {
+    $listing = qrScanListingFixture();
+
+    test()->postJson(route('checkin.store', $listing->lst_uuid), [
+        'visitorName' => 'Ana Cruz', 'visitorContact' => '0917 222 3333', 'visitType' => 'Daytour',
+        'totalVisitors' => 2, 'submissionKey' => (string) Str::uuid(), 'residence' => $arrResidence,
+    ])->assertStatus(422)->assertJsonValidationErrors($strErrorKey);
+
+    expect(Arrival::query()->where('lst_id', $listing->lst_id)->count())->toBe(0);
+})->with([
+    'residence above the total' => [['foreign' => ['total' => 4]], 'residence'],
+    'Male + Female above the group Total' => [['this_mun' => ['male' => 2, 'female' => 1, 'total' => 2]], 'residence.this_mun.total'],
+]);
 
 test('a valid QR check-in saves exactly one self-checkin row with today\'s date, visit type, contact, and no encoder', function () {
     $listing = qrScanListingFixture();

@@ -21,7 +21,8 @@ use App\Models\SentimentLexicon;
  *  - every word uses plain Latin letters, digits, or apostrophes;
  *  - no word is a common Cebuano/Tagalog marker ("ang", "kaayo", "pero");
  *  - at least config('tourist_feedback.translation.english_word_ratio') of
- *    its words are common English words or sentiment lexicon words.
+ *    its words are common English words, sentiment lexicon words, or the
+ *    tokenizer's negators and intensifiers ("isnt", "very").
  */
 class EnglishTextDetector
 {
@@ -85,7 +86,10 @@ class EnglishTextDetector
                 return false;
             }
 
-            $blnIsEnglishWord = in_array($strToken, self::ENGLISH_WORDS, true) || array_key_exists($strToken, $arrLexiconWords);
+            $blnIsEnglishWord = in_array($strToken, self::ENGLISH_WORDS, true)
+                || array_key_exists($strToken, $arrLexiconWords)
+                || $this->objTokenizer->isNegator($strToken)
+                || $this->objTokenizer->isIntensifier($strToken);
 
             if ($blnIsEnglishWord) {
                 $intEnglishCount++;

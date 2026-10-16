@@ -18,7 +18,14 @@ class EstablishmentListingPublished extends Notification
 {
     use Queueable;
 
-    public function __construct(private readonly Listing $objListing) {}
+    /**
+     * $blnIsChangeRequest: the PTO approved changes to an already published
+     * listing (an establishment change request), not a first publication.
+     */
+    public function __construct(
+        private readonly Listing $objListing,
+        private readonly bool $blnIsChangeRequest = false,
+    ) {}
 
     /**
      * @return array<int, string>
@@ -36,7 +43,9 @@ class EstablishmentListingPublished extends Notification
         return [
             'listing_id' => $this->objListing->lst_id,
             'listing_name' => $this->objListing->lst_name,
-            'message' => "Your listing \"{$this->objListing->lst_name}\" is now live.",
+            'message' => $this->blnIsChangeRequest
+                ? "Your changes to \"{$this->objListing->lst_name}\" were approved and are now live."
+                : "Your listing \"{$this->objListing->lst_name}\" is now live.",
         ];
     }
 }

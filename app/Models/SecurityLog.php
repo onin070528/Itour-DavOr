@@ -97,17 +97,24 @@ class SecurityLog extends Model
      * of establishment_owner accounts in its own municipality — checked on
      * whichever side (user/target_user) of the row an Establishment account
      * would appear on. Establishment sees only its own login history.
-     * Default deny for any other role.
+     * Default deny for any other role. An LGU without a municipality sees
+     * only its own events — never every establishment account whose
+     * municipality is also missing.
      */
     public function scopeVisibleTo(Builder $objQuery, User $objViewer): Builder
     {
+        $blnHasMunicipality = $objViewer->mun_id !== null;
+
         return match ($objViewer->usr_role) {
             UserRole::PtoAdministrator => $objQuery,
-            UserRole::Lgu => $objQuery->where(function (Builder $objQuery) use ($objViewer) {
+            UserRole::Lgu => $objQuery->where(function (Builder $objQuery) use ($objViewer, $blnHasMunicipality) {
                 $objQuery->where('usr_id', $objViewer->usr_id)
-                    ->orWhere('sec_target_user_id', $objViewer->usr_id)
-                    ->orWhereHas('user', fn (Builder $objQuery2) => $objQuery2->where('usr_role', UserRole::Establishment)->where('mun_id', $objViewer->mun_id))
-                    ->orWhereHas('targetUser', fn (Builder $objQuery2) => $objQuery2->where('usr_role', UserRole::Establishment)->where('mun_id', $objViewer->mun_id));
+                    ->orWhere('sec_target_user_id', $objViewer->usr_id);
+
+                if ($blnHasMunicipality) {
+                    $objQuery->orWhereHas('user', fn (Builder $objQuery2) => $objQuery2->where('usr_role', UserRole::Establishment)->where('mun_id', $objViewer->mun_id))
+                        ->orWhereHas('targetUser', fn (Builder $objQuery2) => $objQuery2->where('usr_role', UserRole::Establishment)->where('mun_id', $objViewer->mun_id));
+                }
             }),
             UserRole::Establishment => $objQuery->where('usr_id', $objViewer->usr_id),
             default => $objQuery->whereRaw('1 = 0'),
