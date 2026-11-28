@@ -13,12 +13,21 @@
     'profileHref' => null,
     'settingsHref' => '#',
     'showBreadcrumb' => true,
+    'breadcrumb' => null,
 ])
 
 @php
     // Establishment has a dedicated profile page; PTO and LGU manage their
     // profile from within Settings, so "My Profile" points there instead
     // unless a page explicitly overrides it.
+    // LGU accounts show "<Municipality> Tourism" in the account menu (their
+    // own account name is a personal/test label); initials skip "City of".
+    $strMenuName = $user->isLgu() && $user->usr_organization_subtitle
+        ? $user->usr_organization_subtitle.' Tourism'
+        : $user->usr_name;
+    $strMenuInitials = collect(explode(' ', $strMenuName))
+        ->reject(fn ($strPart) => in_array(strtolower($strPart), ['city', 'of'], true))
+        ->map(fn ($strPart) => mb_substr($strPart, 0, 1))->take(2)->implode('');
     $profileHref ??= $user->usr_role === \App\Enums\UserRole::Establishment
         ? route('establishment.profile')
         : $settingsHref;
@@ -81,20 +90,6 @@
                  classes originally specified, since this codebase has no
                  slate token and doesn't use rounded-xl anywhere. --}}
             @if ($user->isPto())
-                <div class="flex items-center gap-3 px-5 pb-5">
-                    <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white p-0.5 shadow-sm">
-                        <img
-                            src="{{ asset('storage/itour-images/davor-tourism.jpg') }}"
-                            alt="Provincial Government of Davao Oriental — Tourism Office seal"
-                            class="h-full w-full rounded-full object-cover"
-                        >
-                    </span>
-                    <div class="min-w-0">
-                        <p class="truncate text-xs leading-tight font-semibold text-sand-0">Provincial Tourism Office</p>
-                        <p class="truncate text-[11px] leading-tight text-white/60">Davao Oriental</p>
-                    </div>
-                </div>
-            @elseif ($user->isLgu())
                 <div class="mx-4 mb-5 flex items-center gap-3 rounded-md border border-white/10 bg-white/10 p-3.5">
                     <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white p-0.5 shadow-sm">
                         <img
@@ -104,7 +99,21 @@
                         >
                     </span>
                     <div class="min-w-0">
-                        <p class="truncate text-sm leading-tight font-semibold text-sand-0">{{ $user->usr_organization_subtitle }} Tourism Office</p>
+                        <p class="truncate text-sm leading-tight font-semibold text-sand-0">Davao Oriental</p>
+                        <p class="truncate text-xs leading-tight text-white/65">Provincial Tourism</p>
+                    </div>
+                </div>
+            @elseif ($user->isLgu())
+                <div class="mx-4 mb-5 flex items-center gap-2.5 rounded-md border border-white/10 bg-white/10 px-3 py-3.5">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white p-0.5 shadow-sm">
+                        <img
+                            src="{{ asset('storage/itour-images/davor-tourism.jpg') }}"
+                            alt="Provincial Government of Davao Oriental — Tourism Office seal"
+                            class="h-full w-full rounded-full object-cover"
+                        >
+                    </span>
+                    <div class="min-w-0">
+                        <p class="truncate text-sm leading-tight font-semibold text-sand-0">{{ $user->usr_organization_subtitle }}</p>
                         <p class="truncate text-xs leading-tight text-white/65">Davao Oriental</p>
                     </div>
                 </div>
@@ -117,9 +126,18 @@
                             class="h-full w-full rounded-full object-cover"
                         >
                     </span>
+                    {{-- Establishment card: barangay and municipality only (the name is the dashboard
+                         heading), so long names never truncate here. Falls back to
+                         the account's own labels when no listing is linked. --}}
+                    @php $objSidebarListing = $user->establishment; @endphp
                     <div class="min-w-0">
-                        <p class="truncate text-sm leading-tight font-semibold text-sand-0">{{ $user->usr_organization_name }}</p>
-                        <p class="truncate text-xs leading-tight text-white/65">{{ $user->usr_organization_subtitle }}</p>
+                        @if ($objSidebarListing)
+                            <p class="truncate text-sm leading-tight font-semibold text-sand-0">{{ preg_replace('/^Brgy\.?\s*/i', '', (string) $objSidebarListing->lst_barangay) }}</p>
+                            <p class="truncate text-xs leading-tight text-white/65">{{ $objSidebarListing->lst_municipality }}</p>
+                        @else
+                            <p class="truncate text-sm leading-tight font-semibold text-sand-0">{{ $user->usr_organization_name }}</p>
+                            <p class="truncate text-xs leading-tight text-white/65">{{ $user->usr_organization_subtitle }}</p>
+                        @endif
                     </div>
                 </div>
             @endif
@@ -134,15 +152,16 @@
                                     <button
                                         type="button"
                                         data-nav-toggle
+                                        data-tour="nav-{{ $item['key'] }}"
                                         aria-expanded="{{ $item['active'] ? 'true' : 'false' }}"
                                         @class([
-                                            'flex w-full items-center justify-between gap-2 rounded-sm border border-transparent px-2.5 py-2 text-left text-sm font-semibold transition-colors',
-                                            'bg-white/12 text-sand-0' => $item['active'],
+                                            'flex w-full items-center justify-between gap-2 rounded-md border-l-[3px] border-transparent px-2.5 py-2 text-left text-sm font-semibold transition-colors',
+                                            'border-accent-500 bg-primary-500/30 text-sand-0' => $item['active'],
                                             'text-white/78 hover:bg-white/10 hover:text-sand-0' => ! $item['active'],
                                         ])
                                     >
                                         <span class="flex items-center gap-2.5">
-                                            <i class="ti {{ $item['icon'] }} text-base" aria-hidden="true"></i>
+                                            <i @class(['ti', $item['icon'], 'text-base', 'text-accent-500' => $item['active'] ?? false]) aria-hidden="true"></i>
                                             {{ $item['label'] }}
                                         </span>
                                         <i class="ti ti-chevron-down text-sm transition-transform" data-nav-chevron aria-hidden="true"></i>
@@ -167,13 +186,14 @@
                                                 <li>
                                                     <a
                                                         href="{{ $child['href'] }}"
+                                                        data-tour="nav-{{ $child['key'] }}"
                                                         @class([
-                                                            'flex items-center gap-2.5 rounded-sm border border-transparent px-2.5 py-2 text-sm font-semibold transition-colors',
-                                                            'bg-white/12 text-sand-0' => $child['active'] ?? false,
+                                                            'flex items-center gap-2.5 rounded-md border-l-[3px] border-transparent px-2.5 py-2 text-sm font-semibold transition-colors',
+                                                            'border-accent-500 bg-primary-500/30 text-sand-0' => $child['active'] ?? false,
                                                             'text-white/78 hover:bg-white/10 hover:text-sand-0' => ! ($child['active'] ?? false),
                                                         ])
                                                     >
-                                                        <i class="ti {{ $child['icon'] }} text-sm" aria-hidden="true"></i>
+                                                        <i @class(['ti', $child['icon'], 'text-sm', 'text-accent-500' => $child['active'] ?? false]) aria-hidden="true"></i>
                                                         {{ $child['label'] }}
                                                     </a>
                                                 </li>
@@ -183,14 +203,15 @@
                                 @else
                                     <a
                                         href="{{ $item['href'] }}"
+                                        data-tour="nav-{{ $item['key'] }}"
                                         @class([
-                                            'flex items-center justify-between gap-2 rounded-sm border border-transparent px-2.5 py-2 text-sm font-semibold transition-colors',
-                                            'bg-white/12 text-sand-0' => $item['active'] ?? false,
+                                            'flex items-center justify-between gap-2 rounded-md border-l-[3px] border-transparent px-2.5 py-2 text-sm font-semibold transition-colors',
+                                            'border-accent-500 bg-primary-500/30 text-sand-0' => $item['active'] ?? false,
                                             'text-white/78 hover:bg-white/10 hover:text-sand-0' => ! ($item['active'] ?? false),
                                         ])
                                     >
                                         <span class="flex items-center gap-2.5">
-                                            <i class="ti {{ $item['icon'] }} text-base" aria-hidden="true"></i>
+                                            <i @class(['ti', $item['icon'], 'text-base', 'text-accent-500' => $item['active'] ?? false]) aria-hidden="true"></i>
                                             {{ $item['label'] }}
                                         </span>
                                         @if (! empty($item['badge']))
@@ -227,7 +248,8 @@
                          :show-breadcrumb="false" to skip it here. --}}
                     @if ($showBreadcrumb)
                         <p class="min-w-0 truncate text-sm text-sand-500">
-                            {{ $user->usr_role->title() }} <span class="mx-1 text-sand-300">/</span> <span class="font-semibold text-sand-900">{{ $pageTitle }}</span>
+                            {{-- A page may pass [section, page] to override the default role / page title. --}}
+                            {{ $breadcrumb[0] ?? $user->usr_role->title() }} <span class="mx-1 text-sand-300">/</span> <span class="font-semibold text-sand-900">{{ $breadcrumb[1] ?? $pageTitle }}</span>
                         </p>
                     @endif
                 </div>
@@ -272,13 +294,13 @@
                     </div>
 
                     <div class="relative">
-                        <button type="button" data-dropdown-toggle class="flex cursor-pointer items-center gap-2.5 rounded-sm">
+                        <button type="button" data-dropdown-toggle data-tour="profile-menu" class="flex cursor-pointer items-center gap-2.5 rounded-sm">
                             <span class="flex h-9 w-9 items-center justify-center rounded-full bg-primary-100 font-display text-sm font-bold text-primary-700">
-                                {{ collect(explode(' ', $user->usr_name))->map(fn ($part) => mb_substr($part, 0, 1))->take(2)->implode('') }}
+                                {{ $strMenuInitials }}
                             </span>
                             <span class="hidden leading-tight sm:block">
-                                <span class="block text-sm font-semibold text-sand-900">{{ $user->usr_name }}</span>
-                                <span class="block text-xs text-sand-500">{{ $user->usr_role->title() }}</span>
+                                <span class="block text-sm font-semibold text-sand-900">{{ $strMenuName }}</span>
+                                <span class="block text-xs text-sand-500">{{ $user->isPto() ? 'Provincial Tourism Admin' : $user->usr_role->title() }}</span>
                             </span>
                             <i class="ti ti-chevron-down hidden text-sm text-sand-500 sm:block" aria-hidden="true"></i>
                         </button>
@@ -295,7 +317,15 @@
                                     Settings
                                 </a>
                             @endunless
-                            <form method="POST" action="{{ route('logout') }}">
+                            <button type="button" data-help-open class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-sand-700 hover:bg-sand-50">
+                                <i class="ti ti-help-circle text-base" aria-hidden="true"></i>
+                                Help &amp; Support
+                            </button>
+                            <button type="button" data-walkthrough-open class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-sand-700 hover:bg-sand-50">
+                                <i class="ti ti-book-2 text-base" aria-hidden="true"></i>
+                                User Guide
+                            </button>
+                            <form method="POST" action="{{ route('logout') }}" class="mt-1 border-t border-sand-200 pt-1">
                                 @csrf
                                 <button type="submit" class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-sand-700 hover:bg-sand-50">
                                     <i class="ti ti-logout text-base" aria-hidden="true"></i>
@@ -313,6 +343,8 @@
         </div>
 
         <x-establishment.monthly-report-reminder :user="$user" />
+
+        <x-walkthrough-modal :user="$user" />
 
         {{-- Shared confirmation dialog for submit / verify / enable / disable actions.
              Triggered via [data-confirm-trigger] — see resources/js/dashboard.js.

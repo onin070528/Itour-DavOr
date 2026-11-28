@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initAutoSubmitSelects();
     initLocationPickers();
     initManualEntryForms();
+    initWalkthrough();
 });
 
 /**
@@ -442,6 +443,266 @@ function initModals() {
         const open = Array.from(document.querySelectorAll('[data-modal]:not(.hidden)')).pop();
         if (open) closeModal(open);
     });
+}
+
+/**
+ * User Guide spotlight tour and Help & Support dialog (resources/views/
+ * components/walkthrough-modal.blade.php). The role's steps are rendered by
+ * the server, each naming a `data-tour` target; this dims the page around the
+ * target, places the guide card beside it (kept inside the viewport and
+ * recalculated on resize and scroll), and opens the mobile sidebar drawer for
+ * sidebar steps. A step whose target is not on this page centers the card.
+ * Opens from the account menu (always at Step 1) and once automatically per
+ * role per browser (localStorage) unless another dialog is already open.
+ * Skip, Escape and Done mark the guide as seen.
+ */
+const TOUR_GAP = 12;
+const TOUR_PADDING = 6;
+const TOUR_DESKTOP_MIN_WIDTH = 1024;
+
+function initWalkthrough() {
+    const objGuide = document.querySelector('[data-walkthrough]');
+    const objHelp = document.querySelector('[data-help-modal]');
+
+    if (!objGuide || !objHelp) return;
+
+    const arrSteps = Array.from(objGuide.querySelectorAll('[data-walkthrough-step]'));
+    const arrDots = Array.from(objGuide.querySelectorAll('[data-walkthrough-dot]'));
+    const objBadge = objGuide.querySelector('[data-walkthrough-badge]');
+    const objBack = objGuide.querySelector('[data-walkthrough-back]');
+    const objNext = objGuide.querySelector('[data-walkthrough-next]');
+    const objCard = objGuide.querySelector('[data-walkthrough-card]');
+    const objFrame = objGuide.querySelector('[data-walkthrough-frame]');
+    const objDim = objGuide.querySelector('[data-walkthrough-dim]');
+    const strStorageKey = objGuide.dataset.walkthroughKey;
+    let intStep = 0;
+    let objReturnFocus = null;
+    let blnDrawerOpenedByTour = false;
+    let intFrameRequest = 0;
+
+    const isOpen = (objDialog) => !objDialog.classList.contains('hidden');
+
+    const markSeen = () => {
+        try {
+            window.localStorage.setItem(strStorageKey, 'true');
+        } catch (objError) {
+            // Storage blocked: the guide simply opens again next visit.
+        }
+    };
+
+    const hasSeen = () => {
+        try {
+            return window.localStorage.getItem(strStorageKey) === 'true';
+        } catch (objError) {
+            return false;
+        }
+    };
+
+    // The step's highlighted element, or null when it is missing or not shown.
+    const findTarget = () => {
+        const objTarget = document.querySelector(`[data-tour="${arrSteps[intStep].dataset.target}"]`);
+
+        if (!objTarget) return null;
+
+        const objRect = objTarget.getBoundingClientRect();
+
+        return objRect.width > 0 && objRect.height > 0 ? objTarget : null;
+    };
+
+    // Opens or closes the mobile/tablet sidebar drawer through its own toggle.
+    const setDrawer = (blnOpen) => {
+        const objToggle = document.querySelector('[data-sidebar-toggle]');
+        const objSidebar = document.querySelector('[data-sidebar]');
+
+        if (!objToggle || !objSidebar || objToggle.offsetParent === null) return;
+
+        const blnIsOpen = !objSidebar.classList.contains('-translate-x-full');
+
+        if (blnIsOpen !== blnOpen) objToggle.click();
+    };
+
+    // Puts the card centered in the viewport (no target on this page).
+    const centerCard = () => {
+        objFrame.classList.add('hidden');
+        objDim.classList.remove('hidden');
+        objCard.style.left = `${Math.max(TOUR_GAP, (window.innerWidth - objCard.offsetWidth) / 2)}px`;
+        objCard.style.top = `${Math.max(TOUR_GAP, (window.innerHeight - objCard.offsetHeight) / 2)}px`;
+    };
+
+    // Frames the target and places the card to its right, below, above or left,
+    // whichever fits first, always clamped inside the viewport.
+    const positionTour = () => {
+        const objTarget = findTarget();
+
+        if (!objTarget) {
+            centerCard();
+            return;
+        }
+
+        const objRect = objTarget.getBoundingClientRect();
+        const intTop = objRect.top - TOUR_PADDING;
+        const intLeft = objRect.left - TOUR_PADDING;
+        const intWidth = objRect.width + TOUR_PADDING * 2;
+        const intHeight = objRect.height + TOUR_PADDING * 2;
+        const intCardWidth = objCard.offsetWidth;
+        const intCardHeight = objCard.offsetHeight;
+        const intMaxLeft = window.innerWidth - intCardWidth - TOUR_GAP;
+        const intMaxTop = window.innerHeight - intCardHeight - TOUR_GAP;
+        const clamp = (intValue, intMax) => Math.min(Math.max(TOUR_GAP, intValue), Math.max(TOUR_GAP, intMax));
+
+        objDim.classList.add('hidden');
+        objFrame.classList.remove('hidden');
+        Object.assign(objFrame.style, { top: `${intTop}px`, left: `${intLeft}px`, width: `${intWidth}px`, height: `${intHeight}px` });
+
+        const blnFitsRight = intLeft + intWidth + TOUR_GAP + intCardWidth <= window.innerWidth - TOUR_GAP;
+        const blnFitsBelow = intTop + intHeight + TOUR_GAP + intCardHeight <= window.innerHeight - TOUR_GAP;
+        const blnFitsAbove = intTop - TOUR_GAP - intCardHeight >= TOUR_GAP;
+        const blnFitsLeft = intLeft - TOUR_GAP - intCardWidth >= TOUR_GAP;
+        let intCardLeft = clamp(intLeft, intMaxLeft);
+        let intCardTop = clamp(intTop + (intHeight - intCardHeight) / 2, intMaxTop);
+
+        if (blnFitsRight) {
+            intCardLeft = intLeft + intWidth + TOUR_GAP;
+            intCardTop = clamp(intTop, intMaxTop);
+        } else if (blnFitsBelow) {
+            intCardTop = intTop + intHeight + TOUR_GAP;
+        } else if (blnFitsAbove) {
+            intCardTop = intTop - TOUR_GAP - intCardHeight;
+        } else if (blnFitsLeft) {
+            intCardLeft = intLeft - TOUR_GAP - intCardWidth;
+            intCardTop = clamp(intTop, intMaxTop);
+        }
+
+        objCard.style.left = `${intCardLeft}px`;
+        objCard.style.top = `${intCardTop}px`;
+    };
+
+    // Coalesces scroll/resize bursts into one reposition per frame.
+    const schedulePosition = () => {
+        if (!isOpen(objGuide) || intFrameRequest) return;
+
+        intFrameRequest = window.requestAnimationFrame(() => {
+            intFrameRequest = 0;
+            positionTour();
+        });
+    };
+
+    // Shows one step: text, badge, dots, buttons, drawer, scroll and spotlight.
+    const showStep = (intIndex) => {
+        intStep = Math.min(Math.max(intIndex, 0), arrSteps.length - 1);
+
+        arrSteps.forEach((objPanel, intPosition) => objPanel.classList.toggle('hidden', intPosition !== intStep));
+        arrDots.forEach((objDot, intPosition) => {
+            objDot.classList.toggle('w-5', intPosition === intStep);
+            objDot.classList.toggle('bg-primary-700', intPosition === intStep);
+            objDot.classList.toggle('w-2', intPosition !== intStep);
+            objDot.classList.toggle('bg-sand-300', intPosition !== intStep);
+        });
+        objBadge.textContent = `Step ${intStep + 1} of ${arrSteps.length}`;
+        objBack.classList.toggle('invisible', intStep === 0);
+        objNext.textContent = intStep === arrSteps.length - 1 ? 'Done' : 'Next';
+
+        // Sidebar steps need the drawer open below the desktop breakpoint.
+        const blnSidebarStep = arrSteps[intStep].dataset.target.startsWith('nav-');
+        const blnCollapsed = window.innerWidth < TOUR_DESKTOP_MIN_WIDTH;
+
+        if (blnCollapsed && blnSidebarStep) {
+            setDrawer(true);
+            blnDrawerOpenedByTour = true;
+        } else if (blnDrawerOpenedByTour) {
+            setDrawer(false);
+            blnDrawerOpenedByTour = false;
+        }
+
+        // Wait a frame so the drawer's slide-in / text change has been laid out.
+        window.requestAnimationFrame(() => {
+            findTarget()?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            positionTour();
+        });
+        window.setTimeout(positionTour, 260);
+    };
+
+    const openDialog = (objDialog, objFocus) => {
+        objReturnFocus = document.activeElement;
+        objDialog.classList.remove('hidden');
+        document.body.classList.add('overflow-hidden');
+        objFocus?.focus();
+    };
+
+    const closeDialog = (objDialog) => {
+        objDialog.classList.add('hidden');
+
+        if (!document.querySelector('[data-modal]:not(.hidden), [data-walkthrough]:not(.hidden), [data-help-modal]:not(.hidden)')) {
+            document.body.classList.remove('overflow-hidden');
+        }
+
+        if (objReturnFocus instanceof HTMLElement) objReturnFocus.focus();
+    };
+
+    // Starts the tour at Step 1.
+    const openGuide = () => {
+        closeDropdowns();
+        openDialog(objGuide, objNext);
+        showStep(0);
+    };
+
+    const closeGuide = () => {
+        markSeen();
+
+        if (blnDrawerOpenedByTour) {
+            setDrawer(false);
+            blnDrawerOpenedByTour = false;
+        }
+
+        closeDialog(objGuide);
+    };
+
+    objNext.addEventListener('click', () => {
+        if (intStep === arrSteps.length - 1) {
+            closeGuide();
+        } else {
+            showStep(intStep + 1);
+        }
+    });
+    objBack.addEventListener('click', () => showStep(intStep - 1));
+    objGuide.querySelector('[data-walkthrough-skip]').addEventListener('click', closeGuide);
+
+    window.addEventListener('resize', schedulePosition);
+    // Capture phase: also catches scrolling inside the sidebar and the main column.
+    window.addEventListener('scroll', schedulePosition, true);
+
+    document.querySelectorAll('[data-walkthrough-open]').forEach((objTrigger) => objTrigger.addEventListener('click', openGuide));
+    document.querySelectorAll('[data-help-open]').forEach((objTrigger) => {
+        objTrigger.addEventListener('click', () => {
+            closeDropdowns();
+            openDialog(objHelp, objHelp.querySelector('[data-help-open-guide]'));
+        });
+    });
+
+    objHelp.querySelector('[data-help-close]').addEventListener('click', () => closeDialog(objHelp));
+    objHelp.querySelector('[data-help-open-guide]').addEventListener('click', () => {
+        closeDialog(objHelp);
+        openGuide();
+    });
+    objHelp.querySelector('[data-help-backdrop]').addEventListener('click', (objEvent) => {
+        if (objEvent.target === objEvent.currentTarget) closeDialog(objHelp);
+    });
+
+    document.addEventListener('keydown', (objEvent) => {
+        if (objEvent.key !== 'Escape') return;
+
+        if (isOpen(objGuide)) {
+            objEvent.stopImmediatePropagation();
+            closeGuide();
+        } else if (isOpen(objHelp)) {
+            closeDialog(objHelp);
+        }
+    }, true);
+
+    // First visit for this role: open once, unless another dialog is already showing.
+    if (!hasSeen() && !document.querySelector('[data-modal]:not(.hidden)')) {
+        openGuide();
+    }
 }
 
 /**

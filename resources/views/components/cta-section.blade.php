@@ -5,20 +5,41 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-<section class="bg-sand-100">
+<section class="bg-sand-50">
     <div class="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 lg:px-8">
-        <div class="overflow-hidden rounded-lg bg-primary-900 p-8 sm:flex sm:items-center sm:justify-between sm:gap-10 sm:p-12">
-            <div>
-                <i class="ti ti-compass text-2xl text-accent-500" aria-hidden="true"></i>
-                <h2 class="mt-4 text-xl text-sand-0 sm:text-3xl">Plan with verified local information</h2>
-                <p class="mt-3 max-w-xl text-sm leading-relaxed text-white/75 sm:text-base">
-                    Browse accredited destinations, establishments and tourism services across Davao Oriental.
-                </p>
+        <div class="grid gap-5 md:grid-cols-2">
+            {{-- Directory card --}}
+            <div class="flex gap-5 rounded-lg border border-sand-200 bg-sand-0 p-6 sm:p-8">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-primary-100 text-primary-700">
+                    <i class="ti ti-info-circle text-xl" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <h2 class="text-xl font-bold text-sand-900 sm:text-2xl">Plan with verified local information</h2>
+                    <p class="mt-3 text-sm leading-relaxed text-sand-700">
+                        The directory lists destinations, establishments and tourism services for every municipality, with contact details and location information for trip planning.
+                    </p>
+                    <a href="{{ route('explore') }}" class="mt-5 inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2 text-sm font-medium text-sand-900 transition-colors hover:bg-sand-100">
+                        Open the directory
+                        <i class="ti ti-arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
             </div>
-            <a href="{{ route('explore') }}" class="mt-6 inline-flex shrink-0 items-center gap-2 rounded-sm bg-accent-500 px-5 py-2.5 text-sm font-semibold text-sand-0 shadow-sm transition-colors hover:bg-accent-600 sm:mt-0">
-                Open the directory
-                <i class="ti ti-arrow-right" aria-hidden="true"></i>
-            </a>
+
+            {{-- Feedback card --}}
+            <div class="flex gap-5 rounded-lg border border-sand-200 bg-accent-100 p-6 sm:p-8">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-sand-0 text-accent-600">
+                    <i class="ti ti-quote text-xl" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <h2 class="text-xl font-bold text-sand-900 sm:text-2xl">Share your experience</h2>
+                    <p class="mt-3 text-sm leading-relaxed text-sand-700">
+                        Visitors can submit feedback in English, Filipino or Cebuano. Reports go to the tourism offices responsible for each destination, helping improve services where they are needed.
+                    </p>
+                    <a href="{{ route('feedback.create') }}" class="mt-5 inline-flex items-center gap-2 rounded-sm bg-accent-500 px-4 py-2 text-sm font-semibold text-sand-0 shadow-sm transition-colors hover:bg-accent-600">
+                        Give feedback
+                    </a>
+                </div>
+            </div>
         </div>
     </div>
 </section>

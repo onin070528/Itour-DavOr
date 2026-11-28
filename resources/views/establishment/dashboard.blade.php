@@ -9,12 +9,18 @@
     $trendLabels = ['week' => 'This Week', 'month' => 'This Month', 'year' => 'This Year'];
     $totalClassified = $classificationBreakdown->sum();
     $blnRecordsArrivals = $user->establishment?->requiresArrivalRecords() ?? false;
+    // Heading and address come from the linked listing; the account label is only a fallback.
+    $objListing = $user->establishment;
+    $strHeadingName = $objListing?->lst_name ?: $establishmentName;
+    $strAddress = $objListing
+        ? collect([$objListing->lst_barangay, $objListing->lst_municipality, 'Davao Oriental'])->filter()->implode(', ')
+        : null;
 @endphp
 
 <x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('establishment.settings')">
     <x-dashboard.page-header
-        title="{{ $establishmentName }}"
-        description="How your establishment is performing on iTOUR."
+        title="{{ $strHeadingName }}"
+        description="{{ $strAddress ?? 'How your establishment is performing on iTOUR.' }}"
     >
         <x-slot:actions>
             @if ($blnRecordsArrivals)
@@ -26,8 +32,14 @@
         </x-slot:actions>
     </x-dashboard.page-header>
 
+    @if ($objListing?->isDotAccredited())
+        <div class="mt-3">
+            <x-dot-accredited-badge />
+        </div>
+    @endif
+
     {{-- Summary Cards --}}
-    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div data-tour="dashboard-overview" class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         @foreach ($summary as $card)
             <x-dashboard.kpi-card :label="$card['label']" :value="$card['value']" :delta="$card['delta']" :tone="$card['tone']" />
         @endforeach

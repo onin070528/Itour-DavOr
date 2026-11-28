@@ -100,4 +100,64 @@ return [
         'find_near_me_per_minute' => 60,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Landing Page Weather
+    |--------------------------------------------------------------------------
+    |
+    | Read by App\Services\WeatherService (Open-Meteo, no API key). All 11
+    | places are fetched in ONE batch request and cached for `cache_minutes`;
+    | the last good batch is kept for `stale_hours` as a backup, after which
+    | the weather chip is hidden. `notes` holds the chip's suitability-note
+    | rules. The coordinates are approximate municipal
+    | centres (fixed public places, never visitor locations) and the browser
+    | can only pick one of these keys. `failure_retry_minutes` is how long
+    | the service waits after a failed call before trying again.
+    | `requests_per_minute` is the visitor-IP rate limit (limiter "weather").
+    |
+    */
+
+    'weather' => [
+        'default_location' => 'mati',
+        'cache_minutes' => 30,
+        'stale_hours' => 3,
+        'failure_retry_minutes' => 5,
+        'timeout_seconds' => 4,
+        'requests_per_minute' => 60,
+        'timezone' => 'Asia/Manila',
+        // Suitability note shown in the weather chip. The first rule that
+        // matches wins, in this order: storm / heavy rain, strong wind, light
+        // rain or drizzle, cloudy, fair and calm. Anything else shows no note.
+        // Codes are WMO weather codes; wind speeds are km/h.
+        'notes' => [
+            'storm_min_code' => 95,
+            'heavy_rain_codes' => [65, 67, 82],
+            'strong_wind_kmh' => 30,
+            'light_rain_codes' => [51, 53, 55, 56, 57, 61, 63, 66, 80, 81],
+            'cloudy_codes' => [3],
+            'fair_codes' => [0, 1, 2],
+            'calm_wind_kmh' => 20,
+            'messages' => [
+                'storm' => 'Not ideal for outdoor trips',
+                'strong_wind' => 'Not ideal for island trips',
+                'light_rain' => 'Better for indoor spots',
+                'cloudy' => 'Good for sightseeing',
+                'fair' => 'Good for beaches',
+            ],
+        ],
+        'locations' => [
+            'baganga' => ['name' => 'Baganga', 'latitude' => 7.5736, 'longitude' => 126.5594],
+            'banaybanay' => ['name' => 'Banaybanay', 'latitude' => 6.9667, 'longitude' => 126.0167],
+            'boston' => ['name' => 'Boston', 'latitude' => 7.8667, 'longitude' => 126.3667],
+            'caraga' => ['name' => 'Caraga', 'latitude' => 7.3267, 'longitude' => 126.5653],
+            'cateel' => ['name' => 'Cateel', 'latitude' => 7.7914, 'longitude' => 126.4533],
+            'governor-generoso' => ['name' => 'Governor Generoso', 'latitude' => 6.6531, 'longitude' => 126.0714],
+            'lupon' => ['name' => 'Lupon', 'latitude' => 6.8964, 'longitude' => 126.0167],
+            'manay' => ['name' => 'Manay', 'latitude' => 7.2167, 'longitude' => 126.5333],
+            'mati' => ['name' => 'City of Mati', 'latitude' => 6.9551, 'longitude' => 126.2166],
+            'san-isidro' => ['name' => 'San Isidro', 'latitude' => 6.8364, 'longitude' => 126.0853],
+            'tarragona' => ['name' => 'Tarragona', 'latitude' => 7.0333, 'longitude' => 126.4500],
+        ],
+    ],
+
 ];

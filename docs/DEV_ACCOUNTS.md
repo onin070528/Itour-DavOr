@@ -27,7 +27,7 @@ Re-seeding is safe: accounts are matched by email, municipalities are only looke
 
 - Password is read from `SEED_DEMO_PASSWORD` in `.env` (see `.env.example` for the placeholder) — never hard-coded in application code.
 - Seeded by `database/seeders/RbacDemoAccountSeeder.php`, called from `database/seeders/DatabaseSeeder.php`.
-- The seeder also creates two minimal demo establishments (`iTOUR Demo Establishment (Mati)` and `iTOUR Demo Establishment (Baganga)`) used as RBAC test fixtures — the Establishment demo account is linked to the Mati one.
+- The seeder also creates two minimal demo establishments (`MVN Sands Beach Resort` (Poblacion, City of Mati) and `iTOUR Demo Establishment (Baganga)`) used as RBAC test fixtures — the Establishment demo account is linked to the Mati one.
 - Running the seeder is idempotent (`updateOrCreate`, keyed by email/slug) — running `php artisan db:seed` repeatedly does not create duplicates.
 
 ## Running it

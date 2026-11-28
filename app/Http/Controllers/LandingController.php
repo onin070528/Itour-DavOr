@@ -14,6 +14,7 @@ namespace App\Http\Controllers;
 use App\Models\Announcement;
 use App\Models\Category;
 use App\Models\Feedback;
+use App\Models\Listing;
 use App\Models\QrFeedback;
 use App\Support\DirectionsLink;
 use App\Support\TourismCatalog;
@@ -61,9 +62,57 @@ class LandingController extends Controller
             'listingDetails' => $this->_listingDetails($objActiveListings),
             'featuredEstablishments' => TourismCatalog::featuredEstablishments(4),
             'municipalities' => TourismCatalog::municipalities(),
+            'categoryCards' => $this->_categoryCards(),
             'announcements' => Announcement::query()->currentlyVisible()->limit(5)->get(),
             'touristFeedback' => $this->_touristFeedback(),
         ]);
+    }
+
+    /**
+     * The "Find tourism services by category" cards: the same categories
+     * and slugs as the Explore sidebar (TourismCatalog::exploreCategories()),
+     * each with a short description and how many publicly visible listings
+     * it holds. A failed count shows zero rather than breaking the page.
+     *
+     * @return array<int, array{slug: string, label: string, icon: string, description: string, count: int}>
+     */
+    private function _categoryCards(): array
+    {
+        $arrDescriptions = [
+            'destinations' => 'Beaches, falls, mountains and heritage sites',
+            'accommodation' => 'Accredited resorts, hotels and lodges',
+            'restaurants' => 'Local dining and seafood places',
+            'farm-agri-tourism' => 'Farms and agri-tourism experiences',
+            'wellness-spa' => 'Spas, wellness and relaxation services',
+            'tour-guides' => 'Registered local guides and tour operators',
+            'transportation' => 'Accredited transport and tour transfers',
+            'recreation-activities' => 'Adventure, sports and leisure activities',
+            'mice-events' => 'Meeting, event and convention venues',
+            'local-delicacies' => 'Local products, pasalubong and other services',
+        ];
+
+        try {
+            $arrCounts = Listing::query()->publiclyVisible()->toBase()
+                ->selectRaw('lst_category, COUNT(*) AS listing_count')
+                ->groupBy('lst_category')
+                ->pluck('listing_count', 'lst_category')
+                ->all();
+        } catch (Throwable $objError) {
+            report($objError);
+            $arrCounts = [];
+        }
+
+        // Summary comment: MICE & Events and Others are left off the landing page cards.
+        $arrHiddenSlugs = ['mice-events', 'local-delicacies'];
+        $arrCategories = array_values(array_filter(
+            TourismCatalog::exploreCategories(),
+            fn (array $arrCategory) => ! in_array($arrCategory['slug'], $arrHiddenSlugs, true),
+        ));
+
+        return array_map(fn (array $arrCategory) => $arrCategory + [
+            'description' => $arrDescriptions[$arrCategory['slug']] ?? '',
+            'count' => (int) ($arrCounts[$arrCategory['slug']] ?? 0),
+        ], $arrCategories);
     }
 
     /**

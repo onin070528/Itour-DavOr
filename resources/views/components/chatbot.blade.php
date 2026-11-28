@@ -10,15 +10,16 @@
     the public site. initChatbot() in app.js posts each message to
     POST /chatbot, which answers from the local knowledge base only.
 --}}
-<div id="chatbot-root" class="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6">
+<div id="chatbot-root">
     <div
         id="chatbot-panel"
-        class="hidden w-[calc(100vw-2.5rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-sand-200 bg-sand-0 shadow-2xl"
+        class="fixed right-3 bottom-20 z-50 hidden h-[430px] max-h-[70vh] w-[330px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-sand-200 bg-sand-0 shadow-2xl sm:right-6 sm:w-[350px]"
         role="dialog"
         aria-modal="false"
         aria-labelledby="chatbot-heading"
     >
-        <div class="flex items-center justify-between gap-3 border-b border-sand-100 bg-sand-50 px-4 py-3">
+        {{-- The header is the drag handle (resources/js/ori_widget.js). --}}
+        <div id="chatbot-header" class="flex cursor-grab touch-none items-center justify-between gap-3 border-b border-sand-100 bg-sand-50 px-3.5 py-2.5 select-none">
             <div class="flex items-center gap-2 text-sand-900">
                 <span class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-accent-500 bg-sand-0">
                     <img
@@ -32,6 +33,16 @@
                     <p class="text-xs leading-tight text-sand-500">Your iTOUR Tourism Assistant</p>
                 </div>
             </div>
+            <div class="flex items-center gap-0.5">
+            <button
+                type="button"
+                id="chatbot-hide"
+                class="rounded-sm p-1.5 text-sand-500 transition-colors hover:bg-sand-100 hover:text-sand-800"
+                aria-label="Hide Ori"
+                title="Hide Ori"
+            >
+                <i class="ti ti-eye-off text-lg" aria-hidden="true"></i>
+            </button>
             <button
                 type="button"
                 id="chatbot-close"
@@ -40,9 +51,10 @@
             >
                 <i class="ti ti-x text-lg" aria-hidden="true"></i>
             </button>
+            </div>
         </div>
 
-        <div id="chatbot-messages" class="flex h-96 flex-col gap-3 overflow-y-auto bg-sand-0 px-4 py-4">
+        <div id="chatbot-messages" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-sand-0 px-3.5 py-3">
             <div class="flex items-start gap-2">
                 <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-accent-300">
                     <img
@@ -73,7 +85,7 @@
             </div>
         </div>
 
-        <form id="chatbot-form" class="flex items-center gap-2 border-t border-sand-200 bg-sand-0 p-3">
+        <form id="chatbot-form" class="flex items-center gap-2 border-t border-sand-200 bg-sand-0 p-2.5">
             <label for="chatbot-input" class="sr-only">Type your message</label>
             <input
                 id="chatbot-input"
@@ -92,6 +104,17 @@
         </form>
     </div>
 
+    {{-- Slim restore tab on the right edge, shown only while Ori is hidden. --}}
+    <button
+        type="button"
+        id="ori-edge-tab"
+        hidden
+        class="fixed top-1/2 right-0 z-40 flex -translate-y-1/2 flex-col items-center gap-1 rounded-l-md border border-r-0 border-sand-300 bg-sand-0 px-1.5 py-2.5 text-xs font-semibold text-primary-700 shadow-md hover:bg-primary-100"
+        aria-label="Show Ori, the iTOUR tourism assistant"
+    >
+        <i class="ti ti-message-chatbot text-base" aria-hidden="true"></i>
+        <span class="[writing-mode:vertical-rl]">Ori</span>
+    </button>
 </div>
 
 <x-ori_launcher />

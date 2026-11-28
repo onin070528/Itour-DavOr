@@ -27,6 +27,37 @@
         </section>
     @endif
 
+    {{-- Find tourism services by category: the Explore hub's categories
+         (LandingController::_categoryCards()); each card opens the directory
+         filtered to that category. --}}
+    <section id="categories" class="bg-sand-0">
+        <div class="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 lg:px-8">
+            <x-section-heading
+                eyebrow="Directory"
+                description="Every listing is part of the provincial tourism directory, reviewed by the Provincial Tourism Office and municipal tourism offices."
+                action-label="View full directory"
+                :action-href="route('explore')"
+            >
+                Find tourism services by category
+            </x-section-heading>
+
+            <div class="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                @foreach ($categoryCards as $category)
+                    <a href="{{ route('explore', ['category' => $category['slug']]) }}" class="group flex gap-4 rounded-lg border border-sand-200 bg-sand-50 p-5 transition-colors hover:border-primary-300 hover:bg-primary-100/40">
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-primary-100 text-primary-700 transition-colors group-hover:bg-primary-700 group-hover:text-sand-0">
+                            <i class="ti {{ $category['icon'] }} text-xl" aria-hidden="true"></i>
+                        </span>
+                        <span class="min-w-0">
+                            <span class="block whitespace-nowrap text-sm font-bold text-sand-900">{{ $category['label'] }}</span>
+                            <span class="mt-0.5 block text-xs font-medium text-primary-700">{{ $category['count'] }} listed</span>
+                            <span class="mt-1 block text-xs leading-relaxed text-sand-700">{{ $category['description'] }}</span>
+                        </span>
+                    </a>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
     {{-- Signature Experiences: a curated mix of destinations and
          establishments in one showcase (see
          TourismCatalog::signatureExperiences()) — replaces the previous
@@ -59,7 +90,7 @@
     </section>
 
     {{-- Explore by Municipality --}}
-    <section class="bg-sand-100">
+    <section class="border-b border-sand-200 bg-sand-0">
         <div class="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-8">
             <div class="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
                 <x-section-heading
@@ -80,126 +111,6 @@
                         </a>
                     @endforeach
                 </div>
-            </div>
-        </div>
-    </section>
-
-    {{-- Trusted Tourism Establishments --}}
-    <section>
-        <div class="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-            <x-section-heading
-                eyebrow="Stay, Dine and Travel"
-                description="Verified places for every part of your visit."
-                action-label="Open directory"
-                :action-href="route('explore')"
-            >
-                Trusted tourism establishments
-            </x-section-heading>
-
-            <div class="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-                @foreach ($featuredEstablishments as $listing)
-                    <x-establishment-preview-card :listing="$listing" />
-                @endforeach
-            </div>
-        </div>
-    </section>
-
-    {{-- What tourists say: recent feedback about public listings
-         (LandingController::_touristFeedback()), each card showing its
-         star rating. Hidden when none. --}}
-    @if (count($touristFeedback) > 0)
-        <section id="feedback" class="border-y border-sand-200 bg-sand-100">
-            <div class="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-                <x-section-heading
-                    eyebrow="Tourist Feedback"
-                    description="Recent experiences shared by visitors across Davao Oriental."
-                >
-                    What tourists are saying
-                </x-section-heading>
-
-                <div class="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    @foreach ($touristFeedback as $feedback)
-                        <figure class="flex flex-col rounded-lg border border-sand-200 bg-sand-0 p-6">
-                            {{-- Star rating inside the card (QR-form feedback only;
-                                 analytics feedback has no star rating). --}}
-                            @if ($feedback['rating'])
-                                <div class="flex items-center gap-2">
-                                    <div class="flex gap-0.5 text-lg text-accent-500" role="img" aria-label="{{ $feedback['rating'] }} out of 5 stars">
-                                        @for ($i = 1; $i <= 5; $i++)
-                                            <i class="ti {{ $i <= $feedback['rating'] ? 'ti-star-filled' : 'ti-star' }}" aria-hidden="true"></i>
-                                        @endfor
-                                    </div>
-                                    <span class="text-xs font-semibold text-sand-700">{{ $feedback['rating'] }}/5</span>
-                                </div>
-                            @endif
-                            <blockquote class="mt-3 flex-1 text-sm text-sand-700">“{{ $feedback['text'] }}”</blockquote>
-                            <figcaption class="mt-4 text-xs text-sand-600">
-                                <span class="font-semibold text-sand-900">{{ $feedback['listing'] }}</span>
-                                @if ($feedback['visited'])
-                                    · Visited {{ $feedback['visited'] }}
-                                @endif
-                            </figcaption>
-                        </figure>
-                    @endforeach
-                </div>
-            </div>
-        </section>
-    @endif
-
-    {{-- Behind iTOUR --}}
-    <section id="about" class="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 lg:px-8">
-        <div class="flex h-11 w-11 items-center justify-center rounded-md bg-primary-100">
-            <i class="ti ti-chart-bar text-xl text-primary-700" aria-hidden="true"></i>
-        </div>
-
-        <div class="mt-4">
-            <x-section-heading
-                eyebrow="Behind iTOUR"
-                description="Verified reports and optional QR arrival collection flow into one provincial view, helping tourism offices act on better information."
-            >
-                Tourism insight that serves the whole province
-            </x-section-heading>
-        </div>
-
-        <div class="mt-10 grid grid-cols-1 gap-10 sm:grid-cols-2">
-            <div>
-                <p class="flex items-center gap-2 text-sm font-bold text-sand-900">
-                    <i class="ti ti-chart-bar text-primary-700" aria-hidden="true"></i>
-                    Main reporting workflow
-                </p>
-                <ol class="mt-4 flex flex-col gap-3">
-                    @foreach ([
-                        'Establishment submits tourist arrival report',
-                        'LGU tourism office reviews and validates',
-                        'iTOUR centralizes provincial data',
-                        'PTO monitors trends and reports',
-                    ] as $i => $step)
-                        <li class="flex items-center gap-3 text-sm text-sand-700">
-                            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-700 text-xs font-bold text-sand-0">{{ $i + 1 }}</span>
-                            {{ $step }}
-                        </li>
-                    @endforeach
-                </ol>
-            </div>
-
-            <div>
-                <p class="flex items-center gap-2 text-sm font-bold text-sand-900">
-                    <i class="ti ti-qrcode text-accent-600" aria-hidden="true"></i>
-                    Optional QR arrival collection
-                </p>
-                <ol class="mt-4 flex flex-col gap-3">
-                    @foreach ([
-                        'Establishment displays its own QR code',
-                        'Tourist opens and completes the arrival form',
-                        'Record enters the same central system',
-                        'Existing LGU reporting continues',
-                    ] as $i => $step)
-                        <li class="flex items-center gap-3 text-sm text-sand-700">
-                            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-500 text-xs font-bold text-sand-0">{{ $i + 1 }}</span>
-                            {{ $step }}
-                        </li>
-                    @endforeach
-                </ol>
             </div>
         </div>
     </section>

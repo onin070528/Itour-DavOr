@@ -17,12 +17,60 @@
 /* Block: the launcher button itself — no pill, no background, fixed to the
    bottom-right corner of the viewport, above page content but below the
    chat panel and any modal (z-40 sits under chatbot-root's z-50). */
-.ori-launcher
+.ori-launcher-wrap
 {
     position: fixed;
     right: calc(1.25rem + env(safe-area-inset-right, 0px));
     bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px) + var(--ori-launcher-bottom-offset));
     z-index: 40;
+    cursor: grab;
+}
+
+.ori-launcher-wrap[hidden]
+{
+    display: none;
+}
+
+/* Small hide control on the launcher's top-right corner: shown on hover or
+   keyboard focus on desktop, always visible (and tappable) on small screens. */
+.ori-launcher-wrap__hide
+{
+    position: absolute;
+    top: -4px;
+    right: -6px;
+    display: flex;
+    width: 22px;
+    height: 22px;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 999px;
+    background: #211f1a;
+    color: #ffffff;
+    font-size: 0.8125rem;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(33, 31, 26, 0.3);
+    opacity: 1;
+    transition: opacity 0.15s ease;
+}
+
+@media (min-width: 640px)
+{
+    .ori-launcher-wrap__hide
+    {
+        opacity: 0;
+    }
+
+    .ori-launcher-wrap:hover .ori-launcher-wrap__hide,
+    .ori-launcher-wrap__hide:focus-visible
+    {
+        opacity: 1;
+    }
+}
+
+.ori-launcher
+{
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -39,7 +87,7 @@
 /* Wider bottom-right gap on small screens, same safe-area treatment. */
 @media (min-width: 640px)
 {
-    .ori-launcher
+    .ori-launcher-wrap
     {
         right: calc(1.5rem + env(safe-area-inset-right, 0px));
         bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px) + var(--ori-launcher-bottom-offset));
@@ -55,8 +103,8 @@
     white-space: nowrap;
     border-radius: 999px;
     background: #ffffff;
-    padding: 0.5rem 0.875rem;
-    font-size: 0.8125rem;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.75rem;
     font-weight: 700;
     color: #211f1a;
     box-shadow: 0 6px 16px rgba(33, 31, 26, 0.18);
@@ -124,7 +172,7 @@
 .ori-launcher__avatar
 {
     display: block;
-    width: 96px;
+    width: 56px;
     height: auto;
     filter: drop-shadow(0 0 6px var(--ori-glow)) drop-shadow(0 0 18px var(--ori-glow));
     transition: transform 0.15s ease;
@@ -134,7 +182,7 @@
 {
     .ori-launcher__avatar
     {
-        width: 72px;
+        width: 48px;
     }
 }
 

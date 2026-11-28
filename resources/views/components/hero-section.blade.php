@@ -44,7 +44,7 @@
          legible while the photo itself stays the main, inviting visual.
          Applied only to this background layer — never to the section, the
          content wrapper, or any text below. --}}
-    <div class="absolute inset-0 z-10 bg-gradient-to-r from-primary-900/65 via-primary-900/25 to-transparent"></div>
+    <div class="absolute inset-0 z-10 bg-primary-900/45"></div>
 
     {{-- The topbar renders in the shared public layout (components/layouts/
          public.blade.php), sticky above this hero, so it stays in view as
@@ -54,19 +54,21 @@
     {{-- The photo bleeds full-width edge to edge; only this inner content
          column is constrained. flex + my-auto on the section/this wrapper
          centers it vertically within the hero's full h-screen height. --}}
-    <div class="relative z-20 container mx-auto max-w-4xl px-6 my-auto">
+    <div class="relative z-20 container mx-auto max-w-4xl px-6 my-auto text-center">
+        <x-weather-chip />
+
         <h1 class="font-['Outfit'] text-4xl font-extrabold tracking-tight text-sand-0 drop-shadow-md sm:text-5xl lg:text-6xl">
             Where the Philippines<br>greets the sunrise first.
         </h1>
         {{-- sand-100 (this app's near-white neutral) stands in for the
              spec's literal text-slate-100 — solid, no transparency. --}}
-        <p class="mt-4 max-w-lg text-base leading-relaxed text-sand-100 drop-shadow-sm sm:text-lg">
+        <p class="mx-auto mt-4 max-w-lg text-base leading-relaxed text-sand-100 drop-shadow-sm sm:text-lg">
             Explore beaches, waterfalls and a UNESCO World Heritage mountain range across the 11 municipalities of Davao Oriental.
         </p>
 
         {{-- Fully solid white card (sand-0 is this app's #ffffff token) —
              no transparency — so it reads clearly over any slide. --}}
-        <form action="{{ route('explore') }}" method="GET" class="mt-8 flex max-w-xl items-center gap-2 rounded-md bg-sand-0 p-2 shadow-2xl">
+        <form action="{{ route('explore') }}" method="GET" class="mx-auto mt-8 flex max-w-xl items-center gap-2 rounded-md bg-sand-0 p-2 shadow-2xl">
             <i class="ti ti-search ml-2 text-sand-500" aria-hidden="true"></i>
             <label for="hero-search" class="sr-only">Search a destination, accommodation, restaurant, or service</label>
             <input
@@ -85,7 +87,7 @@
         {{-- flex-nowrap + overflow-x-auto keeps every pill on one row at any
              width, scrolling horizontally instead of wrapping to a second
              line (scrollbar-hide utility: resources/css/app.css). --}}
-        <div class="scrollbar-hide mt-4 flex flex-nowrap gap-2 overflow-x-auto pb-1">
+        <div class="scrollbar-hide mt-4 flex flex-nowrap justify-center gap-2 overflow-x-auto pb-1">
             @foreach ([
                 ['icon' => 'ti-map-pin', 'label' => 'Destinations', 'href' => route('explore', ['category' => 'destinations'])],
                 ['icon' => 'ti-bed', 'label' => 'Accommodation', 'href' => route('explore', ['category' => 'accommodation'])],
