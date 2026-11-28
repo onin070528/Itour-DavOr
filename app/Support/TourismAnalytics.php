@@ -447,6 +447,36 @@ class TourismAnalytics
     } // end provincialVisitorBreakdown
 
     /**
+     * The month's PTO-verified (APPROVED), latest-revision municipal
+     * reports — the same rule as the official provincial totals — with
+     * their municipality.
+     *
+     * @return Collection<int, MunicipalReport>
+     */
+    public static function approvedMunicipalReportsFor(CarbonImmutable $dtMonth): Collection
+    {
+        return self::_approvedMunicipalReportsQuery()
+            ->whereDate('mrp_period_start', $dtMonth->startOfMonth()->toDateString())
+            ->with('municipalityRecord')
+            ->orderBy('mrp_revision_number')
+            ->get();
+    } // end approvedMunicipalReportsFor
+
+    /**
+     * Whether $objReport is an official municipal report — PTO-verified
+     * (APPROVED) and its latest revision — by the same rule as the
+     * official provincial totals. Anything else is a working copy.
+     */
+    public static function isOfficialMunicipalReport(?MunicipalReport $objReport): bool
+    {
+        if ($objReport === null) {
+            return false;
+        }
+
+        return self::_approvedMunicipalReportsQuery()->whereKey($objReport->getKey())->exists();
+    } // end isOfficialMunicipalReport
+
+    /**
      * PTO-verified (APPROVED), latest-revision municipal reports.
      */
     private static function _approvedMunicipalReportsQuery(): Builder

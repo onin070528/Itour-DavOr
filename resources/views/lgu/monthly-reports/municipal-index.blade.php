@@ -29,7 +29,14 @@
     <x-dashboard.page-header
         title="Municipal Reports"
         description="{{ $municipality }}'s official tourism records, built automatically from the establishment reports you verified."
-    />
+    >
+        <x-slot:actions>
+            <a href="{{ route('lgu.monthlyReports.officialReports') }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
+                <i class="ti ti-file-certificate" aria-hidden="true"></i>
+                Official DOT Reports
+            </a>
+        </x-slot:actions>
+    </x-dashboard.page-header>
 
     <form method="GET" action="{{ route('lgu.monthlyReports.municipal') }}" class="mt-6 flex flex-wrap items-end gap-3 rounded-md border border-sand-200 bg-sand-0 p-4">
         <input type="hidden" name="section" value="{{ $section }}">

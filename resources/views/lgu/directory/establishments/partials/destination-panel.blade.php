@@ -16,6 +16,11 @@
     $strSubmitUrl = $blnIsAttraction ? route('lgu.directory.attractions.submit', $listing) : route('lgu.directory.establishments.submit', $listing);
     $strEditUrl = $blnIsAttraction ? route('lgu.directory.attractions.edit', $listing) : route('lgu.directory.establishments.edit', $listing);
     $strRemarks = ($listing->isForCorrection() || $listing->hasReturnedPendingChanges()) ? $listing->lst_review_remarks : null;
+    // An establishment's change request to its published profile (QA D2): the LGU verifies or returns it, never edits it (P4).
+    $blnIsEstablishmentRequestWithLgu = $listing->isEstablishmentRequestWithLgu();
+    $intPhotosToVerify = $blnIsEstablishmentRequestWithLgu
+        ? \App\Models\EstablishmentImage::query()->awaitingLguDecision(auth()->user())->where('lst_id', $listing->lst_id)->count()
+        : 0;
 @endphp
 
 <section class="dashboard-panel">
@@ -28,7 +33,7 @@
     <p class="form-hint">{{ $blnIsAttraction ? 'The attraction' : 'The establishment' }} appears on the public site as a tourist destination only after the Provincial Tourism Office approves it.</p>
 
     @if ($strRemarks)
-        <div class="mt-3 rounded-sm border border-warning/30 bg-warning-bg px-3 py-2.5 text-xs text-warning">
+        <div class="mt-3 rounded-sm border border-warning/30 bg-warning-bg px-3 py-2.5 text-xs text-warning-strong">
             <p class="font-semibold">PTO remarks</p>
             <p class="mt-0.5">{{ $strRemarks }}</p>
         </div>
@@ -37,6 +42,46 @@
     <div class="mt-4 flex flex-col gap-2">
         @if ($blnIsManagedByPto)
             <p class="text-xs text-sand-500">This attraction is managed by the Provincial Tourism Office. Its details, photos, and review are handled by the PTO.</p>
+        @elseif ($blnIsEstablishmentRequestWithLgu)
+            <div class="rounded-sm border border-sand-200 bg-sand-50 p-3 text-xs text-sand-700" data-establishment-change-request>
+                <p class="font-semibold text-sand-900">Changes from the establishment</p>
+                @php($objChangeRows = $listing->pendingChangeRows())
+                @if ($objChangeRows->isEmpty())
+                    <p class="mt-1">No field changes — photo changes only.</p>
+                @else
+                    <ul class="mt-1 flex flex-col gap-1">
+                        @foreach ($objChangeRows as $arrRow)
+                            <li><span class="font-semibold">{{ $arrRow['label'] }}:</span> {{ $arrRow['current'] }} → {{ $arrRow['proposed'] }}</li>
+                        @endforeach
+                    </ul>
+                @endif
+                @if ($intPhotosToVerify > 0)
+                    <p class="mt-2">{{ $intPhotosToVerify }} new {{ \Illuminate\Support\Str::plural('photo', $intPhotosToVerify) }} to verify in <a href="{{ route('lgu.images.index', ['tab' => 'approval']) }}" class="font-semibold text-primary-700 hover:text-primary-900">Photos</a>. A photo is published only after you verify it and the PTO approves it.</p>
+                @endif
+                <p class="mt-2 text-sand-500">The published profile stays as it is until the PTO approves these changes.</p>
+            </div>
+            <form method="POST" action="{{ route('lgu.directory.establishments.forwardChanges', $listing) }}">
+                @csrf
+                @method('PATCH')
+                <button
+                    type="button"
+                    data-confirm-trigger
+                    data-confirm-title="Verify these changes and send them to the PTO?"
+                    data-confirm-message="The Provincial Tourism Office approves them before they go live. The published profile stays as it is until then."
+                    data-confirm-label="Verify & send"
+                    class="btn-primary w-full justify-center"
+                >
+                    <i class="ti ti-send" aria-hidden="true"></i>
+                    Verify &amp; send to PTO
+                </button>
+            </form>
+            <button type="button" data-modal-open="return-changes-{{ $listing->lst_id }}" class="btn-warning w-full px-4 py-2.5 text-sm">
+                Return changes to establishment
+            </button>
+        @elseif ($listing->isPubliclyVisible() && $listing->lst_pending_stage === \App\Models\Listing::PENDING_STAGE_ESTABLISHMENT)
+            <p class="text-xs text-sand-500">The establishment is preparing changes to its published profile. They come to you once it submits them.</p>
+        @elseif ($listing->isPubliclyVisible() && $listing->lst_pending_stage === \App\Models\Listing::PENDING_STAGE_PTO)
+            <p class="text-xs text-sand-500">The establishment's changes you verified are with the PTO. The published version stays live until they are approved.</p>
         @elseif ($blnCanSubmitToPto)
             <form method="POST" action="{{ $strSubmitUrl }}">
                 @csrf
@@ -73,12 +118,28 @@
         @endif
 
         @if ($blnCanReturn)
-            <button type="button" data-modal-open="return-establishment-{{ $listing->lst_id }}" class="btn-secondary w-full justify-center border-danger/30 text-danger hover:bg-danger-bg">
+            <button type="button" data-modal-open="return-establishment-{{ $listing->lst_id }}" class="btn-warning w-full px-4 py-2.5 text-sm">
                 Return to Establishment
             </button>
         @endif
     </div>
 </section>
+
+@if ($blnIsEstablishmentRequestWithLgu)
+    <x-dashboard.modal id="return-changes-{{ $listing->lst_id }}" title="Return Changes to Establishment">
+        <form id="return-changes-form-{{ $listing->lst_id }}" method="POST" action="{{ route('lgu.directory.establishments.returnChanges', $listing) }}" class="flex flex-col gap-3">
+            @csrf
+            @method('PATCH')
+            <p class="text-sm text-sand-700">The establishment sees your reason, corrects its changes, and sends them again. The published profile is not affected.</p>
+            <label for="return-changes-reason-{{ $listing->lst_id }}" class="form-label">Reason <span class="text-danger" aria-hidden="true">*</span></label>
+            <textarea id="return-changes-reason-{{ $listing->lst_id }}" name="reason" rows="3" required maxlength="500" placeholder="What does the establishment need to correct?" class="form-input"></textarea>
+        </form>
+        <x-slot:footer>
+            <button type="button" data-modal-close class="btn-secondary">Cancel</button>
+            <button type="submit" form="return-changes-form-{{ $listing->lst_id }}" class="btn-warning bg-warning-bg px-4 py-2.5 text-sm">Return Changes</button>
+        </x-slot:footer>
+    </x-dashboard.modal>
+@endif
 
 @if ($blnCanReturn)
     <x-dashboard.modal id="return-establishment-{{ $listing->lst_id }}" title="Return to Establishment">
@@ -90,7 +151,7 @@
         </form>
         <x-slot:footer>
             <button type="button" data-modal-close class="btn-secondary">Cancel</button>
-            <button type="submit" form="return-establishment-form-{{ $listing->lst_id }}" class="inline-flex items-center gap-2 rounded-sm bg-danger px-4 py-2.5 text-sm font-semibold text-sand-0 hover:opacity-90">Return to Establishment</button>
+            <button type="submit" form="return-establishment-form-{{ $listing->lst_id }}" class="btn-warning bg-warning-bg px-4 py-2.5 text-sm">Return to Establishment</button>
         </x-slot:footer>
     </x-dashboard.modal>
 @endif

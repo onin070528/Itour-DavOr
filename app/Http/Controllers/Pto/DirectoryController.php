@@ -19,9 +19,12 @@ use App\Models\Listing;
 use App\Models\Municipality;
 use App\Services\ListingPublishWorkflow;
 use App\Support\OperationLogger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -35,23 +38,134 @@ class DirectoryController extends PtoController
      * tbl_categories and Listing::isQrEnabled() — adding or renaming a
      * category needs no code change here.
      */
-    public function index(Request $objRequest): View
+    public function index(Request $objRequest): View|RedirectResponse
     {
         $objCategories = Category::query()->orderBy('cat_sort_order')->get();
+        $arrFilters = $this->_directoryFilters($objRequest);
 
-        $objListings = Listing::query()
+        // Name order with the id as a tie-breaker, so a row never appears on
+        // two pages (or on none) while paging.
+        $objListings = $this->_filteredListings($arrFilters)
             ->with(['categoryRecord', 'establishmentUser', 'establishmentImages' => fn ($objQuery) => $objQuery->where('img_status', 'PUBLISHED')])
             ->orderBy('lst_name')
-            ->get();
+            ->orderBy('lst_id')
+            ->paginate((int) config('tourism_directory.admin_results_per_page'))
+            ->withQueryString();
 
-        $intCategoryCounts = $objListings->countBy(fn (Listing $objListing) => $objListing->cat_id);
+        // Summary comment: a page past the end — after a filter shrank the
+        // results, or an action moved the last row on this page out of the
+        // filter — goes to the last page that exists, keeping the filters.
+        if ($objListings->currentPage() > $objListings->lastPage()) {
+            return redirect()->to($objListings->url($objListings->lastPage()));
+        }
 
         return $this->renderPto($objRequest, 'pto.directory.index', 'directory', 'Tourism Directory', [
             'listings' => $objListings,
+            'filters' => $arrFilters,
+            'blnIsFiltered' => array_filter($arrFilters) !== [],
+            'statusFilters' => self::DIRECTORY_STATUS_FILTERS,
             'categories' => $objCategories,
-            'categoryCounts' => $intCategoryCounts,
+            // Province-wide totals for the Categories panel and the review banner, whatever the filter.
+            'categoryCounts' => Listing::query()->toBase()->selectRaw('cat_id, COUNT(*) AS listing_count')->groupBy('cat_id')->pluck('listing_count', 'cat_id'),
+            'intAllListingsCount' => Listing::query()->count(),
+            'intReviewCount' => Listing::query()->awaitingPtoDecision()->count(),
+            'mapListings' => $this->_mapListings($arrFilters),
             'municipalities' => Municipality::query()->orderBy('mun_name')->get(),
         ]);
+    }
+
+    /**
+     * Status filter options of the directory list: stored value => label.
+     * The stored values are never renamed (Objective 3 lifecycle mapping).
+     *
+     * @var array<string, string>
+     */
+    public const DIRECTORY_STATUS_FILTERS = [
+        'Active' => 'Active (destinations)',
+        'DRAFT' => 'Draft',
+        'FOR_LGU_REVIEW' => 'Waiting for LGU Review',
+        'FOR_PTO_REVIEW' => 'For PTO Review',
+        'FOR_CORRECTION' => 'Returned to LGU',
+        'PUBLISHED' => 'Published',
+        'UNPUBLISHED' => 'Unpublished',
+        'Suspended' => 'Suspended',
+        'Archived' => 'Archived',
+    ];
+
+    /**
+     * The list filters from the query string. Only valid values are kept —
+     * a stale or hand-edited value is ignored (treated as "All") rather
+     * than failing the page.
+     *
+     * @return array{q: ?string, municipality: ?int, status: ?string, category: ?int}
+     */
+    private function _directoryFilters(Request $objRequest): array
+    {
+        $arrValid = Validator::make($objRequest->query(), [
+            'q' => ['nullable', 'string', 'max:100'],
+            'municipality' => ['nullable', 'integer', Rule::exists('tbl_municipalities', 'mun_id')],
+            'status' => ['nullable', 'string', Rule::in(array_keys(self::DIRECTORY_STATUS_FILTERS))],
+            'category' => ['nullable', 'integer', Rule::exists('tbl_categories', 'cat_id')],
+        ])->valid();
+
+        $strKeyword = trim((string) ($arrValid['q'] ?? ''));
+
+        return [
+            'q' => $strKeyword === '' ? null : $strKeyword,
+            'municipality' => isset($arrValid['municipality']) ? (int) $arrValid['municipality'] : null,
+            'status' => $arrValid['status'] ?? null,
+            'category' => isset($arrValid['category']) ? (int) $arrValid['category'] : null,
+        ];
+    }
+
+    /**
+     * Every listing matching the filters (the PTO sees the whole province).
+     *
+     * @param  array{q: ?string, municipality: ?int, status: ?string, category: ?int}  $arrFilters
+     */
+    private function _filteredListings(array $arrFilters): Builder
+    {
+        return Listing::query()
+            ->when($arrFilters['q'], fn (Builder $objQuery, string $strKeyword) => $objQuery->matchingDirectorySearch($strKeyword))
+            ->when($arrFilters['municipality'], fn (Builder $objQuery, int $intMunicipalityId) => $objQuery->where('mun_id', $intMunicipalityId))
+            ->when($arrFilters['status'], fn (Builder $objQuery, string $strStatus) => $objQuery->where('lst_status', $strStatus))
+            ->when($arrFilters['category'], fn (Builder $objQuery, int $intCategoryId) => $objQuery->where('cat_id', $intCategoryId));
+    }
+
+    /**
+     * Map pins for every listing matching the same filters — all pages,
+     * not only the one shown — loaded with their own small query. Tour
+     * guides are list-only and listings without coordinates are counted,
+     * not plotted. Mapbox order is [lng, lat]; the browser builds it from
+     * these separate fields.
+     *
+     * @param  array{q: ?string, municipality: ?int, status: ?string, category: ?int}  $arrFilters
+     * @return array{pins: Collection<int, array<string, mixed>>, unplotted: int}
+     */
+    private function _mapListings(array $arrFilters): array
+    {
+        $objMatching = $this->_filteredListings($arrFilters)
+            ->with('categoryRecord')
+            ->orderBy('lst_name')
+            ->orderBy('lst_id')
+            ->get(['lst_id', 'cat_id', 'lst_category', 'lst_type', 'lst_name', 'lst_municipality', 'lst_barangay', 'lst_status', 'lst_image', 'lst_lat', 'lst_lng']);
+
+        $objPins = $objMatching
+            ->filter(fn (Listing $objListing) => $objListing->lst_lat !== null && $objListing->lst_lng !== null && ! $objListing->isTourGuide())
+            ->map(fn (Listing $objListing) => [
+                'name' => $objListing->lst_name,
+                'categoryLabel' => $objListing->categoryRecord?->cat_name,
+                'isDestination' => $objListing->isDestinationOnly(),
+                'municipality' => $objListing->lst_municipality,
+                'barangay' => $objListing->lst_barangay,
+                'status' => $objListing->lst_status,
+                'image' => $objListing->lst_image ? asset('storage/itour-images/'.$objListing->lst_image) : null,
+                'lat' => (float) $objListing->lst_lat,
+                'lng' => (float) $objListing->lst_lng,
+            ])
+            ->values();
+
+        return ['pins' => $objPins, 'unplotted' => $objMatching->count() - $objPins->count()];
     }
 
     /**

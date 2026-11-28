@@ -13,7 +13,7 @@
         @break
 
     @case(\App\Models\Listing::QR_STATUS_SWITCHED_OFF)
-        <button type="button" data-modal-open="qr-view-{{ $listing->lst_id }}" class="rounded-sm border border-warning/40 bg-warning-bg px-2.5 py-1 text-xs font-semibold text-warning hover:border-warning">
+        <button type="button" data-modal-open="qr-view-{{ $listing->lst_id }}" class="rounded-sm border border-warning/40 bg-warning-bg px-2.5 py-1 text-xs font-semibold text-warning-strong hover:border-warning">
             <i class="ti ti-player-pause" aria-hidden="true"></i> QR off
         </button>
         @break

@@ -6,10 +6,11 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-@props(['listing', 'images', 'uploadRoute', 'replaceRouteName', 'removeRouteName', 'coverRouteName', 'creditRouteName', 'reorderRouteName', 'canUpload' => true, 'readOnly' => false])
+{{-- canChangePublished=false (an establishment editing its live profile, QA D2): published photos
+     stay as they are until the PTO approves a change — they can only be replaced; no cover, reorder, or remove. --}}
+@props(['listing', 'images', 'uploadRoute', 'replaceRouteName', 'removeRouteName', 'coverRouteName', 'creditRouteName', 'reorderRouteName', 'canUpload' => true, 'readOnly' => false, 'canChangePublished' => true])
 
 @php
-    $statusTone = fn ($status) => $status->badgeTone();
     $intLiveImageCount = $listing->liveImageCount();
     $intMaxLiveImages = $listing->maxLiveImages();
     $blnIsAtImageLimit = $listing->isAtOrOverImageLimit();
@@ -58,9 +59,10 @@
         @if ($images->isEmpty())
             <x-dashboard.empty-state class="mt-4" icon="ti-camera" title="No photos yet" description="Add the first one above." />
         @else
-            <div @unless ($readOnly) data-photo-reorder data-reorder-action="{{ route($reorderRouteName, $listing) }}" @endunless class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            @php($blnCanReorder = ! $readOnly && $canChangePublished)
+            <div @if ($blnCanReorder) data-photo-reorder data-reorder-action="{{ route($reorderRouteName, $listing) }}" @endif class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
                 @foreach ($images as $image)
-                    <div data-photo-item data-image-id="{{ $image->img_id }}" @if (! $readOnly) draggable="true" @endif class="overflow-hidden rounded-md border border-sand-200 bg-sand-0 {{ ! $readOnly && $image->img_status->value === 'PUBLISHED' ? 'cursor-move' : '' }}">
+                    <div data-photo-item data-image-id="{{ $image->img_id }}" @if ($blnCanReorder) draggable="true" @endif class="overflow-hidden rounded-md border border-sand-200 bg-sand-0 {{ $blnCanReorder && $image->img_status->value === 'PUBLISHED' ? 'cursor-move' : '' }}">
                         <div class="relative aspect-[4/3] bg-sand-100">
                             <img src="{{ route('establishmentImages.file', [$image->img_id, 'thumbnail']) }}" alt="{{ $image->img_alt_text }}" class="h-full w-full object-cover">
                             @if ($image->img_is_cover)
@@ -68,12 +70,12 @@
                             @endif
                         </div>
                         <div class="p-3">
-                            <x-dashboard.status-badge :tone="$statusTone($image->img_status)">{{ $image->img_status->label() }}</x-dashboard.status-badge>
+                            <x-dashboard.status-badge :tone="$image->statusTone()">{{ $image->statusLabel() }}</x-dashboard.status-badge>
                             @if ($image->img_status->value === 'REJECTED' && $image->img_review_note)
                                 <p class="mt-1.5 text-xs text-sand-600">{{ $image->img_review_note }}</p>
                             @endif
                             @if ($image->replacedBy)
-                                <p class="mt-1.5 text-xs font-semibold text-warning">Replacement waiting for approval</p>
+                                <p class="mt-1.5 text-xs font-semibold text-warning-strong">Replacement waiting for approval</p>
                             @endif
                             @if ($image->img_credit)
                                 <p class="mt-1.5 text-xs text-sand-500">Credit: {{ $image->img_credit }}</p>
@@ -81,7 +83,7 @@
 
                             @if (! $readOnly && $image->img_status->value === 'PUBLISHED')
                                 <div class="mt-2 flex flex-wrap gap-1.5">
-                                    @unless ($image->img_is_cover)
+                                    @unless ($image->img_is_cover || ! $canChangePublished)
                                         <form method="POST" action="{{ route($coverRouteName, $image) }}">
                                             @csrf
                                             @method('PATCH')
@@ -94,7 +96,7 @@
                                 </div>
                             @endif
 
-                            @if (! $readOnly && in_array($image->img_status->value, ['PUBLISHED', 'PENDING', 'REJECTED'], true))
+                            @if (! $readOnly && in_array($image->img_status->value, $canChangePublished ? ['PUBLISHED', 'PENDING', 'REJECTED'] : ['PENDING', 'REJECTED'], true))
                                 <form method="POST" action="{{ route($removeRouteName, $image) }}" class="mt-1.5" onsubmit="return confirm('Remove this photo?')">
                                     @csrf
                                     @method('PATCH')

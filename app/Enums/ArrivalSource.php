@@ -22,8 +22,8 @@ enum ArrivalSource: string
     public function label(): string
     {
         return match ($this) {
-            self::Staff => 'Front Desk',
-            self::SelfCheckin => 'QR Self Check-in',
+            self::Staff => 'Manual Entry',
+            self::SelfCheckin => 'QR Check-in',
         };
     }
 }

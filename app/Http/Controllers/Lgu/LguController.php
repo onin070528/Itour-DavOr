@@ -11,8 +11,6 @@
 
 namespace App\Http\Controllers\Lgu;
 
-use App\Enums\ImageSourceRole;
-use App\Enums\ImageStatus;
 use App\Http\Controllers\Controller;
 use App\Models\EstablishmentImage;
 use App\Models\User;
@@ -57,9 +55,7 @@ abstract class LguController extends Controller
         }
 
         return EstablishmentImage::query()
-            ->where('img_status', ImageStatus::Pending->value)
-            ->where('img_source_role', ImageSourceRole::Establishment->value)
-            ->whereHas('listing', fn ($objQuery) => $objQuery->where('mun_id', $objUser->mun_id))
+            ->awaitingLguDecision($objUser)
             ->distinct()
             ->count('lst_id');
     }

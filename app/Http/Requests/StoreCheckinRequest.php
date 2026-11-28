@@ -1,0 +1,96 @@
+<?php
+
+/**
+ * iTOUR — Davao Oriental Tourism Information System
+ *
+ * Purpose: Validates a public QR Check-in submission: the lead visitor's
+ * name and contact, the visit type, the required reported total, the
+ * optional DOT DTA-1 residence breakdown (the shared ArrivalRecorder rules,
+ * which still accept age groups although the form no longer asks for
+ * them), the duplicate-submission key, and the honeypot.
+ * Programmer/s: iTOUR Development Team
+ * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
+ */
+
+namespace App\Http\Requests;
+
+use App\Http\Controllers\CheckinController;
+use App\Models\Listing;
+use App\Services\ArrivalRecorder;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Validation\Validator;
+
+/**
+ * Public form, no account: authorize() is always true. The establishment
+ * comes only from the {establishment} QR uuid in the URL, resolved by
+ * CheckinController — any establishment, municipality, owner, source or
+ * status value in the body is not in rules() and is never read.
+ */
+class StoreCheckinRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Resolve the QR before validating the body, as before: an unknown QR is
+     * a 404, and an establishment that isn't accepting registrations gets
+     * the refusal message rather than field errors.
+     */
+    protected function prepareForValidation(): void
+    {
+        $objListing = Listing::query()->where('lst_uuid', (string) $this->route('establishment'))->first();
+
+        abort_if($objListing === null, 404);
+
+        if (! $objListing->isAcceptingRegistrations()) {
+            throw new HttpResponseException(response()->json(['message' => CheckinController::NOT_ACCEPTING_MESSAGE], 422));
+        }
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            // Honeypot: real visitors never see or fill this field (see
+            // resources/views/lgu/establishmentQR.blade.php). A filled value
+            // means a bot submitted the form, so nothing is saved.
+            'website' => ['prohibited'],
+            'visitorName' => ['required', 'string', 'max:255'],
+            'visitorContact' => ['required', 'string', 'max:255'],
+            'submissionKey' => ['required', 'uuid'],
+            ...app(ArrivalRecorder::class)->getRules($this),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'visitorName.required' => 'Please enter your full name.',
+            'visitorContact.required' => 'Please enter your contact number.',
+            'visitType.required' => 'Please choose Day Tour or Overnight.',
+            'totalVisitors.required' => 'Please enter how many people are in your group, including you.',
+            'totalVisitors.min' => 'Please enter how many people are in your group, including you.',
+            'submissionKey.required' => 'Your registration could not be submitted. Please reload the page and try again.',
+            'submissionKey.uuid' => 'Your registration could not be submitted. Please reload the page and try again.',
+            'website.prohibited' => 'Your registration could not be submitted.',
+        ];
+    }
+
+    /**
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [
+            fn (Validator $objValidator) => app(ArrivalRecorder::class)->checkHeadcount($objValidator, $this),
+        ];
+    }
+}

@@ -11,8 +11,6 @@
 
 namespace App\Http\Controllers\Pto;
 
-use App\Enums\ImageSourceRole;
-use App\Enums\ImageStatus;
 use App\Http\Controllers\Controller;
 use App\Models\EstablishmentImage;
 use App\Support\DashboardNavigation;
@@ -40,7 +38,8 @@ abstract class PtoController extends Controller
 
     /**
      * Establishments (not images) with at least one Pending photo routed
-     * to PTO — LGU-sourced uploads, province-wide (App\Policies\
+     * to PTO — LGU uploads and LGU-verified establishment photos,
+     * province-wide (App\Policies\
      * ImagePolicy::approve() routing, mirrored here for the badge count —
      * one card per establishment on the queue page, so the badge counts
      * cards, not photos).
@@ -48,8 +47,7 @@ abstract class PtoController extends Controller
     private function _imageApprovalCount(): int
     {
         return EstablishmentImage::query()
-            ->where('img_status', ImageStatus::Pending->value)
-            ->where('img_source_role', ImageSourceRole::Lgu->value)
+            ->awaitingPtoDecision()
             ->distinct()
             ->count('lst_id');
     }

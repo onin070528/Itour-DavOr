@@ -18,11 +18,16 @@
 
 namespace App\Http\Controllers\Pto;
 
+use App\Exports\DtaMunicipalReportExport;
 use App\Exports\OfficialReportExport;
 use App\Models\Municipality;
 use App\Models\MunicipalReport;
 use App\Models\OperationLog;
+<<<<<<< HEAD
 use App\Support\Notifier;
+=======
+use App\Support\DtaMunicipalReportBuilder;
+>>>>>>> 3a57f5ab2ac4dea2b0c1b38d0ee452a6f0b2864c
 use App\Support\OfficialReportBuilder;
 use App\Support\OperationLogger;
 use App\Support\TourismAnalytics;
@@ -35,6 +40,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MunicipalReportsController extends PtoController
 {
@@ -151,16 +157,11 @@ class MunicipalReportsController extends PtoController
      */
     public function approve(Request $objRequest, MunicipalReport $municipalReport): RedirectResponse
     {
-        abort_unless($objRequest->user()->can('approve', $municipalReport), 403);
-        abort_unless(
-            in_array($municipalReport->mrp_status, [MunicipalReport::STATUS_SUBMITTED, MunicipalReport::STATUS_REVIEWED], true),
-            403,
-            'Only a report pending review can be verified.'
-        );
+        abort_unless($objRequest->user()->can('approve', $municipalReport), 403, 'Only a report pending review can be verified.');
 
         [$objBreakdown] = $this->loadBreakdown($municipalReport);
         $arrErrors = OfficialReportBuilder::validateColumnSums($this->breakdownToRows($objBreakdown));
-        abort_if($arrErrors !== [], 422, 'This report cannot be verified until its Male/Female, Adults/Children/Seniors, and Local/Foreign columns all add up to the Total for every establishment: '.implode(' ', $arrErrors));
+        abort_if($arrErrors !== [], 422, 'This report cannot be verified until its Male/Female, Adults/Children/Seniors, and Local/Foreign columns none adds up to more than the Total for any establishment: '.implode(' ', $arrErrors));
 
         $arrBefore = $municipalReport->getOriginal();
 
@@ -251,6 +252,31 @@ class MunicipalReportsController extends PtoController
     }
 
     /**
+     * Download DOT Form DTA-2M (Excel) of the municipal report — the same
+     * establishment reports as the Official Report (its frozen snapshot
+     * once Verified), in the official template.
+     */
+    public function dta(Request $objRequest, MunicipalReport $municipalReport): StreamedResponse
+    {
+        abort_unless($objRequest->user()->can('export', $municipalReport), 403);
+
+        $arrData = $municipalReport->isFrozen() && $municipalReport->mrp_frozen_snapshot
+            ? $municipalReport->mrp_frozen_snapshot
+            : $this->officialReportData($municipalReport);
+        $blnIsOfficial = TourismAnalytics::isOfficialMunicipalReport($municipalReport);
+        $arrReport = DtaMunicipalReportBuilder::build($arrData, (string) $municipalReport->mrp_municipality, CarbonImmutable::parse($municipalReport->mrp_period_start), $blnIsOfficial);
+
+        // A verified report the LGU has since reopened is no longer the official one.
+        if (! $blnIsOfficial && $municipalReport->isFrozen()) {
+            $arrReport['status_label'] = 'Replaced by a newer revision';
+        }
+
+        abort_if($arrReport['rows'] === [], 422, 'This municipal report has no establishment reports to put on Form DTA-2M.');
+
+        return DtaMunicipalReportExport::download($arrReport, $objRequest->user(), $this->municipalityId($municipalReport));
+    } // end dta
+
+    /**
      * @return array{0: Collection, 1: Collection}
      */
     private function loadBreakdown(MunicipalReport $objMunicipalReport): array
@@ -280,8 +306,7 @@ class MunicipalReportsController extends PtoController
 
     public function return(Request $objRequest, MunicipalReport $municipalReport): RedirectResponse
     {
-        abort_unless($objRequest->user()->can('return', $municipalReport), 403);
-        abort_if($municipalReport->mrp_status === MunicipalReport::STATUS_APPROVED, 403, 'A verified report cannot be returned — ask the LGU to resubmit instead.');
+        abort_unless($objRequest->user()->can('return', $municipalReport), 403, 'Only a report pending review can be returned.');
 
         $arrData = $objRequest->validate([
             'remarks' => ['required', 'string', 'max:2000'],

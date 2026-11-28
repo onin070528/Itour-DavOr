@@ -11,13 +11,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ArrivalResidence;
 use App\Enums\ArrivalSource;
+use App\Http\Requests\StoreCheckinRequest;
 use App\Models\Listing;
 use App\Services\ArrivalRecorder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 
 class CheckinController extends Controller
@@ -46,7 +46,7 @@ class CheckinController extends Controller
      * feedback form by the listing's public slug (never its id or this
      * QR uuid). QR eligibility itself is unchanged.
      */
-    public function show(string $establishment, ArrivalRecorder $arrivalRecorder): View
+    public function show(string $establishment): View
     {
         $objListing = Listing::query()->where('lst_uuid', $establishment)->first();
 
@@ -64,7 +64,8 @@ class CheckinController extends Controller
             'establishmentName' => $objListing->lst_name,
             'provinces' => config('ph_provinces'),
             'countries' => config('countries'),
-            'municipalities' => $arrivalRecorder->getProvinceMunicipalityNames(),
+            'municipalityName' => $objListing->municipalityRecord?->mun_name ?? $objListing->lst_municipality,
+            'residenceCategories' => ArrivalResidence::cases(),
             'checkinAction' => route('checkin.store', $establishment),
             'refusalMessage' => null,
             'feedbackUrl' => $objListing->isAcceptingFeedback() ? route('feedback.create', ['listing' => $objListing->lst_slug]) : null,
@@ -75,14 +76,15 @@ class CheckinController extends Controller
      * Submits the self check-in form (called via fetch by
      * initEstablishmentQrForm() in resources/js/app.js, which then shows
      * the JS-driven success step rather than reloading the page).
-     * Persists one `self_checkin` arrival row — one group: the lead visitor
-     * plus everyone with them as counts — with today's date and no encoder
-     * (the tourist has no account). Visit type, headcount, and origin are
-     * validated and saved exactly like staff Arrival Recording
-     * (App\Services\ArrivalRecorder); the QR form adds the required lead
-     * name/contact and the honeypot.
+     * Persists one `self_checkin` arrival row — one group, with its
+     * required reported total and optional DOT DTA-1 breakdown — dated
+     * today, with no encoder (the tourist has no account), and status
+     * Pending: it counts toward verified arrival totals only once the
+     * establishment's staff approve it in Arrival Records. The form's
+     * submissionKey makes a repeated submit (double tap, retry) return the
+     * same registration instead of saving the group twice.
      */
-    public function store(Request $objRequest, string $establishment, ArrivalRecorder $arrivalRecorder): JsonResponse
+    public function store(StoreCheckinRequest $objRequest, string $establishment, ArrivalRecorder $arrivalRecorder): JsonResponse
     {
         $objListing = Listing::query()->where('lst_uuid', $establishment)->firstOrFail();
 
@@ -118,6 +120,10 @@ class CheckinController extends Controller
             return response()->json(['message' => 'Something went wrong while submitting your check-in. Please try again.'], 500);
         }
 
-        return response()->json(['message' => 'Registration submitted.']);
+        if ($arrResult['arrival'] === null) {
+            return response()->json(['message' => 'Your registration could not be submitted. Please reload the page and try again.'], 422);
+        }
+
+        return response()->json(['message' => 'Registration submitted.', 'duplicate' => $arrResult['duplicate']]);
     }
 }

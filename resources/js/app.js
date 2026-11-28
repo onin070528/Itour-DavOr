@@ -19,7 +19,6 @@ document.addEventListener('DOMContentLoaded', () => {
     initListingDetailsModal();
     initExperiencesExploreAll();
     initChatbot();
-    initEstablishmentQrForm();
     initHeroCarousel();
     initTouristFeedbackForm();
 });
@@ -1195,8 +1194,8 @@ function listingPhotoMarkup(item, imgClass) {
  * Floating AI assistant widget (bottom-right on the public site). Handles
  * opening/closing the panel and appending messages to the thread.
  *
- * The bot reply below is a placeholder — once a real AI backend exists,
- * replace the setTimeout block with a fetch() to that endpoint.
+ * Replies come from POST /chatbot (App\Services\ChatbotAnswerService), which
+ * answers only from the local knowledge base and the published directory.
  */
 function initChatbot() {
     const toggle = document.getElementById('chatbot-toggle');
@@ -1225,15 +1224,45 @@ function initChatbot() {
     toggle.addEventListener('click', () => setOpen(panel.classList.contains('hidden')));
     closeButton?.addEventListener('click', () => setOpen(false));
 
-    const sendMessage = (text) => {
+    let isWaiting = false;
+
+    // Posts the message to the knowledge-base endpoint (POST /chatbot). The
+    // reply is plain text rendered with textContent; links come from the server.
+    const sendMessage = async (text) => {
+        if (isWaiting) return;
+
+        isWaiting = true;
         appendMessage(text, 'user');
 
-        window.setTimeout(() => {
-            appendMessage(
-                "Thanks for your message! I'm still being set up — in the meantime, try Explore to browse destinations, or check the Emergency contacts in the footer.",
-                'bot'
-            );
-        }, 500);
+        try {
+            const response = await fetch(form.dataset.endpoint || '/chatbot', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+                },
+                body: JSON.stringify({ message: text }),
+            });
+
+            if (response.status === 429) {
+                appendMessage("You're sending messages too quickly. Please wait a moment and try again.", 'bot');
+                return;
+            }
+
+            const data = await response.json().catch(() => null);
+
+            if (!response.ok || !data?.reply) {
+                throw new Error('chatbot request failed');
+            }
+
+            appendMessage(data.reply, 'bot', data.links ?? []);
+        } catch {
+            appendMessage("Sorry, I couldn't answer that right now. Please try again, or use Explore to browse destinations.", 'bot');
+        } finally {
+            isWaiting = false;
+        }
     };
 
     form.addEventListener('submit', (event) => {
@@ -1251,10 +1280,22 @@ function initChatbot() {
         });
     });
 
-    function appendMessage(text, from) {
+    function appendMessage(text, from, links = []) {
         const wrapper = document.createElement('div');
         const bubble = document.createElement('div');
+        bubble.className = 'whitespace-pre-line';
         bubble.textContent = text;
+
+        // Server-built links only (same-origin listing and page URLs).
+        links.forEach((link) => {
+            if (typeof link.url !== 'string' || !link.url.startsWith(window.location.origin)) return;
+
+            const anchor = document.createElement('a');
+            anchor.href = link.url;
+            anchor.textContent = link.label;
+            anchor.className = 'mt-2 block text-xs font-medium text-primary-700 underline';
+            bubble.appendChild(anchor);
+        });
 
         if (from === 'user') {
             wrapper.className = 'flex justify-end';
@@ -1267,6 +1308,7 @@ function initChatbot() {
             wrapper.appendChild(bubble);
         }
 
+        bubble.classList.add('whitespace-pre-line');
         messages.appendChild(wrapper);
         messages.scrollTop = messages.scrollHeight;
     }

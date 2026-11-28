@@ -47,7 +47,9 @@ test('a report with mismatched totals cannot be verified', function () {
     $report = makeMunicipalReport(['mun_id' => $mati->mun_id]);
 
     makeBalancedMonthlyReport($mati, $listing, $report, [
-        'mar_party_male' => 5, 'mar_party_female' => 4, // 9 != total_visitors (10)
+        // 11 > total_visitors (10). A smaller breakdown is allowed since DOT
+        // DTA-1 makes sex optional (the rest is reported as Not Specified).
+        'mar_party_male' => 7, 'mar_party_female' => 4,
     ]);
 
     $response = test()->actingAs($pto)->patch(route('pto.municipalReports.approve', $report));

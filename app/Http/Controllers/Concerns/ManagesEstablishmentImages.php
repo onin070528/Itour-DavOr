@@ -18,6 +18,7 @@ use App\Rules\MinimumImageDimensions;
 use App\Rules\RealImageMimeType;
 use App\Services\EstablishmentImageManager;
 use App\Services\EstablishmentImageUploader;
+use App\Services\ListingPublishWorkflow;
 use App\Support\SecurityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,7 +36,7 @@ trait ManagesEstablishmentImages
 {
     public function replaceImage(Request $objRequest, EstablishmentImage $image, EstablishmentImageUploader $objUploader): RedirectResponse
     {
-        abort_unless($objRequest->user()->can('manage', $image), 403);
+        abort_unless($objRequest->user()->can('replace', $image), 403);
 
         $arrData = $objRequest->validate([
             'photo' => ['required', 'file', 'max:'.(int) config('establishment_images.max_file_size_kb'),
@@ -45,6 +46,11 @@ trait ManagesEstablishmentImages
 
         try {
             $objUploader->replace($objRequest->user(), $image, $arrData['photo'], $arrData['credit'] ?? null);
+
+            // An establishment replacing a photo of its published profile opens its change request (QA D2).
+            if ($objRequest->user()->isEstablishment() && $image->listing->isPubliclyVisible()) {
+                app(ListingPublishWorkflow::class)->openEstablishmentChangeRequest($objRequest->user(), $image->listing);
+            }
         } catch (ValidationException $objException) {
             return back()->withErrors($objException->errors());
         } catch (\Throwable $objException) {

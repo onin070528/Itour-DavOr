@@ -36,7 +36,7 @@
                     Approve all
                 </button>
             </form>
-            <button type="button" data-modal-open="return-all-{{ $listing->lst_id }}" class="rounded-sm border border-danger/30 px-3 py-2.5 text-sm font-semibold text-danger hover:bg-danger-bg">
+            <button type="button" data-modal-open="return-all-{{ $listing->lst_id }}" class="btn-warning px-3 py-2.5 text-sm">
                 Return all
             </button>
         </div>
@@ -58,7 +58,7 @@
 
                 <div class="flex items-center justify-between gap-1 p-2">
                     <span class="text-[11px] text-sand-500">{{ $image->img_created_at->format('M j') }}</span>
-                    <button type="button" data-modal-open="return-one-{{ $image->img_id }}" class="text-[11px] font-semibold text-danger hover:underline">
+                    <button type="button" data-modal-open="return-one-{{ $image->img_id }}" class="text-[11px] font-semibold text-warning-strong hover:underline">
                         Return this one
                     </button>
                 </div>
@@ -78,7 +78,7 @@
                 </form>
                 <x-slot:footer>
                     <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
-                    <button type="submit" form="return-one-form-{{ $image->img_id }}" class="rounded-sm bg-danger px-4 py-2 text-sm font-semibold text-sand-0 hover:opacity-90">Return Photo</button>
+                    <button type="submit" form="return-one-form-{{ $image->img_id }}" class="btn-warning bg-warning-bg px-4 py-2 text-sm">Return Photo</button>
                 </x-slot:footer>
             </x-dashboard.modal>
         @endforeach
@@ -97,7 +97,7 @@
         </form>
         <x-slot:footer>
             <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
-            <button type="submit" form="return-all-form-{{ $listing->lst_id }}" class="rounded-sm bg-danger px-4 py-2 text-sm font-semibold text-sand-0 hover:opacity-90">Return All</button>
+            <button type="submit" form="return-all-form-{{ $listing->lst_id }}" class="btn-warning bg-warning-bg px-4 py-2 text-sm">Return All</button>
         </x-slot:footer>
     </x-dashboard.modal>
 </div>

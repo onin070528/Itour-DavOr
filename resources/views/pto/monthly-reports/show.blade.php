@@ -11,6 +11,12 @@
         description="Monthly tourist-arrival report (read-only)."
     >
         <x-slot:actions>
+            @if ($dtaOneUrl)
+                <a href="{{ $dtaOneUrl }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
+                    <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+                    Download Monthly Tourist Arrival Report (Excel)
+                </a>
+            @endif
             <a href="{{ route('pto.monthlyReports.index', ['period' => $report->mar_period_month->format('Y-m'), 'municipality_id' => $report->mun_id]) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
                 <i class="ti ti-arrow-left" aria-hidden="true"></i>
                 Back to Provincial Reports
@@ -48,6 +54,8 @@
                 </div>
             @endforeach
         </dl>
+
+        <x-dashboard.residence-breakdown :report="$report" />
 
         @if ($originBreakdown['withinProvince'] > 0 || $originBreakdown['outsideProvince'] > 0 || $originBreakdown['topForeignCountries']->isNotEmpty())
             <div class="mt-5 border-t border-sand-200 pt-5">
@@ -125,7 +133,7 @@
                             <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_date->format('M j, Y') }}</td>
                             <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_visit_type ?? '—' }}</td>
                             <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_party_size }}</td>
-                            <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_source === \App\Enums\ArrivalSource::SelfCheckin ? 'QR Self Check-in' : 'Front Desk' }}</td>
+                            <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_source?->label() ?? '—' }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -148,10 +156,19 @@
                 <tbody class="divide-y divide-sand-100">
                     @foreach ($history as $entry)
                         <tr>
-                            <td class="px-4 py-3 whitespace-nowrap text-sand-700">{{ $entry->opl_created_at->format('M j, Y g:i A') }}</td>
-                            <td class="px-4 py-3"><x-dashboard.status-badge :tone="\App\Models\OperationLog::badgeTone($entry->opl_action)">{{ ucfirst($entry->opl_action) }}</x-dashboard.status-badge></td>
-                            <td class="px-4 py-3 text-sand-700">{{ $entry->user->usr_name ?? '—' }}</td>
-                            <td class="px-4 py-3 text-sand-600">{{ $entry->opl_reason ?? '—' }}</td>
+                            <td class="px-4 py-3 whitespace-nowrap text-sand-700">{{ $entry['when']->format('M j, Y g:i A') }}</td>
+                            <td class="px-4 py-3"><x-dashboard.status-badge :tone="$entry['tone']">{{ $entry['action'] }}</x-dashboard.status-badge></td>
+                            <td class="px-4 py-3 text-sand-700">{{ $entry['actor'] ?? '—' }}</td>
+                            <td class="px-4 py-3 text-sand-600">
+                                {{ $entry['reason'] ?? '—' }}
+                                @if ($entry['changes'] !== [])
+                                    <ul class="mt-1 flex flex-col gap-0.5 text-xs text-sand-500">
+                                        @foreach ($entry['changes'] as $strChange)
+                                            <li>{{ $strChange }}</li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>

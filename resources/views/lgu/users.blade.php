@@ -86,6 +86,7 @@
                                 @endif
                             </td>
                             <td class="px-4 py-3"><x-dashboard.status-badge :tone="$statusTone($u->usr_status)">{{ $u->usr_status }}</x-dashboard.status-badge></td>
+<<<<<<< HEAD
                             <td class="px-4 py-3 text-right whitespace-nowrap">
                                 <button
                                     type="button"
@@ -96,6 +97,11 @@
                                 </button>
                                 <div class="relative inline-block align-middle">
                                     <button type="button" data-dropdown-toggle class="text-sand-500 hover:text-sand-800">
+=======
+                            <td class="px-4 py-3 text-right">
+                                <div class="relative inline-block">
+                                    <button type="button" data-dropdown-toggle class="text-sand-500 hover:text-sand-800" aria-label="Account actions for {{ $u->usr_name }}">
+>>>>>>> 3a57f5ab2ac4dea2b0c1b38d0ee452a6f0b2864c
                                         <i class="ti ti-dots-vertical" aria-hidden="true"></i>
                                     </button>
                                     <div data-dropdown-menu class="absolute right-0 z-10 mt-1 hidden w-48 rounded-md border border-sand-200 bg-sand-0 py-1 shadow-md">

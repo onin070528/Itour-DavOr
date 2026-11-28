@@ -140,7 +140,7 @@ test('Save and submit with everything ready moves the package to FOR_LGU_REVIEW 
     $response->assertSee('Waiting for LGU Review');
 });
 
-test('the form and photo management are read-only in FOR_LGU_REVIEW, FOR_PTO_REVIEW, and PUBLISHED', function (string $status) {
+test('the form and photo management are read-only in FOR_LGU_REVIEW and FOR_PTO_REVIEW', function (string $status) {
     $listing = mergeListingFixture(['lst_status' => $status]);
     $user = mergeEstablishmentUserFixture($listing);
     $image = mergePublishedImageFixture($listing, $user);
@@ -154,7 +154,28 @@ test('the form and photo management are read-only in FOR_LGU_REVIEW, FOR_PTO_REV
     test()->actingAs($user)->patch(route('establishment.images.cover', $image))->assertForbidden();
 
     expect($listing->fresh()->lst_name)->not->toBe('Should Not Save');
-})->with(['FOR_LGU_REVIEW', 'FOR_PTO_REVIEW', 'PUBLISHED']);
+})->with(['FOR_LGU_REVIEW', 'FOR_PTO_REVIEW']);
+
+test('on a PUBLISHED profile an edit is held as a change request and the published photos cannot be changed directly (QA D2)', function () {
+    $listing = mergeListingFixture(['lst_status' => 'PUBLISHED']);
+    $user = mergeEstablishmentUserFixture($listing);
+    $image = mergePublishedImageFixture($listing, $user);
+    $strLiveName = $listing->lst_name;
+
+    test()->actingAs($user)->put(route('establishment.profile.update'), [
+        'name' => 'Held Name',
+        'address' => 'Dahican',
+    ])->assertRedirect();
+
+    $listing->refresh();
+    expect($listing->lst_name)->toBe($strLiveName)
+        ->and($listing->lst_pending_changes['lst_name'] ?? null)->toBe('Held Name')
+        ->and($listing->lst_pending_stage)->toBe('ESTABLISHMENT');
+
+    test()->actingAs($user)->patch(route('establishment.images.cover', $image))->assertForbidden();
+    test()->actingAs($user)->patch(route('establishment.images.remove', $image))->assertForbidden();
+    expect($image->fresh()->img_status->value)->toBe('PUBLISHED');
+});
 
 test('a returned package shows the reason in the banner and allows editing and resubmission', function () {
     $listing = mergeListingFixture(['lst_status' => 'FOR_LGU_REVIEW']);

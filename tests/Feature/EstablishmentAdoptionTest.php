@@ -316,7 +316,7 @@ test('switching to Manual/Paper suspends the account (never deletes it), stops Q
     $objMati = adoptionMunicipality('City of Mati', 'MATI');
     $objLgu = adoptionLgu($objMati);
     [$objListing, $objAccount] = adoptionOnlineEstablishment($objMati);
-    $objListing->arrivals()->create([
+    $objListing->arrivals()->forceCreate([
         'arr_source' => 'self_checkin', 'arr_date' => now()->toDateString(), 'arr_visitor_name' => 'Earlier Guest',
         'arr_visitor_contact' => '0900', 'arr_party_size' => 1, 'arr_status' => 'Recorded',
     ]);

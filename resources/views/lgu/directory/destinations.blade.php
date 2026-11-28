@@ -45,7 +45,7 @@
                             <div class="flex items-start justify-between gap-2">
                                 <p class="font-display text-sm font-bold text-sand-900">{{ $d['name'] }}</p>
                                 <div class="relative shrink-0">
-                                    <button type="button" data-dropdown-toggle class="text-sand-500 hover:text-sand-800">
+                                    <button type="button" data-dropdown-toggle class="text-sand-500 hover:text-sand-800" aria-label="Actions for {{ $d['name'] }}">
                                         <i class="ti ti-dots-vertical" aria-hidden="true"></i>
                                     </button>
                                     <div data-dropdown-menu class="absolute right-0 z-10 mt-1 hidden w-40 rounded-md border border-sand-200 bg-sand-0 py-1 shadow-md">

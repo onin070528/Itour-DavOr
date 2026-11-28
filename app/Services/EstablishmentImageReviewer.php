@@ -11,7 +11,9 @@
 
 namespace App\Services;
 
+use App\Enums\ImageSourceRole;
 use App\Enums\ImageStatus;
+use App\Enums\UserRole;
 use App\Models\EstablishmentImage;
 use App\Models\Listing;
 use App\Models\User;
@@ -39,6 +41,24 @@ class EstablishmentImageReviewer
     public function approve(User $objReviewer, EstablishmentImage $objImage): void
     {
         $arrBefore = $objImage->getOriginal();
+
+        // Summary comment: the LGU's "approve" on an establishment photo is
+        // its verification — the photo stays PENDING and moves to the PTO,
+        // which alone publishes it (QA P2).
+        if ($this->isLguVerification($objReviewer, $objImage)) {
+            try {
+                $this->_applyVerification($objReviewer, $objImage);
+            } catch (\Throwable $objException) {
+                Log::error('Failed to verify establishment image.', ['exception' => $objException, 'image_id' => $objImage->img_id]);
+
+                throw ValidationException::withMessages(['image' => 'Something went wrong while saving. Please try again.']);
+            }
+
+            $this->_logVerification($objReviewer, $objImage, $arrBefore);
+            $this->_notifyUploadersOfBatchDecision(collect([$objImage]), fn () => 'Your photo was verified by your LGU and sent to the Provincial Tourism Office for approval.');
+
+            return;
+        }
 
         try {
             DB::transaction(function () use ($objReviewer, $objImage) {
@@ -109,9 +129,10 @@ class EstablishmentImageReviewer
     {
         $objDecidedImages = new Collection;
         $intSkipped = 0;
+        $blnIsVerification = false;
 
         try {
-            DB::transaction(function () use ($objReviewer, $objListing, $arrImageIds, &$objDecidedImages, &$intSkipped) {
+            DB::transaction(function () use ($objReviewer, $objListing, $arrImageIds, &$objDecidedImages, &$intSkipped, &$blnIsVerification) {
                 foreach ($arrImageIds as $intImageId) {
                     $objImage = EstablishmentImage::query()->lockForUpdate()->find($intImageId);
 
@@ -122,15 +143,22 @@ class EstablishmentImageReviewer
                     }
 
                     $arrBefore = $objImage->getOriginal();
-                    $this->_applyApproval($objReviewer, $objImage);
 
-                    OperationLogger::approved(
-                        $objReviewer,
-                        'establishment_image',
-                        $objImage->img_id,
-                        $objImage->listing->mun_id,
-                        OperationLogger::diff($arrBefore, $objImage),
-                    );
+                    if ($this->isLguVerification($objReviewer, $objImage)) {
+                        $this->_applyVerification($objReviewer, $objImage);
+                        $this->_logVerification($objReviewer, $objImage, $arrBefore);
+                        $blnIsVerification = true;
+                    } else {
+                        $this->_applyApproval($objReviewer, $objImage);
+
+                        OperationLogger::approved(
+                            $objReviewer,
+                            'establishment_image',
+                            $objImage->img_id,
+                            $objImage->listing->mun_id,
+                            OperationLogger::diff($arrBefore, $objImage),
+                        );
+                    }
 
                     $objDecidedImages->push($objImage);
                 }
@@ -143,13 +171,53 @@ class EstablishmentImageReviewer
             ]);
         }
 
-        $this->_notifyUploadersOfBatchDecision($objDecidedImages, fn (int $intCount) => sprintf(
-            '%d %s approved.',
-            $intCount,
-            Str::plural('photo', $intCount),
-        ));
+        $this->_notifyUploadersOfBatchDecision($objDecidedImages, fn (int $intCount) => $blnIsVerification
+            ? sprintf('%d %s verified by your LGU and sent to the Provincial Tourism Office for approval.', $intCount, Str::plural('photo', $intCount))
+            : sprintf('%d %s approved.', $intCount, Str::plural('photo', $intCount)));
 
         return ['decided' => $objDecidedImages->count(), 'skipped' => $intSkipped];
+    }
+
+    /**
+     * Whether this decision is the LGU verifying an establishment photo
+     * (QA P2) rather than a publishing approval.
+     */
+    public function isLguVerification(User $objReviewer, EstablishmentImage $objImage): bool
+    {
+        return $objReviewer->usr_role === UserRole::Lgu
+            && $objImage->img_source_role === ImageSourceRole::Establishment
+            && ! $objImage->isVerifiedByLgu();
+    }
+
+    /**
+     * The LGU verification mutation: who and when, nothing else — the
+     * photo stays PENDING (and a replacement leaves the old photo public)
+     * until the PTO decides.
+     */
+    private function _applyVerification(User $objReviewer, EstablishmentImage $objImage): void
+    {
+        $objImage->forceFill([
+            'img_lgu_verified_by' => $objReviewer->usr_id,
+            'img_lgu_verified_at' => now(),
+        ])->save();
+    }
+
+    /**
+     * Audit entry for an LGU verification — kept apart from the PTO's
+     * approval ('validate', not 'approve').
+     *
+     * @param  array<string, mixed>  $arrBefore
+     */
+    private function _logVerification(User $objReviewer, EstablishmentImage $objImage, array $arrBefore): void
+    {
+        OperationLogger::validated(
+            $objReviewer,
+            'establishment_image',
+            $objImage->img_id,
+            $objImage->listing->mun_id,
+            $objImage->lst_id,
+            OperationLogger::diff($arrBefore, $objImage),
+        );
     }
 
     /**

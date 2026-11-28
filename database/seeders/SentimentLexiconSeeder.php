@@ -20,8 +20,12 @@ use Illuminate\Database\Seeder;
  * 1 so the score follows the documented count-based formula
  * S = (P - N) / T. Neutral describing words ("view", "place", "staff",
  * "very", "maintained") are deliberately absent: they must not change P or
- * N in the documented examples. Negation ("not good") is handled by the
- * analysis service, not by lexicon entries.
+ * N in the documented examples. Negation ("not good", "not very clean") is
+ * handled by the analysis service, not by lexicon entries. Words whose
+ * meaning depends on context are left out on purpose ("kind" as in "kind
+ * of", "late" as in "late afternoon", "problem" as in "no problem").
+ * Re-running the seeder only adds or updates these words; it never removes
+ * a word added through the database.
  */
 class SentimentLexiconSeeder extends Seeder
 {
@@ -37,6 +41,12 @@ class SentimentLexiconSeeder extends Seeder
         'awesome', 'fantastic', 'lovely', 'pristine', 'affordable', 'welcoming',
         'hospitable', 'delicious', 'convenient', 'spacious', 'memorable', 'refreshing',
         'organized', 'courteous', 'calm', 'stunning', 'perfect', 'fun',
+        // QA additions: everyday review wording that was not recognized.
+        'love', 'loved', 'enjoy', 'enjoyed', 'best', 'superb', 'magnificent', 'happy',
+        'satisfied', 'worth', 'worthwhile', 'recommend', 'recommended', 'pleasant',
+        'delightful', 'gorgeous', 'charming', 'impressive', 'outstanding', 'attentive',
+        'accommodating', 'neat', 'tidy', 'cozy', 'serene', 'tranquil', 'picturesque',
+        'unforgettable', 'spectacular',
     ];
 
     /**
@@ -52,6 +62,12 @@ class SentimentLexiconSeeder extends Seeder
         'terrible', 'horrible', 'awful', 'filthy', 'smelly', 'unsanitary', 'unhelpful',
         'dangerous', 'damaged', 'polluted', 'overcrowded', 'worst', 'boring',
         'disorganized', 'inaccessible', 'unprofessional', 'slippery',
+        // QA additions: everyday complaint wording that was not recognized.
+        'disappointed', 'disappointment', 'unclean', 'unhygienic', 'stinky', 'stinks',
+        'disgusting', 'nasty', 'trash', 'garbage', 'litter', 'littered', 'messy',
+        'neglected', 'unkempt', 'mediocre', 'unpleasant', 'annoying', 'waste', 'wasted',
+        'hate', 'hated', 'worse', 'scam', 'pricey', 'bland', 'slow', 'delayed',
+        'leaking', 'leaky', 'unorganized', 'unattended',
     ];
 
     public function run(): void

@@ -125,6 +125,15 @@ class Listing extends Model
     public const PUBLIC_SEARCH_COLUMNS = ['lst_name', 'lst_municipality', 'lst_barangay', 'lst_type', 'lst_description'];
 
     /**
+     * What the PTO Tourism Directory search looks in — the same name,
+     * municipality, and owner the list showed before it was paginated on
+     * the server. PTO only; never used on a public page.
+     *
+     * @var array<int, string>
+     */
+    public const DIRECTORY_SEARCH_COLUMNS = ['lst_name', 'lst_municipality', 'lst_owner_name'];
+
+    /**
      * The stored accreditation text (lst_accreditation_status, free text)
      * that means "DOT Accredited", after isDotAccredited() normalizes case
      * and punctuation — "DOT Accredited" and the form's own example
@@ -134,6 +143,62 @@ class Listing extends Model
 
     /** Destination statuses the PTO can return to Draft: Archived (restore) and Suspended (reinstate). */
     public const DRAFT_RETURNABLE_STATUSES = ['Archived', 'Suspended'];
+
+    /**
+     * An establishment's own profile package is still with the
+     * establishment (not yet sent to the LGU) in these statuses — the same
+     * editable window as ListingPolicy::update() and ImagePolicy.
+     */
+    public const UNSUBMITTED_STATUSES = ['DRAFT', 'UNPUBLISHED'];
+
+    /**
+     * Who holds an establishment's change request to its published
+     * profile (lst_pending_stage, QA Phase 5 D2): the establishment (still
+     * editing, not sent), the LGU (sent — or returned to the LGU by the
+     * PTO), or the PTO (verified by the LGU). NULL means no establishment
+     * request: lst_pending_changes, if set, are LGU-held changes exactly as
+     * before.
+     */
+    public const PENDING_STAGE_ESTABLISHMENT = 'ESTABLISHMENT';
+
+    public const PENDING_STAGE_LGU = 'LGU';
+
+    public const PENDING_STAGE_PTO = 'PTO';
+
+    /**
+     * The profile fields an establishment changes through its change
+     * request. Unlike LGU edits, contact details and hours are held for
+     * review too (QA D2) — never public before the PTO approves them.
+     *
+     * @var array<int, string>
+     */
+    public const ESTABLISHMENT_CHANGE_FIELDS = [
+        'lst_name', 'cat_id', 'lst_type', 'lst_barangay', 'lst_description',
+        'lst_contact_phone', 'lst_hours', 'lst_email', 'lst_website',
+    ];
+
+    /**
+     * Plain labels for held fields, shown wherever a change request is
+     * reviewed (LGU establishment details, PTO review screen).
+     *
+     * @var array<string, string>
+     */
+    public const CHANGE_FIELD_LABELS = [
+        'lst_name' => 'Name',
+        'cat_id' => 'Category',
+        'lst_type' => 'Type',
+        'lst_category_note' => 'Category note',
+        'lst_barangay' => 'Barangay / Address',
+        'lst_lat' => 'Latitude',
+        'lst_lng' => 'Longitude',
+        'lst_description' => 'Description',
+        'lst_visitor_information' => 'Visitor information',
+        'lst_entrance_fee' => 'Entrance fee',
+        'lst_contact_phone' => 'Contact number',
+        'lst_hours' => 'Operating hours',
+        'lst_email' => 'Email',
+        'lst_website' => 'Website / Social media',
+    ];
 
     protected static function booted(): void
     {
@@ -528,7 +593,7 @@ class Listing extends Model
      */
     public function scopeMatchingPublicSearch(Builder $objQuery, string $strKeyword): Builder
     {
-        $strPattern = '%'.addcslashes(Str::lower($strKeyword), '\\%_').'%';
+        $strPattern = self::_likePattern($strKeyword);
         $strCondition = "LIKE ? ESCAPE '\\'";
 
         return $objQuery->where(function (Builder $objMatch) use ($strPattern, $strCondition) {
@@ -538,6 +603,31 @@ class Listing extends Model
 
             $objMatch->orWhereHas('categoryRecord', fn (Builder $objCategory) => $objCategory->whereRaw("LOWER(cat_name) {$strCondition}", [$strPattern]));
         });
+    }
+
+    /**
+     * PTO Tourism Directory keyword search (DIRECTORY_SEARCH_COLUMNS),
+     * case-insensitive, with the same literal-wildcard escaping as the
+     * public search.
+     */
+    public function scopeMatchingDirectorySearch(Builder $objQuery, string $strKeyword): Builder
+    {
+        $strPattern = self::_likePattern($strKeyword);
+
+        return $objQuery->where(function (Builder $objMatch) use ($strPattern) {
+            foreach (self::DIRECTORY_SEARCH_COLUMNS as $strColumn) {
+                $objMatch->orWhereRaw("LOWER({$strColumn}) LIKE ? ESCAPE '\\'", [$strPattern]);
+            } // end foreach searchable column
+        });
+    }
+
+    /**
+     * A lower-cased "contains" LIKE pattern whose own % and _ (and the
+     * escape character) match literally.
+     */
+    private static function _likePattern(string $strKeyword): string
+    {
+        return '%'.addcslashes(Str::lower($strKeyword), '\\%_').'%';
     }
 
     /**
@@ -695,27 +785,127 @@ class Listing extends Model
     }
 
     /**
-     * A live (Published) listing whose LGU edits to public content are
-     * held for PTO review (the published version stays live meanwhile).
+     * A live (Published) listing with a change request on the PTO's side:
+     * LGU-held edits (no stage, as before), an establishment request the
+     * LGU verified (stage PTO — possibly photos only), or one the PTO
+     * returned to the LGU (stage LGU with remarks). The published version
+     * stays live meanwhile. An establishment request still with the
+     * establishment, or newly sent to the LGU, is not on the PTO's side.
      */
     public function hasPendingChanges(): bool
     {
-        return $this->isPubliclyVisible() && ! empty($this->lst_pending_changes);
+        if (! $this->isPubliclyVisible()) {
+            return false;
+        }
+
+        return match ($this->lst_pending_stage) {
+            null => ! empty($this->lst_pending_changes),
+            self::PENDING_STAGE_PTO => true,
+            self::PENDING_STAGE_LGU => $this->lst_review_remarks !== null,
+            default => false,
+        };
     }
 
     /**
-     * The submitted public destination fields (PUBLIC_CONTENT_FIELDS)
-     * whose values differ from the live listing — number and blank/null
-     * differences normalized, so an untouched form proposes nothing.
+     * Whether an establishment change request is open (any stage).
+     */
+    public function hasEstablishmentChangeRequest(): bool
+    {
+        return $this->lst_pending_stage !== null;
+    }
+
+    /**
+     * LGU-held edits to the published listing (no establishment request).
+     */
+    public function hasLguHeldChanges(): bool
+    {
+        return $this->lst_pending_stage === null && $this->hasPendingChanges();
+    }
+
+    /**
+     * An establishment change request the LGU has to act on: newly sent
+     * (no remarks) or returned to the LGU by the PTO (with remarks).
+     */
+    public function isEstablishmentRequestWithLgu(): bool
+    {
+        return $this->isPubliclyVisible() && $this->lst_pending_stage === self::PENDING_STAGE_LGU;
+    }
+
+    /**
+     * Whether the establishment may edit its own profile right now: an
+     * unsent profile (Draft/Unpublished), or a live one whose change
+     * request is still with the establishment — never while LGU-held
+     * changes or a sent request are open (one open request per listing,
+     * QA P1).
+     */
+    public function isEditableByEstablishment(): bool
+    {
+        if (in_array($this->lst_status, self::UNSUBMITTED_STATUSES, true)) {
+            return true;
+        }
+
+        $blnStageAllowsEdit = in_array($this->lst_pending_stage, [null, self::PENDING_STAGE_ESTABLISHMENT], true);
+
+        return $this->isPubliclyVisible() && $blnStageAllowsEdit && ! $this->hasLguHeldChanges();
+    }
+
+    /**
+     * A copy of this listing with the establishment's held changes filled
+     * in, for its own profile form. Never saved.
+     */
+    public function withEstablishmentDraft(): self
+    {
+        $objCopy = clone $this;
+
+        if ($this->hasEstablishmentChangeRequest()) {
+            $objCopy->forceFill($this->lst_pending_changes ?? []);
+        }
+
+        return $objCopy;
+    }
+
+    /**
+     * The held field changes as review rows: label, current (live) value,
+     * and proposed value. Category ids are shown by name.
+     *
+     * @return Collection<int, array{label: string, current: string, proposed: string}>
+     */
+    public function pendingChangeRows(): Collection
+    {
+        $arrPending = $this->lst_pending_changes ?? [];
+        $fnDisplay = function (string $strField, mixed $mixValue): string {
+            if ($mixValue === null || $mixValue === '') {
+                return '—';
+            }
+
+            return $strField === 'cat_id' ? (Category::query()->find($mixValue)?->cat_name ?? (string) $mixValue) : (string) $mixValue;
+        };
+
+        return collect(self::CHANGE_FIELD_LABELS)
+            ->filter(fn (string $strLabel, string $strField) => array_key_exists($strField, $arrPending))
+            ->map(fn (string $strLabel, string $strField) => [
+                'label' => $strLabel,
+                'current' => $fnDisplay($strField, $this->getAttribute($strField)),
+                'proposed' => $fnDisplay($strField, $arrPending[$strField]),
+            ])
+            ->values();
+    }
+
+    /**
+     * The submitted public destination fields (PUBLIC_CONTENT_FIELDS, or
+     * the given field list) whose values differ from the live listing —
+     * number and blank/null differences normalized, so an untouched form
+     * proposes nothing.
      *
      * @param  array<string, mixed>  $arrSubmitted
+     * @param  ?array<int, string>  $arrFields  defaults to PUBLIC_CONTENT_FIELDS
      * @return array<string, mixed>
      */
-    public function publicFieldChanges(array $arrSubmitted): array
+    public function publicFieldChanges(array $arrSubmitted, ?array $arrFields = null): array
     {
         $arrChanged = [];
 
-        foreach (array_intersect_key($arrSubmitted, array_flip(self::PUBLIC_CONTENT_FIELDS)) as $strField => $mixValue) {
+        foreach (array_intersect_key($arrSubmitted, array_flip($arrFields ?? self::PUBLIC_CONTENT_FIELDS)) as $strField => $mixValue) {
             $mixLive = $this->getAttribute($strField);
             $blnIsNumericPair = is_numeric($mixValue) && is_numeric($mixLive);
             $blnIsSame = $blnIsNumericPair
@@ -758,8 +948,10 @@ class Listing extends Model
             ->where('lst_status', 'FOR_PTO_REVIEW')
             ->orWhere(fn (Builder $objLive) => $objLive
                 ->whereIn('lst_status', self::LIVE_STATUSES)
-                ->whereNotNull('lst_pending_changes')
-                ->whereNull('lst_review_remarks')));
+                ->whereNull('lst_review_remarks')
+                ->where(fn (Builder $objHeld) => $objHeld
+                    ->where(fn (Builder $objLguHeld) => $objLguHeld->whereNull('lst_pending_stage')->whereNotNull('lst_pending_changes'))
+                    ->orWhere('lst_pending_stage', self::PENDING_STAGE_PTO))));
     }
 
     /**
@@ -772,8 +964,10 @@ class Listing extends Model
             ->where('lst_status', self::STATUS_FOR_CORRECTION)
             ->orWhere(fn (Builder $objLive) => $objLive
                 ->whereIn('lst_status', self::LIVE_STATUSES)
-                ->whereNotNull('lst_pending_changes')
-                ->whereNotNull('lst_review_remarks')));
+                ->whereNotNull('lst_review_remarks')
+                ->where(fn (Builder $objHeld) => $objHeld
+                    ->where(fn (Builder $objLguHeld) => $objLguHeld->whereNull('lst_pending_stage')->whereNotNull('lst_pending_changes'))
+                    ->orWhere('lst_pending_stage', self::PENDING_STAGE_LGU))));
     }
 
     /**
@@ -796,7 +990,7 @@ class Listing extends Model
         $objCopy = clone $this;
 
         if ($this->hasPendingChanges()) {
-            $objCopy->forceFill($this->lst_pending_changes);
+            $objCopy->forceFill($this->lst_pending_changes ?? []);
         }
 
         return $objCopy;
@@ -811,6 +1005,10 @@ class Listing extends Model
     {
         if ($this->hasReturnedPendingChanges()) {
             return 'Published · Changes returned for correction';
+        }
+
+        if ($this->isEstablishmentRequestWithLgu()) {
+            return 'Published · Establishment changes waiting for your review';
         }
 
         if ($this->hasPendingChanges()) {

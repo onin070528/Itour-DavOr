@@ -18,12 +18,38 @@ use Illuminate\Support\Str;
 class FeedbackTextTokenizer
 {
     /**
-     * Words that flip the polarity of the word right after them
-     * ("not good" counts as negative, "not crowded" as positive).
+     * Words that flip the polarity of the lexicon word they negate
+     * ("not good" counts as negative, "not crowded" as positive). The
+     * n't contractions are listed both with and without the apostrophe,
+     * because reviews are often typed without it ("isnt clean"). "no" is
+     * deliberately not a negator: "no parking" or "no signal" states a
+     * problem, it does not negate one.
      *
      * @var array<int, string>
      */
-    public const NEGATORS = ['not', 'never', "isn't", "wasn't", "don't", "doesn't", "didn't", "can't", 'cannot', 'hardly'];
+    public const NEGATORS = [
+        'not', 'never', 'cannot', 'hardly', 'barely', 'nor',
+        "isn't", "wasn't", "aren't", "weren't", "don't", "doesn't", "didn't", "can't", "couldn't",
+        "won't", "wouldn't", "shouldn't", "haven't", "hasn't", "hadn't", "ain't",
+        'isnt', 'wasnt', 'arent', 'werent', 'dont', 'doesnt', 'didnt', 'cant', 'couldnt',
+        'wont', 'wouldnt', 'shouldnt', 'havent', 'hasnt', 'hadnt', 'aint',
+    ];
+
+    /**
+     * Degree words that may stand between a negator and the word it
+     * negates without breaking the negation: "not very clean" and "not so
+     * friendly" are negative, as "not clean" is. They carry no polarity of
+     * their own and still count toward T.
+     *
+     * @var array<int, string>
+     */
+    public const INTENSIFIERS = ['very', 'so', 'too', 'really', 'that', 'quite', 'extremely', 'particularly', 'especially', 'super', 'overly', 'all'];
+
+    /**
+     * How many intensifiers may sit between a negator and the word it
+     * negates ("not really that clean").
+     */
+    public const MAX_INTENSIFIERS_BETWEEN = 2;
 
     /**
      * Typographic apostrophes and look-alikes, normalized to a plain
@@ -62,5 +88,39 @@ class FeedbackTextTokenizer
     public function isNegator(string $strToken): bool
     {
         return in_array($strToken, self::NEGATORS, true);
+    }
+
+    /**
+     * Whether a (lowercase) token is one of the fixed intensifiers.
+     */
+    public function isIntensifier(string $strToken): bool
+    {
+        return in_array($strToken, self::INTENSIFIERS, true);
+    }
+
+    /**
+     * The position of the negator that negates the token at $intIndex, or
+     * null. The negator is the token right before it, or comes right before
+     * up to MAX_INTENSIFIERS_BETWEEN intensifiers ("not very clean").
+     *
+     * @param  array<int, string>  $arrTokens
+     */
+    public function negatorPositionFor(array $arrTokens, int $intIndex): ?int
+    {
+        $intPosition = $intIndex - 1;
+        $intSkipped = 0;
+
+        // Summary comment: step back over at most two intensifiers, then
+        // check whether the token reached is a negator.
+        while ($intPosition >= 0 && $intSkipped < self::MAX_INTENSIFIERS_BETWEEN && $this->isIntensifier($arrTokens[$intPosition])) {
+            $intPosition--;
+            $intSkipped++;
+        } // end while skipping intensifiers
+
+        if ($intPosition < 0 || ! $this->isNegator($arrTokens[$intPosition])) {
+            return null;
+        }
+
+        return $intPosition;
     }
 }

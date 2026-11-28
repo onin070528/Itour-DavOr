@@ -70,6 +70,8 @@ test('a rejected replacement leaves the old image live and unchanged', function 
     ])->assertSessionHasNoErrors();
 
     $replacement = EstablishmentImage::query()->where('img_replaces_id', $cover->img_id)->first();
+    // The establishment submits its profile, so its photos reach the LGU (QA D1).
+    $listing->update(['lst_status' => 'FOR_LGU_REVIEW']);
 
     test()->actingAs($lgu)->patch(route('lgu.images.return', $replacement), ['reason' => 'Not acceptable.'])
         ->assertRedirect();

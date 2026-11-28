@@ -10,11 +10,9 @@
 namespace App\Http\Controllers\Pto;
 
 use App\Enums\ImageStatus;
-use App\Models\Category;
 use App\Models\Listing;
 use App\Models\OperationLog;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
@@ -27,24 +25,6 @@ use Illuminate\View\View;
  */
 class DestinationReviewsController extends PtoController
 {
-    /**
-     * Field labels for the review screen, in display order.
-     *
-     * @var array<string, string>
-     */
-    private const FIELD_LABELS = [
-        'lst_name' => 'Name',
-        'cat_id' => 'Category',
-        'lst_type' => 'Type',
-        'lst_category_note' => 'Category note',
-        'lst_barangay' => 'Barangay / Address',
-        'lst_lat' => 'Latitude',
-        'lst_lng' => 'Longitude',
-        'lst_description' => 'Description',
-        'lst_visitor_information' => 'Visitor information',
-        'lst_entrance_fee' => 'Entrance fee',
-    ];
-
     /**
      * The review queue: what the PTO has to decide (new requests and
      * changes to Published listings), and what is back with the LGUs.
@@ -98,45 +78,14 @@ class DestinationReviewsController extends PtoController
 
         return $this->renderPto($request, 'pto.destination-reviews.show', 'directory', "Review {$listing->lst_name}", [
             'listing' => $listing,
-            'changeRows' => $listing->hasPendingChanges() ? $this->_changeRows($listing) : collect(),
+            'changeRows' => $listing->hasPendingChanges() ? $listing->pendingChangeRows() : collect(),
             'publishedImages' => $listing->establishmentImages->where('img_status', ImageStatus::Published)->values(),
             'pendingImageCount' => $listing->establishmentImages->where('img_status', ImageStatus::Pending)->count(),
+            // Establishment photos the LGU verified: Approve & Publish publishes them with the listing (QA P2).
+            'verifiedImages' => $listing->establishmentImages->filter(fn ($objImage) => $objImage->isVerifiedByLgu() && $objImage->isPending())->values(),
             'lastSubmission' => $objHistory->firstWhere('opl_action', 'submit'),
             'history' => $objHistory,
             'blnIsAwaitingDecision' => $listing->isAwaitingPtoDecision(),
         ]);
     } // end show
-
-    /**
-     * One row per held change: the field, its live value, and the
-     * proposed value, both in display form.
-     *
-     * @return Collection<int, array{label: string, current: string, proposed: string}>
-     */
-    private function _changeRows(Listing $objListing): Collection
-    {
-        $arrPending = $objListing->lst_pending_changes;
-
-        return collect(self::FIELD_LABELS)
-            ->filter(fn (string $strLabel, string $strField) => array_key_exists($strField, $arrPending))
-            ->map(fn (string $strLabel, string $strField) => [
-                'label' => $strLabel,
-                'current' => $this->_displayValue($strField, $objListing->getAttribute($strField)),
-                'proposed' => $this->_displayValue($strField, $arrPending[$strField]),
-            ])
-            ->values();
-    } // end _changeRows
-
-    private function _displayValue(string $strField, mixed $mixValue): string
-    {
-        if ($mixValue === null || $mixValue === '') {
-            return '—';
-        }
-
-        if ($strField === 'cat_id') {
-            return Category::query()->find($mixValue)?->cat_name ?? (string) $mixValue;
-        }
-
-        return (string) $mixValue;
-    } // end _displayValue
 }

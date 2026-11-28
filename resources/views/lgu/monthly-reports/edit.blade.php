@@ -19,58 +19,51 @@
     </x-dashboard.page-header>
 
     @if ($report->mar_status->value === 'Verified')
-        <div class="mt-6 flex items-center gap-2 rounded-md border border-warning/20 bg-warning-bg px-4 py-3 text-sm font-semibold text-warning">
+        <div class="mt-6 flex items-center gap-2 rounded-md border border-warning/20 bg-warning-bg px-4 py-3 text-sm font-semibold text-warning-strong">
             <i class="ti ti-alert-triangle" aria-hidden="true"></i>
             This report is already Verified — saving a correction will revert it to For Review so it can be checked again.
         </div>
     @endif
 
-    <form method="POST" action="{{ route('lgu.monthlyReports.update', $report) }}" class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5">
+    <form method="POST" action="{{ route('lgu.monthlyReports.update', $report) }}" class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5" data-manual-entry-form>
         @csrf
         @method('PUT')
+        @include('lgu.monthly-reports.partials.error-summary')
 
-        <p class="text-sm text-sand-600">Update the visitor breakdown to match the correct figures.</p>
+        <p class="text-sm text-sand-600">Update the reported total and the visitor breakdown to match the correct figures. Sex and place of residence are optional — leave a box blank when the figure isn't known (it is recorded as not reported, never as zero). A breakdown may be smaller than the total — the rest is reported as Not Specified — but never larger.</p>
 
-        <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            @foreach ([
-                'party_male' => 'Male',
-                'party_female' => 'Female',
-                'party_adults' => 'Adults',
-                'party_children' => 'Children',
-                'party_seniors' => 'Seniors',
-                'party_local' => 'Local',
-                'party_foreign' => 'Foreign',
-            ] as $field => $label)
-                <div>
-                    <label for="{{ $field }}" class="mb-1 block text-xs font-semibold text-sand-700">{{ $label }}</label>
-                    <input
-                        id="{{ $field }}"
-                        type="number"
-                        name="{{ $field }}"
-                        min="0"
-                        value="{{ old($field, $report->$field) }}"
-                        required
-                        class="w-full rounded-sm border border-sand-300 px-3 py-2.5 text-sm text-sand-900"
-                    >
-                    @error($field)
-                        <p class="mt-1 text-xs text-danger">{{ $message }}</p>
-                    @enderror
-                </div>
-            @endforeach
+        @php($strTotalField = \App\Support\ManualReportForm::TOTAL_FIELD)
+        <div class="mt-5 sm:max-w-xs">
+            <label for="{{ $strTotalField }}" class="form-label">Total Visitors <span class="text-danger" aria-hidden="true">*</span></label>
+            <input
+                id="{{ $strTotalField }}"
+                type="number"
+                name="{{ $strTotalField }}"
+                min="0"
+                step="1"
+                inputmode="numeric"
+                value="{{ old($strTotalField, $report->mar_total_visitors) }}"
+                required
+                @error($strTotalField) aria-invalid="true" aria-describedby="{{ $strTotalField }}-error" @enderror
+                @class(['form-input', 'border-danger' => $errors->has($strTotalField)])
+            >
+            @error($strTotalField) <p id="{{ $strTotalField }}-error" class="form-error">{{ $message }}</p> @enderror
         </div>
+
+        @include('lgu.monthly-reports.partials.breakdown-fields')
 
         <div class="mt-5">
             <label for="reason" class="mb-1 block text-xs font-semibold text-sand-700">Reason for Correction <span class="text-danger" aria-hidden="true">*</span></label>
-            <textarea id="reason" name="reason" rows="3" required class="w-full rounded-sm border border-sand-300 px-3 py-2.5 text-sm text-sand-900">{{ old('reason') }}</textarea>
+            <textarea id="reason" name="reason" rows="3" required @error('reason') aria-invalid="true" aria-describedby="reason-error" @enderror class="w-full rounded-sm border border-sand-300 px-3 py-2.5 text-sm text-sand-900">{{ old('reason') }}</textarea>
             @error('reason')
-                <p class="mt-1 text-xs text-danger">{{ $message }}</p>
+                <p id="reason-error" class="mt-1 text-xs text-danger">{{ $message }}</p>
             @enderror
         </div>
 
         <div class="mt-6 flex items-center gap-2">
-            <button type="submit" class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">
+            <button type="submit" class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900 disabled:cursor-wait disabled:opacity-60">
                 <i class="ti ti-device-floppy" aria-hidden="true"></i>
-                Save Correction
+                <span data-button-label>Save Correction</span>
             </button>
         </div>
     </form>

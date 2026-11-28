@@ -23,22 +23,14 @@
         default => $status,
     };
 
-    $plottedListings = $listings
-        ->filter(fn ($listing) => $listing->lst_lat !== null && $listing->lst_lng !== null && ! $listing->isTourGuide())
-        ->map(fn ($listing) => [
-            'name' => $listing->lst_name,
-            'category' => $listing->categoryRecord?->cat_name,
-            'municipality' => $listing->lst_municipality,
-            'barangay' => $listing->lst_barangay,
-            'status' => $listing->lst_status,
-            'image' => $listing->lst_image ? asset('storage/itour-images/'.$listing->lst_image) : null,
-            'lat' => $listing->lst_lat,
-            'lng' => $listing->lst_lng,
-        ])
-        ->values();
-    $unplottedCount = $listings->count() - $plottedListings->count();
-    // Establishments and destination-only records alike go through the PTO review (Objective 3, D3).
-    $intReviewCount = $listings->filter(fn ($listing) => $listing->isAwaitingPtoDecision())->count();
+    // The list is filtered and paginated on the server (Pto\DirectoryController::index());
+    // every link keeps the active filters and the open tab, and starts again at page 1.
+    $strActiveTab = request('tab') === 'map' ? 'map' : 'list';
+    $fnDirectoryUrl = fn (array $arrChanges = []) => route('pto.directory.index', array_filter(
+        [...$filters, 'tab' => $strActiveTab === 'map' ? 'map' : null, ...$arrChanges],
+        fn ($mixValue) => $mixValue !== null && $mixValue !== ''
+    ));
+    $intUnplottedCount = $mapListings['unplotted'];
 @endphp
 
 {{-- Same key as the location picker's push, so Mapbox GL loads once per page. --}}
@@ -67,69 +59,75 @@
         </div>
     @endif
 
-    <div class="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[240px_1fr]">
+    <div class="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[240px_1fr]" data-tab-sync-scope="tab">
         {{-- Categories panel: data-driven from tblcategories — adding/renaming a
              category here needs no template or JS change. --}}
-        <div data-category-panel="#category-filter" class="flex flex-col gap-1 rounded-md border border-sand-200 bg-sand-0 p-3">
+        <nav class="flex flex-col gap-1 rounded-md border border-sand-200 bg-sand-0 p-3" aria-label="Categories">
             <p class="px-2 pb-1 text-xs font-bold tracking-widest text-sand-500 uppercase">Categories</p>
-            <button type="button" data-category-value="" class="flex items-center justify-between rounded-sm px-2.5 py-2 text-left text-sm font-semibold text-primary-700 bg-primary-50">
+            <a href="{{ $fnDirectoryUrl(['category' => null]) }}" @if ($filters['category'] === null) aria-current="true" @endif @class(['flex items-center justify-between rounded-sm px-2.5 py-2 text-left text-sm font-semibold', 'bg-primary-50 text-primary-700' => $filters['category'] === null, 'text-sand-700 hover:bg-sand-50' => $filters['category'] !== null])>
                 <span>All</span>
-                <span class="text-xs text-sand-500">{{ $listings->count() }}</span>
-            </button>
+                <span class="text-xs text-sand-500">{{ $intAllListingsCount }}</span>
+            </a>
             @foreach ($categories as $category)
-                <button type="button" data-category-value="{{ $category->cat_id }}" class="flex items-center justify-between rounded-sm px-2.5 py-2 text-left text-sm font-semibold text-sand-700 hover:bg-sand-50">
+                <a href="{{ $fnDirectoryUrl(['category' => $category->cat_id]) }}" @if ($filters['category'] === $category->cat_id) aria-current="true" @endif @class(['flex items-center justify-between rounded-sm px-2.5 py-2 text-left text-sm font-semibold', 'bg-primary-50 text-primary-700' => $filters['category'] === $category->cat_id, 'text-sand-700 hover:bg-sand-50' => $filters['category'] !== $category->cat_id])>
                     <span>{{ $category->cat_name }}</span>
                     <span class="text-xs text-sand-500">{{ $categoryCounts[$category->cat_id] ?? 0 }}</span>
-                </button>
+                </a>
             @endforeach
-        </div>
+        </nav>
 
-        <div>
-            <div data-tabs class="flex items-center gap-1 border-b border-sand-200">
-                <button type="button" data-tab-target="list" aria-selected="true" class="border-b-2 border-primary-700 px-3 py-2.5 text-sm font-semibold text-primary-700">
-                    <i class="ti ti-list" aria-hidden="true"></i> List
-                </button>
-                <button type="button" data-tab-target="map" aria-selected="false" class="border-b-2 border-transparent px-3 py-2.5 text-sm font-semibold text-sand-500">
-                    <i class="ti ti-map" aria-hidden="true"></i> Map
-                </button>
+        {{-- min-w-0: the wide table scrolls inside its own box instead of widening the page. --}}
+        <div class="min-w-0">
+            <div data-tabs data-tab-sync="tab" class="flex items-center gap-1 border-b border-sand-200">
+                @foreach (['list' => ['ti-list', 'List'], 'map' => ['ti-map', 'Map']] as $strTab => [$strIcon, $strTabLabel])
+                    <button type="button" data-tab-target="{{ $strTab }}" aria-selected="{{ $strActiveTab === $strTab ? 'true' : 'false' }}" @class(['border-b-2 px-3 py-2.5 text-sm font-semibold', 'border-primary-700 text-primary-700' => $strActiveTab === $strTab, 'border-transparent text-sand-500' => $strActiveTab !== $strTab])>
+                        <i class="ti {{ $strIcon }}" aria-hidden="true"></i> {{ $strTabLabel }}
+                    </button>
+                @endforeach
             </div>
 
-            <div data-tab-panel="list" data-filterable-table data-page-size="10" class="mt-4">
-                <div class="flex flex-col gap-3 rounded-md border border-sand-200 bg-sand-0 p-4 lg:flex-row lg:items-center">
-                    <div class="flex flex-1 items-center gap-2 rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5">
-                        <i class="ti ti-search text-sand-500" aria-hidden="true"></i>
-                        <input data-filter-input type="search" placeholder="Search the directory..." class="w-full border-0 bg-transparent text-sm text-sand-900 placeholder:text-sand-500 focus:outline-none">
-                    </div>
-                    <select data-filter-select data-filter-key="municipality" class="rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 text-sm text-sand-700">
-                        <option value="">All Municipalities</option>
-                        @foreach ($municipalities as $m)
-                            <option value="{{ $m->mun_name }}">{{ $m->mun_name }}</option>
-                        @endforeach
-                    </select>
-                    <select data-filter-select data-filter-key="status" class="rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 text-sm text-sand-700">
-                        <option value="">All Statuses</option>
-                        <option value="Active">Active (destinations)</option>
-                        <option value="DRAFT">Draft</option>
-                        <option value="FOR_LGU_REVIEW">Waiting for LGU Review</option>
-                        <option value="FOR_PTO_REVIEW">For PTO Review</option>
-                        <option value="FOR_CORRECTION">Returned to LGU</option>
-                        <option value="PUBLISHED">Published</option>
-                        <option value="UNPUBLISHED">Unpublished</option>
-                        <option value="Suspended">Suspended</option>
-                        <option value="Archived">Archived</option>
-                    </select>
-                    <select id="category-filter" data-filter-select data-filter-key="category" class="hidden">
-                        <option value="">All</option>
-                        @foreach ($categories as $category)
-                            <option value="{{ $category->cat_id }}">{{ $category->cat_name }}</option>
-                        @endforeach
-                    </select>
-                    <button type="button" data-filter-reset class="rounded-sm border border-sand-300 px-3 py-2.5 text-sm font-semibold text-sand-700 hover:border-primary-300">
-                        Reset
-                    </button>
+            {{-- Filters: a plain GET form, so the list is filtered and paged on the server and
+                 every filter lives in the URL (refresh, Back, and returning from an action keep it).
+                 Changing a filter starts again at page 1. --}}
+            <form method="GET" action="{{ route('pto.directory.index') }}" role="search" aria-label="Filter the directory" class="mt-4 flex flex-col gap-3 rounded-md border border-sand-200 bg-sand-0 p-4 lg:flex-row lg:flex-wrap lg:items-center">
+                <input type="hidden" name="tab" value="{{ $strActiveTab }}" data-active-tab-input="tab">
+                @if ($filters['category'] !== null)
+                    <input type="hidden" name="category" value="{{ $filters['category'] }}">
+                @endif
+                <div class="flex flex-1 items-center gap-2 rounded-sm border border-sand-300 bg-sand-50 px-3 py-2 lg:min-w-64">
+                    <i class="ti ti-search text-sand-500" aria-hidden="true"></i>
+                    <label for="directory-search" class="sr-only">Search by name, municipality, or owner</label>
+                    <input id="directory-search" name="q" type="search" value="{{ $filters['q'] }}" maxlength="100" placeholder="Search by name, municipality, or owner..." class="w-full border-0 bg-transparent text-sm text-sand-900 placeholder:text-sand-500 focus:outline-none">
                 </div>
+                <label for="directory-municipality" class="sr-only">Municipality</label>
+                <select id="directory-municipality" name="municipality" data-auto-submit class="rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 text-sm text-sand-700">
+                    <option value="">All Municipalities</option>
+                    @foreach ($municipalities as $m)
+                        <option value="{{ $m->mun_id }}" @selected($filters['municipality'] === $m->mun_id)>{{ $m->mun_name }}</option>
+                    @endforeach
+                </select>
+                <label for="directory-status" class="sr-only">Status</label>
+                <select id="directory-status" name="status" data-auto-submit class="rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 text-sm text-sand-700">
+                    <option value="">All Statuses</option>
+                    @foreach ($statusFilters as $strStatusValue => $strStatusText)
+                        <option value="{{ $strStatusValue }}" @selected($filters['status'] === $strStatusValue)>{{ $strStatusText }}</option>
+                    @endforeach
+                </select>
+                <div class="flex gap-2">
+                    <button type="submit" class="btn-primary justify-center">
+                        <i class="ti ti-search" aria-hidden="true"></i>
+                        Search
+                    </button>
+                    <a href="{{ route('pto.directory.index', $strActiveTab === 'map' ? ['tab' => 'map'] : []) }}" class="rounded-sm border border-sand-300 px-3 py-2.5 text-sm font-semibold text-sand-700 hover:border-primary-300">
+                        Reset
+                    </a>
+                </div>
+            </form>
 
-                <p class="mt-3 text-xs text-sand-500"><span data-result-count>{{ $listings->count() }}</span> of {{ $listings->count() }} listings</p>
+            <div data-tab-panel="list" @class(['mt-4', 'hidden' => $strActiveTab !== 'list'])>
+                <p class="text-xs text-sand-500" role="status">
+                    {{ number_format($listings->total()) }} {{ $blnIsFiltered ? 'matching' : '' }} {{ \Illuminate\Support\Str::plural('listing', $listings->total()) }}@if ($blnIsFiltered) of {{ number_format($intAllListingsCount) }}@endif
+                </p>
 
                 <div class="mt-3 overflow-x-auto rounded-md border border-sand-200 bg-sand-0 shadow-sm">
                     <table class="w-full min-w-[860px] border-collapse text-sm">
@@ -176,14 +174,7 @@
                                         'category_note' => $listing->lst_category_note,
                                     ];
                                 @endphp
-                                <tr
-                                    data-row
-                                    data-municipality="{{ $listing->lst_municipality }}"
-                                    data-category="{{ $listing->cat_id }}"
-                                    data-status="{{ $listing->lst_status }}"
-                                    data-search-text="{{ strtolower($listing->lst_name.' '.$listing->lst_municipality.' '.$listing->lst_owner_name) }}"
-                                    class="hover:bg-sand-50"
-                                >
+                                <tr data-status="{{ $listing->lst_status }}" class="hover:bg-sand-50">
                                     <td class="px-4 py-3 font-medium text-sand-900">{{ $listing->lst_name }}</td>
                                     <td class="px-4 py-3 text-sand-700">
                                         {{ $listing->categoryRecord?->cat_name }}
@@ -201,7 +192,7 @@
                                     <td class="px-4 py-3 text-sand-700">{{ $listing->publishedPhotoLastUpdatedAt()?->format('M j, Y') ?? '—' }}</td>
                                     <td class="px-4 py-3 text-right">
                                         <div class="relative inline-block">
-                                            <button type="button" data-dropdown-toggle class="text-sand-500 hover:text-sand-800">
+                                            <button type="button" data-dropdown-toggle class="text-sand-500 hover:text-sand-800" aria-label="Actions for {{ $listing->lst_name }}">
                                                 <i class="ti ti-dots-vertical" aria-hidden="true"></i>
                                             </button>
                                             <div data-dropdown-menu class="absolute right-0 z-10 mt-1 hidden w-44 rounded-md border border-sand-200 bg-sand-0 py-1 shadow-md">
@@ -236,7 +227,7 @@
                                                                 <i class="ti ti-circle-check" aria-hidden="true"></i> Publish
                                                             </button>
                                                         </form>
-                                                        <button type="button" data-modal-open="return-to-lgu-{{ $listing->lst_id }}" class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-danger hover:bg-danger-bg">
+                                                        <button type="button" data-modal-open="return-to-lgu-{{ $listing->lst_id }}" class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-warning-strong hover:bg-warning-bg">
                                                             <i class="ti ti-arrow-back-up" aria-hidden="true"></i> Return to LGU
                                                         </button>
                                                     @elseif ($listing->lst_status === 'PUBLISHED')
@@ -332,7 +323,7 @@
                             </form>
                             <x-slot:footer>
                                 <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
-                                <button type="submit" form="return-to-lgu-form-{{ $listing->lst_id }}" class="rounded-sm bg-danger px-4 py-2 text-sm font-semibold text-sand-0 hover:opacity-90">Return to LGU</button>
+                                <button type="submit" form="return-to-lgu-form-{{ $listing->lst_id }}" class="btn-warning bg-warning-bg px-4 py-2 text-sm">Return to LGU</button>
                             </x-slot:footer>
                         </x-dashboard.modal>
                     @endif
@@ -357,18 +348,22 @@
                     <x-dashboard.qr-modal :listing="$listing" />
                 @endforeach
 
-                <x-dashboard.empty-state
-                    data-empty-state
-                    class="hidden mt-3"
-                    icon="ti-list-details"
-                    title="No listings match your filters"
-                    description="Try a different category, municipality, or status."
-                />
+                @if ($listings->isEmpty())
+                    <x-dashboard.empty-state
+                        class="mt-3"
+                        icon="ti-list-details"
+                        :title="$blnIsFiltered ? 'No listings match your filters' : 'No listings yet'"
+                        :description="$blnIsFiltered ? 'Try a different search, category, municipality, or status.' : 'Add a listing to start the directory.'"
+                    />
+                    @if ($blnIsFiltered)
+                        <p class="mt-3 text-center"><a href="{{ route('pto.directory.index') }}" class="text-sm font-semibold text-primary-700 hover:text-primary-900">Clear all filters</a></p>
+                    @endif
+                @endif
 
-                <div data-pagination class="mt-4 flex items-center justify-center gap-1"></div>
+                <x-public-pagination :paginator="$listings" />
             </div>
 
-            <div data-tab-panel="map" class="hidden mt-4">
+            <div data-tab-panel="map" @class(['mt-4', 'hidden' => $strActiveTab !== 'map'])>
                 <div class="relative h-[560px] overflow-hidden rounded-md border border-sand-200 bg-sand-100">
                     <div class="absolute inset-0">
                         <div
@@ -396,12 +391,16 @@
 
                     <p id="tourism-map-status" class="absolute inset-x-0 bottom-0 z-10 bg-sand-0/90 px-4 py-2 text-xs text-sand-600" hidden></p>
 
-                    <script type="application/json" id="tourism-map-data">@json($plottedListings)</script>
+                    <script type="application/json" id="tourism-map-data">@json($mapListings['pins'])</script>
                 </div>
-                @if ($unplottedCount > 0)
-                    <p class="mt-2 text-xs text-sand-500">
+                <p class="mt-2 text-xs text-sand-500">
+                    <i class="ti ti-map-pin text-primary-700" aria-hidden="true"></i>
+                    The map shows {{ $blnIsFiltered ? 'every listing matching the current filters' : 'every listing' }} ({{ number_format($mapListings['pins']->count()) }} {{ Str::plural('pin', $mapListings['pins']->count()) }}), on all pages of the list.
+                </p>
+                @if ($intUnplottedCount > 0)
+                    <p class="mt-1 text-xs text-sand-500">
                         <i class="ti ti-info-circle text-primary-700" aria-hidden="true"></i>
-                        {{ $unplottedCount }} {{ Str::plural('listing', $unplottedCount) }} without coordinates — including every Tour Guide, which is list-only — {{ $unplottedCount === 1 ? 'is' : 'are' }} not shown on the map.
+                        {{ $intUnplottedCount }} {{ Str::plural('listing', $intUnplottedCount) }} without coordinates — including every Tour Guide, which is list-only — {{ $intUnplottedCount === 1 ? 'is' : 'are' }} not shown on the map.
                     </p>
                 @endif
             </div>

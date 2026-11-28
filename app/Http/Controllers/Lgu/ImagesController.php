@@ -11,9 +11,6 @@
 
 namespace App\Http\Controllers\Lgu;
 
-use App\Enums\ImageSourceRole;
-use App\Enums\ImageStatus;
-use App\Enums\ReportingMethod;
 use App\Http\Controllers\Concerns\AuthorizesOwnMunicipality;
 use App\Http\Controllers\Concerns\ManagesEstablishmentImages;
 use App\Http\Controllers\Concerns\ReviewsEstablishmentImageQueue;
@@ -44,9 +41,7 @@ class ImagesController extends LguController
 
         $objQueuedImages = EstablishmentImage::query()
             ->with(['listing', 'uploadedBy', 'replaces'])
-            ->where('img_status', ImageStatus::Pending->value)
-            ->where('img_source_role', ImageSourceRole::Establishment->value)
-            ->whereHas('listing', fn ($objQuery) => $objQuery->where('mun_id', $objUser->mun_id))
+            ->awaitingLguDecision($objUser)
             ->orderBy('img_created_at')
             ->get();
 
@@ -101,9 +96,12 @@ class ImagesController extends LguController
     {
         abort_unless($objRequest->user()->can('approve', $image), 403);
 
+        $blnIsVerification = $objReviewer->isLguVerification($objRequest->user(), $image);
         $objReviewer->approve($objRequest->user(), $image);
 
-        return back()->with('toast', 'Photo approved — it is now live.');
+        return back()->with('toast', $blnIsVerification
+            ? 'Photo verified — sent to the Provincial Tourism Office for approval.'
+            : 'Photo approved — it is now live.');
     }
 
     public function return(Request $objRequest, EstablishmentImage $image, EstablishmentImageReviewer $objReviewer): RedirectResponse
@@ -135,7 +133,8 @@ class ImagesController extends LguController
 
         $arrResult = $objReviewer->approveBatch($objRequest->user(), $listing, $arrData['image_ids']);
 
-        return back()->with('toast', $this->_batchOutcomeMessage($arrResult, 'approved'));
+        // The LGU's approval of establishment photos verifies them for the PTO (QA P2).
+        return back()->with('toast', $this->_batchOutcomeMessage($arrResult, 'verified and sent to the PTO'));
     }
 
     /**
@@ -164,12 +163,13 @@ class ImagesController extends LguController
     {
         $objUser = $objRequest->user();
 
+        // The same rule as the upload itself (ImagePolicy::uploadFor()), so the
+        // list never offers a listing the upload would refuse.
         return Listing::query()
             ->where('mun_id', $objUser->mun_id)
-            ->where(function ($objQuery) {
-                $objQuery->whereDoesntHave('establishmentUser')->orWhere('lst_reporting_mode', ReportingMethod::ManualPaper->value);
-            })
             ->orderBy('lst_name')
-            ->get();
+            ->get()
+            ->filter(fn (Listing $objListing) => app(ImagePolicy::class)->uploadFor($objUser, $objListing))
+            ->values();
     }
 }

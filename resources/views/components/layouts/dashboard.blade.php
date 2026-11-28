@@ -312,10 +312,16 @@
             </main>
         </div>
 
+<<<<<<< HEAD
         <x-establishment.monthly-report-reminder :user="$user" />
 
         {{-- Shared confirmation dialog for archive / enable / disable actions.
              Triggered via [data-confirm-trigger] — see resources/js/dashboard.js. --}}
+=======
+        {{-- Shared confirmation dialog for submit / verify / enable / disable actions.
+             Triggered via [data-confirm-trigger] — see resources/js/dashboard.js.
+             Primary colour by default; red only for data-confirm-tone="danger". --}}
+>>>>>>> 3a57f5ab2ac4dea2b0c1b38d0ee452a6f0b2864c
         <div id="confirm-modal" data-modal class="fixed inset-0 z-50 hidden">
             <div data-modal-backdrop class="flex min-h-full items-center justify-center bg-sand-900/50 p-4">
                 <div class="w-full max-w-sm rounded-lg bg-sand-0 p-5 shadow-md">
@@ -325,7 +331,7 @@
                         <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
                             Cancel
                         </button>
-                        <button type="button" data-confirm-button class="rounded-sm bg-danger px-4 py-2 text-sm font-semibold text-sand-0 hover:opacity-90">
+                        <button type="button" data-confirm-button class="rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2">
                             Confirm
                         </button>
                     </div>

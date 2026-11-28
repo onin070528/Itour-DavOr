@@ -4,9 +4,11 @@
  * iTOUR — Davao Oriental Tourism Information System
  *
  * Purpose: Builds the generic data shape resources/views/pdf/official-report
- * .blade.php renders from, and validates that each row's Male/Female,
- * Adults/Children/Seniors, and Local/Foreign column groups all add up to
- * that row's Total before a report is allowed to generate — shared by the
+ * .blade.php renders from, and validates that none of each row's
+ * Male/Female, Adults/Children/Seniors, or Local/Foreign column groups adds
+ * up to more than that row's Total before a report is allowed to generate
+ * (a smaller sum is the "Not specified" part — DOT DTA-1 makes sex and
+ * residence optional, the total mandatory) — shared by the
  * LGU Submissions (municipal) and Provincial Reports PDFs so neither
  * re-implements the layout or the validation rule. Also builds the data
  * for a saved MunicipalReport (PTO and LGU views alike), the LGU's live,
@@ -56,6 +58,12 @@ class OfficialReportBuilder
     } // end municipalBreakdown
 
     /**
+     * One row per establishment report. Besides the figures the official
+     * report shows, each row carries the DOT DTA-1 place-of-residence
+     * figures (keyed "this_mun_male" ... "foreign_total", NULL = not
+     * recorded) for Form DTA-2M; a frozen snapshot saved before they
+     * existed simply has no such keys.
+     *
      * @param  Collection<int, MonthlyArrivalReport>  $objBreakdown
      * @return Collection<int, array<string, mixed>>
      */
@@ -73,8 +81,25 @@ class OfficialReportBuilder
             'seniors' => (int) $objMonthlyReport->mar_party_seniors,
             'local' => (int) $objMonthlyReport->mar_party_local,
             'foreign' => (int) $objMonthlyReport->mar_party_foreign,
+            ...array_map(
+                fn (string $strColumn) => $objMonthlyReport->{$strColumn} === null ? null : (int) $objMonthlyReport->{$strColumn},
+                MonthlyArrivalReport::residenceColumns()
+            ),
         ])->values();
     } // end breakdownRows
+
+    /**
+     * A breakdown figure stored in a non-nullable column (sex, age group),
+     * or NULL when it can't be told apart from "not recorded": a 0 whose
+     * group adds up to less than the total. A complete group's 0 is a real
+     * zero; a partial group's 0 might only mean nobody counted it.
+     */
+    public static function knownPart(int $intValue, int $intGroupSum, int $intTotal): ?int
+    {
+        $blnIsUnknownZero = $intValue === 0 && $intGroupSum < $intTotal;
+
+        return $blnIsUnknownZero ? null : $intValue;
+    } // end knownPart
 
     /**
      * Official Report data for a saved MunicipalReport (moved unchanged
@@ -293,9 +318,10 @@ class OfficialReportBuilder
      * @param  Collection<int, array<string, mixed>>  $objRows  Each row must carry
      *                                                          'establishment', 'category', 'male', 'female', 'total', 'adults',
      *                                                          'children', 'seniors', 'local', 'foreign'.
-     * @return array<int, string> One message per mismatched row/total — empty
-     *                            when every group balances, which is the only time generation may
-     *                            proceed.
+     * @return array<int, string> One message per row/total whose known
+     *                            breakdown exceeds its Total — empty when
+     *                            every row is consistent, which is the only
+     *                            time generation may proceed.
      */
     public static function validateColumnSums(Collection $objRows): array
     {
@@ -311,27 +337,65 @@ class OfficialReportBuilder
     }
 
     /**
+     * A breakdown may be partial (the rest is "Not specified") but never
+     * larger than the reported Total.
+     *
      * @param  array<string, mixed>  $arrRow
      * @return array<int, string>
      */
     private static function validateRow(string $strLabel, array $arrRow): array
     {
         $arrErrors = [];
+        $intTotal = (int) $arrRow['total'];
+        $intSex = (int) $arrRow['male'] + (int) $arrRow['female'];
+        $intAge = (int) $arrRow['adults'] + (int) $arrRow['children'] + (int) $arrRow['seniors'];
+        $intResidence = (int) $arrRow['local'] + (int) $arrRow['foreign'];
 
-        if ($arrRow['total'] !== $arrRow['male'] + $arrRow['female']) {
-            $arrErrors[] = "{$strLabel}: Male + Female (".($arrRow['male'] + $arrRow['female']).") does not equal Total ({$arrRow['total']}).";
+        if ($intSex > $intTotal) {
+            $arrErrors[] = "{$strLabel}: Male + Female ({$intSex}) is more than the Total ({$intTotal}).";
         }
 
-        if ($arrRow['total'] !== $arrRow['adults'] + $arrRow['children'] + $arrRow['seniors']) {
-            $arrErrors[] = "{$strLabel}: Adults + Children + Seniors (".($arrRow['adults'] + $arrRow['children'] + $arrRow['seniors']).") does not equal Total ({$arrRow['total']}).";
+        if ($intAge > $intTotal) {
+            $arrErrors[] = "{$strLabel}: Adults + Children + Seniors ({$intAge}) is more than the Total ({$intTotal}).";
         }
 
-        if ($arrRow['total'] !== $arrRow['local'] + $arrRow['foreign']) {
-            $arrErrors[] = "{$strLabel}: Local + Foreign (".($arrRow['local'] + $arrRow['foreign']).") does not equal Total ({$arrRow['total']}).";
+        if ($intResidence > $intTotal) {
+            $arrErrors[] = "{$strLabel}: Local + Foreign ({$intResidence}) is more than the Total ({$intTotal}).";
         }
 
         return $arrErrors;
     }
+
+    /**
+     * The "Not specified" part of a report row: how much of its Total has no
+     * sex, age group, or residence on record. Computed from the row itself,
+     * so it also works for frozen snapshots saved before these figures
+     * existed (where it is simply zero).
+     *
+     * @param  array<string, mixed>  $arrRow
+     * @return array{sex: int, age: int, residence: int}
+     */
+    public static function unspecifiedCounts(array $arrRow): array
+    {
+        $intTotal = (int) ($arrRow['total'] ?? 0);
+
+        return [
+            'sex' => max(0, $intTotal - (int) ($arrRow['male'] ?? 0) - (int) ($arrRow['female'] ?? 0)),
+            'age' => max(0, $intTotal - (int) ($arrRow['adults'] ?? 0) - (int) ($arrRow['children'] ?? 0) - (int) ($arrRow['seniors'] ?? 0)),
+            'residence' => max(0, $intTotal - (int) ($arrRow['local'] ?? 0) - (int) ($arrRow['foreign'] ?? 0)),
+        ];
+    } // end unspecifiedCounts
+
+    /**
+     * Whether a report has any "Not specified" figure, i.e. whether its
+     * official document needs the Not Specified columns at all.
+     *
+     * @param  array<string, mixed>  $arrReport  the shape fromMonthlyArrivalReport() & co. return
+     */
+    public static function hasUnspecified(array $arrReport): bool
+    {
+        return array_sum(self::unspecifiedCounts((array) ($arrReport['grand_total'] ?? []))) > 0;
+    } // end hasUnspecified
 
     /**
      * @param  Collection<int, array<string, mixed>>  $objRows

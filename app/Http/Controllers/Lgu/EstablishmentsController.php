@@ -179,8 +179,10 @@ class EstablishmentsController extends LguController
 
         return $this->renderLgu($request, 'lgu.directory.establishments.edit', 'directory.establishments', "Edit {$listing->lst_name}", [
             'listing' => $listing,
-            // A Published listing's held changes are what the LGU is editing.
-            'formListing' => $listing->withPendingChanges(),
+            // A Published listing's held changes are what the LGU is editing —
+            // its own. An establishment's change request is reviewed on the
+            // details page instead, so the form shows the live values (QA P1/P4).
+            'formListing' => $listing->hasEstablishmentChangeRequest() ? $listing : $listing->withPendingChanges(),
             'categories' => $this->_establishmentCategories(),
             'blnCanUploadPhotos' => $objImagePolicy->uploadFor($request->user(), $listing),
         ]);
@@ -202,6 +204,18 @@ class EstablishmentsController extends LguController
         $arrFields = self::_prefixed($this->_normalizedFields($request->establishmentFields()));
         $blnIsPublished = $listing->isPubliclyVisible();
         $arrProposed = [];
+
+        // Summary comment: one open request per listing (QA P1) — while the
+        // establishment's change request is open, the LGU verifies or
+        // returns it but never edits the same fields.
+        $arrSharedFields = array_values(array_unique([...Listing::PUBLIC_CONTENT_FIELDS, ...Listing::ESTABLISHMENT_CHANGE_FIELDS]));
+        $blnTouchesOpenRequest = $listing->hasEstablishmentChangeRequest() && $listing->publicFieldChanges($arrFields, $arrSharedFields) !== [];
+
+        if ($blnTouchesOpenRequest) {
+            return back()->withInput()
+                ->with('toast', "{$listing->lst_name} has changes from the establishment waiting in review. Verify or return them first; those fields can't be edited until then.")
+                ->with('toast_tone', 'danger');
+        }
 
         if ($blnIsPublished) {
             $arrProposed = $listing->publicFieldChanges($arrFields);

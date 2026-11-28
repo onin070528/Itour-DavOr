@@ -136,3 +136,36 @@ test('Establishment activity log page never renders the ip address or user agent
         ->assertDontSee('203.0.113.7')
         ->assertDontSee('UniqueMarkerXYZ');
 });
+
+test('an establishment account not linked to a listing sees no operation logs, not every log without a listing', function () {
+    $mati = makeMunicipalityFixture('City of Mati', 'MATI');
+    $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+    $unlinkedOwner = User::factory()->create(['usr_role' => UserRole::Establishment, 'mun_id' => $mati->mun_id, 'lst_id' => null]);
+
+    // Province-level entries carry no listing (lst_id NULL).
+    OperationLog::factory()->create(['usr_id' => $pto->usr_id, 'lst_id' => null, 'mun_id' => null]);
+    OperationLog::factory()->create(['usr_id' => $pto->usr_id, 'lst_id' => null, 'mun_id' => $mati->mun_id]);
+    $ownSecurityLog = SecurityLog::factory()->create(['usr_id' => $unlinkedOwner->usr_id]);
+
+    expect(AuditLogQuery::operationLogs($unlinkedOwner, [])->total())->toBe(0);
+    expect(AuditLogQuery::securityLogs($unlinkedOwner, [])->pluck('sec_id')->all())->toBe([$ownSecurityLog->sec_id]);
+    expect(AuditLogQuery::operationSummary($unlinkedOwner)['total'])->toBe(0);
+
+    test()->actingAs($unlinkedOwner)->get(route('establishment.activityLog', ['tab' => 'operation']))->assertOk();
+});
+
+test('an LGU account without a municipality sees only its own security events and no operation logs', function () {
+    $mati = makeMunicipalityFixture('City of Mati', 'MATI');
+    $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+    $lguWithoutMunicipality = User::factory()->create(['usr_role' => UserRole::Lgu, 'mun_id' => null]);
+    $unassignedOwner = User::factory()->create(['usr_role' => UserRole::Establishment, 'mun_id' => null]);
+
+    OperationLog::factory()->create(['usr_id' => $pto->usr_id, 'lst_id' => null, 'mun_id' => null]);
+    OperationLog::factory()->create(['usr_id' => $pto->usr_id, 'mun_id' => $mati->mun_id]);
+    $ownSecurityLog = SecurityLog::factory()->create(['usr_id' => $lguWithoutMunicipality->usr_id]);
+    SecurityLog::factory()->create(['usr_id' => $unassignedOwner->usr_id]);
+
+    expect(AuditLogQuery::operationLogs($lguWithoutMunicipality, [])->total())->toBe(0);
+    expect(AuditLogQuery::securityLogs($lguWithoutMunicipality, [])->pluck('sec_id')->all())->toBe([$ownSecurityLog->sec_id]);
+    expect(AuditLogQuery::operationLogsForExport($lguWithoutMunicipality, []))->toHaveCount(0);
+});

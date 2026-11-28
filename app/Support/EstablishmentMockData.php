@@ -95,7 +95,7 @@ class EstablishmentMockData
                 'gender' => $objArrival->arr_gender,
                 'classification' => $objArrival->arr_classification,
                 'remarks' => $objArrival->arr_remarks,
-                'status' => $objArrival->arr_status,
+                'status' => $objArrival->arr_status?->value,
             ])
             ->all();
     }
@@ -152,8 +152,10 @@ class EstablishmentMockData
         $fltPositivePct = $intTotal ? round(($arrSentiment['positive'] / $intTotal) * 100) : null;
 
         return [
-            ['label' => 'Total Tourist Arrivals', 'value' => (string) $objArrivals->count(), 'delta' => 'All recorded visits', 'tone' => 'neutral'],
-            ['label' => "This Month's Visitors", 'value' => (string) $objThisMonth->count(), 'delta' => 'August 2026', 'tone' => 'success'],
+            // These count Manual Entry records, not visitors (a record is one
+            // group) — labelled as such so they are never read as tourist totals.
+            ['label' => 'Manual Arrival Entries', 'value' => (string) $objArrivals->count(), 'delta' => 'All time · records, not visitors', 'tone' => 'neutral'],
+            ['label' => 'Manual Entries This Month', 'value' => (string) $objThisMonth->count(), 'delta' => 'August 2026 · records, not visitors', 'tone' => 'success'],
             ['label' => 'Tourist Feedback', 'value' => (string) $objFeedback->count(), 'delta' => 'All time', 'tone' => 'neutral'],
             ['label' => 'Overall Sentiment', 'value' => $fltPositivePct !== null ? "{$fltPositivePct}% Positive" : '—', 'delta' => $intTotal ? "{$intTotal} entries analyzed" : 'No feedback yet', 'tone' => 'success'],
         ];

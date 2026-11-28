@@ -9,6 +9,7 @@
 import { initEstablishmentPhotoPreviews } from './establishment_form';
 import { initEstablishmentTypeSelects, isTourGuideTypeSelected, syncEstablishmentTypeOptions } from './establishment_type_select';
 import { initLocationPickers } from './location_picker';
+import { initManualEntryForms } from './manual_entry_form';
 import { initAutoSubmitSelects } from './report_filters';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -26,13 +27,13 @@ document.addEventListener('DOMContentLoaded', () => {
     initReportGenerator();
     initFlashToast();
     initTourismMap();
-    initCategoryPanels();
     initEstablishmentTypeSelects();
     initDirectoryFormToggles();
     initEstablishmentPhotoPreviews();
     initPhotoReorder();
     initAutoSubmitSelects();
     initLocationPickers();
+    initManualEntryForms();
 });
 
 /**
@@ -89,6 +90,13 @@ function initTourismMap() {
     map.addControl(new mapboxgl.FullscreenControl(), 'top-right');
     map.addControl(new mapboxgl.ScaleControl(), 'bottom-right');
     map.on('error', (event) => console.error('[tourism-map] map error:', event?.error ?? event));
+
+    // The map is created while its tab may still be hidden (0 x 0), so it
+    // is resized whenever its container's size changes — e.g. when the Map
+    // tab is opened — instead of staying at Mapbox's fallback size.
+    if (window.ResizeObserver) {
+        new ResizeObserver(() => map.resize()).observe(container);
+    }
 
     // Custom sources/terrain are dropped whenever the style changes, so
     // re-apply 3D terrain after every style load.
@@ -369,6 +377,14 @@ function initTabs() {
                 document.querySelectorAll(`[data-active-tab-input="${syncParam}"]`).forEach((input) => {
                     input.value = target;
                 });
+                // Links back to this same page inside [data-tab-sync-scope]
+                // (e.g. server-rendered filter and page links) keep the tab too.
+                document.querySelectorAll(`[data-tab-sync-scope="${syncParam}"] a[href]`).forEach((link) => {
+                    const linkUrl = new URL(link.getAttribute('href'), window.location.href);
+                    if (linkUrl.pathname !== url.pathname) return;
+                    linkUrl.searchParams.set(syncParam, target);
+                    link.setAttribute('href', linkUrl.toString());
+                });
             }
         }
 
@@ -591,6 +607,9 @@ function escapeHtml(value) {
  * enable/disable, verify, remove): `[data-confirm-trigger]` with
  * `data-confirm-title`, `data-confirm-message`, `data-confirm-label`, and
  * `data-confirm-tone` ("danger" | "success") opens `#confirm-modal`.
+ * The confirm button uses the primary colour unless the trigger sets
+ * `data-confirm-tone="danger"`: red is reserved for destructive actions
+ * (disable, turn off, deactivate), never for ordinary submit or verify.
  * Confirming submits the trigger's own wrapping `<form>` (a real POST to
  * the backend — the page reloads and the new state, plus a flashed toast,
  * comes back from the server) when there is one. Otherwise it falls back
@@ -620,9 +639,12 @@ function initConfirmActions() {
         titleEl.textContent = trigger.dataset.confirmTitle ?? 'Are you sure?';
         messageEl.textContent = trigger.dataset.confirmMessage ?? 'This action cannot be undone.';
         confirmButton.textContent = trigger.dataset.confirmLabel ?? 'Confirm';
-        confirmButton.dataset.confirmTone = trigger.dataset.confirmTone ?? 'danger';
-        confirmButton.classList.toggle('bg-danger', confirmButton.dataset.confirmTone === 'danger');
-        confirmButton.classList.toggle('bg-primary-700', confirmButton.dataset.confirmTone !== 'danger');
+        confirmButton.dataset.confirmTone = trigger.dataset.confirmTone ?? 'primary';
+        const isDanger = confirmButton.dataset.confirmTone === 'danger';
+        confirmButton.classList.toggle('bg-danger', isDanger);
+        confirmButton.classList.toggle('hover:opacity-90', isDanger);
+        confirmButton.classList.toggle('bg-primary-700', !isDanger);
+        confirmButton.classList.toggle('hover:bg-primary-900', !isDanger);
 
         confirmButton.onclick = () => {
             modal.classList.add('hidden');
@@ -721,24 +743,162 @@ function showToast(message, tone = 'success') {
 
 /**
  * Dropdown: `[data-dropdown-toggle]` toggles the nearest following
- * `[data-dropdown-menu]`. Closes on outside click or Escape.
+ * `[data-dropdown-menu]` (row action menus, the Add menu, the account menu,
+ * the notification bell). The open menu is placed with `position: fixed`
+ * next to its button, so a table's scroll container can never clip it: it
+ * opens below the button, or above when there is not enough room below,
+ * and is kept inside the viewport (scrolling inside itself if it is taller
+ * than the room available).
+ *
+ * Accessible disclosure pattern: the button carries aria-expanded and
+ * aria-controls; opening it from the keyboard (Enter, Space, or Arrow Down)
+ * moves focus to the first item; Arrow Up/Down, Home, and End move between
+ * items; Escape closes and returns focus to the button; tabbing out, an
+ * outside click, scrolling the page, or resizing closes it. The menu's
+ * items (and their permission checks) are rendered by the server and are
+ * never changed here.
  */
+const DROPDOWN_GAP = 4;
+const DROPDOWN_EDGE = 8;
+const DROPDOWN_ITEM_SELECTOR = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+let intDropdownCount = 0;
+
 function initDropdowns() {
     document.querySelectorAll('[data-dropdown-toggle]').forEach((toggle) => {
         const menu = toggle.parentElement?.querySelector('[data-dropdown-menu]');
         if (!menu) return;
 
+        intDropdownCount += 1;
+        menu.id ||= `dropdown-menu-${intDropdownCount}`;
+        toggle.setAttribute('aria-haspopup', 'true');
+        toggle.setAttribute('aria-controls', menu.id);
+        toggle.setAttribute('aria-expanded', 'false');
+
         toggle.addEventListener('click', (e) => {
             e.stopPropagation();
             const willOpen = menu.classList.contains('hidden');
-            document.querySelectorAll('[data-dropdown-menu]').forEach((m) => m.classList.add('hidden'));
-            menu.classList.toggle('hidden', !willOpen);
+            closeDropdowns();
+
+            if (willOpen) {
+                // detail 0 = activated from the keyboard, not a pointer.
+                openDropdown(toggle, menu, e.detail === 0);
+            }
+        });
+
+        toggle.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown' && menu.classList.contains('hidden')) {
+                e.preventDefault();
+                closeDropdowns();
+                openDropdown(toggle, menu, true);
+            }
+        });
+
+        menu.addEventListener('keydown', (e) => handleDropdownKeys(e, toggle, menu));
+        menu.addEventListener('focusout', (e) => {
+            const leftBoth = !menu.contains(e.relatedTarget) && e.relatedTarget !== toggle;
+            if (e.relatedTarget && leftBoth) closeDropdown(toggle, menu);
         });
     });
 
-    document.addEventListener('click', () => {
-        document.querySelectorAll('[data-dropdown-menu]').forEach((m) => m.classList.add('hidden'));
+    document.addEventListener('click', () => closeDropdowns());
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeDropdowns();
     });
+    // Capture phase, so scrolling any container (a table, the main pane)
+    // closes the menu; scrolling inside the open menu itself does not.
+    document.addEventListener('scroll', (e) => {
+        if (!(e.target instanceof Element) || !e.target.closest('[data-dropdown-menu]')) closeDropdowns();
+    }, true);
+    window.addEventListener('resize', () => closeDropdowns());
+}
+
+function dropdownItems(menu) {
+    return Array.from(menu.querySelectorAll(DROPDOWN_ITEM_SELECTOR)).filter((item) => item.getClientRects().length > 0);
+}
+
+function openDropdown(toggle, menu, focusFirstItem) {
+    menu.classList.remove('hidden');
+    toggle.setAttribute('aria-expanded', 'true');
+    positionDropdown(toggle, menu);
+
+    if (focusFirstItem) dropdownItems(menu)[0]?.focus();
+}
+
+/**
+ * Fixed position beside the toggle: right edges aligned (as the menus'
+ * `right-0` intends), below the button unless only the space above fits,
+ * then clamped to the viewport.
+ */
+function positionDropdown(toggle, menu) {
+    // z-index 40: above sticky headers and table content, below modals (z-50).
+    Object.assign(menu.style, { position: 'fixed', zIndex: '40', top: '0px', left: '0px', right: 'auto', margin: '0', maxHeight: '', overflowY: '' });
+
+    const anchor = toggle.getBoundingClientRect();
+    const intViewportWidth = document.documentElement.clientWidth;
+    const intViewportHeight = window.innerHeight;
+    const intWidth = menu.offsetWidth;
+    const intHeight = menu.offsetHeight;
+    const intRoomBelow = intViewportHeight - anchor.bottom - DROPDOWN_GAP - DROPDOWN_EDGE;
+    const intRoomAbove = anchor.top - DROPDOWN_GAP - DROPDOWN_EDGE;
+    const blnOpensUp = intHeight > intRoomBelow && intRoomAbove > intRoomBelow;
+    const intRoom = blnOpensUp ? intRoomAbove : intRoomBelow;
+    const intShownHeight = Math.min(intHeight, intRoom);
+
+    if (intHeight > intRoom) {
+        menu.style.maxHeight = `${Math.max(intRoom, 120)}px`;
+        menu.style.overflowY = 'auto';
+    }
+
+    const intTop = blnOpensUp ? anchor.top - DROPDOWN_GAP - intShownHeight : anchor.bottom + DROPDOWN_GAP;
+    const intLeft = Math.min(Math.max(anchor.right - intWidth, DROPDOWN_EDGE), intViewportWidth - intWidth - DROPDOWN_EDGE);
+
+    menu.style.top = `${Math.max(intTop, DROPDOWN_EDGE)}px`;
+    menu.style.left = `${Math.max(intLeft, DROPDOWN_EDGE)}px`;
+    menu.dataset.placement = blnOpensUp ? 'top' : 'bottom';
+}
+
+function closeDropdown(toggle, menu) {
+    menu.classList.add('hidden');
+    toggle.setAttribute('aria-expanded', 'false');
+}
+
+function closeDropdowns() {
+    document.querySelectorAll('[data-dropdown-toggle][aria-expanded="true"]').forEach((toggle) => {
+        const menu = document.getElementById(toggle.getAttribute('aria-controls'));
+        if (menu) closeDropdown(toggle, menu);
+    });
+}
+
+function handleDropdownKeys(e, toggle, menu) {
+    const items = dropdownItems(menu);
+    const intIndex = items.indexOf(document.activeElement);
+
+    switch (e.key) {
+        case 'ArrowDown':
+            e.preventDefault();
+            items[(intIndex + 1) % items.length]?.focus();
+            break;
+        case 'ArrowUp':
+            e.preventDefault();
+            items[(intIndex - 1 + items.length) % items.length]?.focus();
+            break;
+        case 'Home':
+            e.preventDefault();
+            items[0]?.focus();
+            break;
+        case 'End':
+            e.preventDefault();
+            items[items.length - 1]?.focus();
+            break;
+        case 'Escape':
+            e.preventDefault();
+            e.stopPropagation();
+            closeDropdown(toggle, menu);
+            toggle.focus();
+            break;
+        default:
+            break;
+    }
 }
 
 /**
@@ -1035,36 +1195,6 @@ function initReportGenerator() {
         if (e.target.closest('#report-print-button')) {
             window.print();
         }
-    });
-}
-
-/**
- * Tourism Directory Categories panel (resources/views/pto/directory/index.blade.php):
- * `[data-category-panel]`'s `data-category-panel` attribute names the
- * hidden `[data-filter-select][data-filter-key="category"]` it drives.
- * Clicking a `[data-category-value]` button sets that select's value and
- * dispatches `change`, so the existing generic table filter
- * (initFilterableTables) does the actual row hiding — adding or renaming a
- * category only means rendering another button, no JS change.
- */
-function initCategoryPanels() {
-    document.querySelectorAll('[data-category-panel]').forEach((panel) => {
-        const select = document.querySelector(panel.dataset.categoryPanel);
-        const buttons = Array.from(panel.querySelectorAll('[data-category-value]'));
-        if (!select) return;
-
-        function activate(value) {
-            select.value = value;
-            select.dispatchEvent(new Event('change'));
-            buttons.forEach((btn) => {
-                const active = btn.dataset.categoryValue === value;
-                btn.classList.toggle('bg-primary-50', active);
-                btn.classList.toggle('text-primary-700', active);
-                btn.classList.toggle('text-sand-700', !active);
-            });
-        }
-
-        buttons.forEach((btn) => btn.addEventListener('click', () => activate(btn.dataset.categoryValue)));
     });
 }
 

@@ -7,9 +7,8 @@
 --}}
 {{--
     Floating Ori tourism assistant widget, pinned to the bottom-right corner of
-    the public site. The panel and message list are fully wired up; the reply
-    in app.js's initChatbot() is a placeholder — swap it for a real request
-    to your AI backend once one exists.
+    the public site. initChatbot() in app.js posts each message to
+    POST /chatbot, which answers from the local knowledge base only.
 --}}
 <div id="chatbot-root" class="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6">
     <div

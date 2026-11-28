@@ -18,6 +18,9 @@ namespace App\Http\Controllers\Lgu;
 
 use App\Enums\MonthlyReportStatus;
 use App\Enums\ReportSubmissionSource;
+use App\Exports\DtaFormPdf;
+use App\Exports\DtaMunicipalReportExport;
+use App\Exports\DtaOneReportExport;
 use App\Http\Controllers\Concerns\AuthorizesOwnMunicipality;
 use App\Http\Controllers\Concerns\TracksReportHistory;
 use App\Models\Listing;
@@ -26,6 +29,8 @@ use App\Models\Municipality;
 use App\Models\MunicipalReport;
 use App\Models\OperationLog;
 use App\Models\User;
+use App\Support\DtaMunicipalReportBuilder;
+use App\Support\DtaOneReportBuilder;
 use App\Support\ManualReportForm;
 use App\Support\Notifier;
 use App\Support\OfficialReportBuilder;
@@ -42,6 +47,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MonthlyReportsController extends LguController
 {
@@ -155,6 +161,7 @@ class MonthlyReportsController extends LguController
         $arrSummary = $this->_municipalSummary($objUser, $dtMonth, $objRows);
         $arrReportData = $this->_municipalReportData($objUser, $dtMonth, $arrSummary);
 
+        // collect(): a PTO-verified month's frozen snapshot holds its groups as a plain array.
         $arrBalanceErrors = OfficialReportBuilder::validateColumnSums(
             collect($arrReportData['groups'])->flatMap(fn (array $arrGroup) => $arrGroup['rows'])
         );
@@ -232,6 +239,141 @@ class MonthlyReportsController extends LguController
     } // end municipalPdf
 
     /**
+     * Download DOT Form DTA-2M (Excel) for the month — the same
+     * establishment reports as the municipal report (live from Verified
+     * reports before it is sent, the saved or frozen copy afterwards).
+     * Always the LGU's own municipality.
+     */
+    public function municipalDta(Request $request, string $period): StreamedResponse
+    {
+        $objUser = $request->user();
+        $arrReport = $this->_availableMunicipalDtaReport($objUser, CarbonImmutable::createFromFormat('Y-m', $period)->startOfMonth());
+
+        return DtaMunicipalReportExport::download($arrReport, $objUser, $objUser->mun_id);
+    } // end municipalDta
+
+    /**
+     * Official DOT Reports: the municipality's Municipal Tourist Arrival
+     * Report (DOT Form DTA-2M) for a month — the preview on the form's
+     * page, PDF and Excel — with what the month's figures rest on.
+     * Official only once the PTO verified the municipal report (latest
+     * revision); a working copy before that. Viewing changes nothing.
+     */
+    public function officialReports(Request $request): View
+    {
+        $objUser = $request->user();
+        $dtMonth = $this->resolvePeriod($request);
+        $strPeriod = $dtMonth->format('Y-m');
+
+        $arrSummary = $this->_municipalSummary($objUser, $dtMonth, $this->_establishmentRows($objUser, $dtMonth));
+        $arrReport = $this->_municipalDtaReport($objUser, $dtMonth, $arrSummary);
+        $blnIsAvailable = $arrReport['rows'] !== [];
+
+        $arrGaps = [];
+
+        if ($arrSummary['pendingCount'] > 0) {
+            $arrGaps[] = "{$arrSummary['pendingCount']} establishment report(s) are not verified yet, so they are not included.";
+        }
+
+        if ($arrSummary['notSubmittedCount'] > 0) {
+            $arrGaps[] = "{$arrSummary['notSubmittedCount']} establishment(s) have no report for this month. They are not listed and are not counted as zero.";
+        }
+
+        return $this->renderLgu($request, 'lgu.monthly-reports.official-reports', 'reports.municipal', 'Official DOT Reports', [
+            'periodOptions' => $this->recentMonthOptions()->mapWithKeys(fn (CarbonImmutable $dtOption) => [$dtOption->format('Y-m') => $dtOption->format('F Y')])->all(),
+            'period' => $strPeriod,
+            'reportStatus' => [
+                'available' => $blnIsAvailable,
+                'isOfficial' => $arrReport['is_official'],
+                'statusLabel' => $arrSummary['status'],
+                'statusTone' => $arrSummary['statusTone'],
+                'message' => match (true) {
+                    ! $blnIsAvailable => "There are no verified establishment reports for {$dtMonth->format('F Y')} yet.",
+                    $arrReport['is_official'] => 'Official report: the PTO verified this municipal report.',
+                    default => 'Working copy — not yet approved. It becomes the official report once the PTO verifies the municipal report.',
+                },
+                'facts' => [
+                    'Municipal report status' => $arrSummary['status'],
+                    'Establishment reports included' => "{$arrSummary['verifiedCount']} verified of {$arrSummary['establishmentCount']} establishments",
+                    'Total visitors' => number_format($arrReport['grand_total']),
+                ],
+                'gaps' => $arrGaps,
+                'previewUrl' => $blnIsAvailable ? route('lgu.monthlyReports.municipal.dta.preview', $strPeriod) : null,
+                'pdfUrl' => $blnIsAvailable ? route('lgu.monthlyReports.municipal.dta.pdf', $strPeriod) : null,
+                'excelUrl' => $blnIsAvailable ? route('lgu.monthlyReports.municipal.dta', $strPeriod) : null,
+            ],
+        ]);
+    } // end officialReports
+
+    /**
+     * Preview of the Municipal Tourist Arrival Report on the form's page.
+     */
+    public function municipalDtaPreview(Request $request, string $period): View
+    {
+        $arrReport = $this->_availableMunicipalDtaReport($request->user(), CarbonImmutable::createFromFormat('Y-m', $period)->startOfMonth());
+
+        return DtaFormPdf::preview(
+            DtaMunicipalReportExport::document($arrReport),
+            route('lgu.monthlyReports.municipal.dta.pdf', $period),
+            route('lgu.monthlyReports.municipal.dta', $period),
+        );
+    } // end municipalDtaPreview
+
+    /**
+     * PDF of the Municipal Tourist Arrival Report — the same document as
+     * the preview, logged like the Excel download.
+     */
+    public function municipalDtaPdf(Request $request, string $period): Response
+    {
+        $objUser = $request->user();
+        $arrReport = $this->_availableMunicipalDtaReport($objUser, CarbonImmutable::createFromFormat('Y-m', $period)->startOfMonth());
+        $strMunicipality = preg_replace('/[^A-Za-z0-9]+/', '-', $arrReport['municipality']);
+
+        return DtaFormPdf::download(
+            DtaMunicipalReportExport::document($arrReport),
+            "Municipal-Tourist-Arrival-Report_{$strMunicipality}_{$period}",
+            $objUser,
+            'municipal_report',
+            $objUser->mun_id,
+            ['action' => 'export_dta2m', 'reference' => $arrReport['reference'], 'period' => $arrReport['period']->toDateString()],
+        );
+    } // end municipalDtaPdf
+
+    /**
+     * The month's DTA-2M data for the LGU's own municipality, official
+     * only when the municipal report is PTO-verified and its latest
+     * revision.
+     *
+     * @param  array<string, mixed>  $arrSummary  From _municipalSummary().
+     * @return array<string, mixed>
+     */
+    private function _municipalDtaReport(User $objUser, CarbonImmutable $dtMonth, array $arrSummary): array
+    {
+        return DtaMunicipalReportBuilder::build(
+            $this->_municipalReportData($objUser, $dtMonth, $arrSummary),
+            Municipality::query()->findOrFail($objUser->mun_id)->mun_name,
+            $dtMonth,
+            TourismAnalytics::isOfficialMunicipalReport($arrSummary['municipalReport']),
+        );
+    } // end _municipalDtaReport
+
+    /**
+     * As _municipalDtaReport(), for a download or preview: 422 when the
+     * month has no verified establishment reports to show.
+     *
+     * @return array<string, mixed>
+     */
+    private function _availableMunicipalDtaReport(User $objUser, CarbonImmutable $dtMonth): array
+    {
+        $arrSummary = $this->_municipalSummary($objUser, $dtMonth, $this->_establishmentRows($objUser, $dtMonth));
+        $arrReport = $this->_municipalDtaReport($objUser, $dtMonth, $arrSummary);
+
+        abort_if($arrReport['rows'] === [], 422, "There are no verified establishment reports for {$dtMonth->format('F Y')} yet.");
+
+        return $arrReport;
+    } // end _availableMunicipalDtaReport
+
+    /**
      * Manual Entry (Tourism Reports -> Manual Entry): the month's Manual/Paper
      * establishments and where each one's paper report stands — Not
      * encoded, Draft, or already in the review workflow. Online iTOUR
@@ -299,6 +441,7 @@ class MonthlyReportsController extends LguController
         $arrData = $objRequest->validate([
             'period_month' => ['required', 'date_format:Y-m'],
             'intent' => ['nullable', 'in:draft,preview'],
+            ManualReportForm::TOTAL_FIELD => ManualReportForm::totalRules(),
             ...ManualReportForm::rules(),
         ]);
 
@@ -314,7 +457,13 @@ class MonthlyReportsController extends LguController
             return back()->with('toast', "{$listing->lst_name} already has a report for {$dtmMonth->format('F Y')}.")->with('toast_tone', 'danger');
         }
 
-        $arrFigures = ManualReportForm::figures($arrData);
+        $arrBreakdownErrors = ManualReportForm::breakdownErrors($arrData, $objExisting);
+
+        if ($arrBreakdownErrors !== []) {
+            return back()->withInput()->withErrors($arrBreakdownErrors);
+        }
+
+        $arrFigures = ManualReportForm::figures($arrData, $objExisting);
 
         try {
             if ($objExisting) {
@@ -475,6 +624,19 @@ class MonthlyReportsController extends LguController
     } // end pdf
 
     /**
+     * Download DOT Form DTA-1 (Excel) of an establishment report in the
+     * LGU's own municipality (a cross-municipality attempt is refused and
+     * security-logged by the policy gate).
+     */
+    public function dtaOne(Request $request, MonthlyArrivalReport $monthlyArrivalReport): StreamedResponse
+    {
+        abort_unless($request->user()->can('view', $monthlyArrivalReport), 403);
+        abort_unless(DtaOneReportBuilder::isAvailableFor($monthlyArrivalReport), 422, DtaOneReportBuilder::UNAVAILABLE_MESSAGE);
+
+        return DtaOneReportExport::download($monthlyArrivalReport, $request->user());
+    } // end dtaOne
+
+    /**
      * Returns an establishment's submitted report For Correction. Remarks
      * are required and are shown to the establishment; the return (who,
      * when, why, old/new status) is recorded in operation_logs. The
@@ -555,6 +717,7 @@ class MonthlyReportsController extends LguController
             'originBreakdown' => $monthlyArrivalReport->originBreakdown(),
             'activeView' => $objRequest->query('view') === 'a4' ? 'a4' : 'details',
             'balanceErrors' => $arrBalanceErrors,
+            'dtaOneUrl' => DtaOneReportBuilder::isAvailableFor($monthlyArrivalReport) ? route('lgu.monthlyReports.dtaOne', $monthlyArrivalReport) : null,
         ]);
     }
 
@@ -577,6 +740,7 @@ class MonthlyReportsController extends LguController
 
         return $this->renderLgu($objRequest, 'lgu.monthly-reports.edit', 'reports.monthly', 'Correct Report', [
             'report' => $monthlyArrivalReport,
+            'fieldGroups' => ManualReportForm::groups(),
         ]);
     }
 
@@ -596,29 +760,25 @@ class MonthlyReportsController extends LguController
         );
 
         $arrData = $objRequest->validate([
-            'party_male' => ['required', 'integer', 'min:0'],
-            'party_female' => ['required', 'integer', 'min:0'],
-            'party_adults' => ['required', 'integer', 'min:0'],
-            'party_children' => ['required', 'integer', 'min:0'],
-            'party_seniors' => ['required', 'integer', 'min:0'],
-            'party_local' => ['required', 'integer', 'min:0'],
-            'party_foreign' => ['required', 'integer', 'min:0'],
+            ManualReportForm::TOTAL_FIELD => ManualReportForm::totalRules(),
+            ...ManualReportForm::rules(),
             'reason' => ['required', 'string', 'max:2000'],
         ]);
+
+        // A breakdown may be partial (the rest is Not Specified) but never
+        // larger than the reported total — the same rule as Manual Entry.
+        $arrBreakdownErrors = ManualReportForm::breakdownErrors($arrData, $monthlyArrivalReport);
+
+        if ($arrBreakdownErrors !== []) {
+            return back()->withInput()->withErrors($arrBreakdownErrors);
+        }
 
         $blnWasVerified = $monthlyArrivalReport->mar_status === MonthlyReportStatus::Verified;
         $arrBefore = $monthlyArrivalReport->getOriginal();
 
         try {
             $monthlyArrivalReport->update([
-                'mar_party_male' => $arrData['party_male'],
-                'mar_party_female' => $arrData['party_female'],
-                'mar_party_adults' => $arrData['party_adults'],
-                'mar_party_children' => $arrData['party_children'],
-                'mar_party_seniors' => $arrData['party_seniors'],
-                'mar_party_local' => $arrData['party_local'],
-                'mar_party_foreign' => $arrData['party_foreign'],
-                'mar_total_visitors' => $arrData['party_male'] + $arrData['party_female'],
+                ...ManualReportForm::figures($arrData, $monthlyArrivalReport),
                 ...($blnWasVerified ? ['mar_status' => MonthlyReportStatus::ForReview, 'mar_verified_by' => null, 'mar_verified_at' => null] : []),
             ]);
         } catch (\Throwable $objException) {

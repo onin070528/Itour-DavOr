@@ -20,6 +20,7 @@ use App\Models\OperationLog;
 use App\Models\SecurityLog;
 use App\Models\User;
 use App\Support\ManualReportForm;
+use App\Support\OfficialReportBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 
@@ -92,9 +93,10 @@ function manualEntryPayload(array $arrOverrides = []): array
 {
     return array_merge([
         'period_month' => '2026-09',
+        'total_visitors' => 100,
         'party_male' => 40, 'party_female' => 60,
         'party_adults' => 80, 'party_children' => 15, 'party_seniors' => 5,
-        'party_local' => 90, 'party_foreign' => 10,
+        'res_this_mun_total' => 50, 'res_other_prov_total' => 40, 'res_foreign_total' => 10,
     ], $arrOverrides);
 }
 
@@ -156,7 +158,10 @@ test('a paper report is saved as a Draft, previewed, submitted, then verified th
 
     test()->actingAs($objLgu)->get(route('lgu.monthlyReports.manualEntry', ['listing' => $objListing, 'period' => '2026-09']))
         ->assertOk()
-        ->assertSee('Provisional fields')
+        ->assertDontSee('Provisional fields')
+        ->assertSee('This City/Municipality')
+        ->assertSee('Foreign Country Residence')
+        ->assertSee('Grand Total by sex')
         ->assertSee('Save Draft')
         ->assertSee('Save &amp; Preview', false);
 
@@ -174,7 +179,7 @@ test('a paper report is saved as a Draft, previewed, submitted, then verified th
     expect(OperationLog::query()->where('opl_entity_type', 'monthly_arrival_report')->where('opl_entity_id', $objReport->mar_id)->where('opl_action', 'create')->value('usr_id'))->toBe($objLgu->usr_id);
 
     // Editing the draft updates the same report; Save & Preview opens the A4 preview.
-    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), [...manualEntryPayload(['party_male' => 50]), 'intent' => 'preview'])
+    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), [...manualEntryPayload(['total_visitors' => 110, 'party_male' => 50]), 'intent' => 'preview'])
         ->assertRedirect(route('lgu.monthlyReports.show', ['monthlyArrivalReport' => $objReport, 'view' => 'a4']));
     expect(MonthlyArrivalReport::query()->where('lst_id', $objListing->lst_id)->count())->toBe(1);
     expect($objReport->fresh()->mar_total_visitors)->toBe(110);
@@ -214,12 +219,16 @@ test('Manual Entry validates every paper-report field on the server', function (
     $objLgu = manualEntryLgu($objMati);
     $objListing = manualEntryEstablishment($objMati, 'Paper Inn');
 
-    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), manualEntryPayload(['party_male' => -1, 'party_foreign' => 'many']))
-        ->assertSessionHasErrors(['party_male', 'party_foreign']);
+    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), manualEntryPayload(['party_male' => -1, 'res_foreign_total' => 'many']))
+        ->assertSessionHasErrors(['party_male', 'res_foreign_total']);
 
+    // The reported total is required (DOT DTA-1); breakdown fields are not (D4).
     $arrMissing = manualEntryPayload();
-    unset($arrMissing['party_seniors']);
-    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), $arrMissing)->assertSessionHasErrors('party_seniors');
+    unset($arrMissing['total_visitors']);
+    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), $arrMissing)->assertSessionHasErrors('total_visitors');
+
+    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), manualEntryPayload(['total_visitors' => 90]))
+        ->assertSessionHasErrors(['party_male', 'party_adults', 'residence']);
 
     expect(MonthlyArrivalReport::query()->where('lst_id', $objListing->lst_id)->exists())->toBeFalse();
     expect(array_keys(ManualReportForm::rules()))->toBe(array_keys(ManualReportForm::fields()));
@@ -303,7 +312,7 @@ test('forged establishment, municipality, source, status, and submitter fields a
         'status' => MonthlyReportStatus::Verified->value,
         'submitted_by' => $objOtherUser->usr_id,
         'verified_by' => $objOtherUser->usr_id,
-        'total_visitors' => 999999,
+        'mar_total_visitors' => 999999,
     ]))->assertSessionHasNoErrors();
 
     $objReport = MonthlyArrivalReport::query()->sole();
@@ -384,4 +393,108 @@ test('the LGU sidebar has one Tourism Reports area with Monthly Reports, Municip
         ->assertSee(route('lgu.monthlyReports.index'), false)
         ->assertSee(route('lgu.monthlyReports.municipal'), false)
         ->assertSee(route('lgu.monthlyReports.manualEntry.index'), false);
+});
+
+// --- D4: incomplete paper breakdowns ---
+
+test('a paper report with an incomplete breakdown keeps its reported total and shows Not Specified on the official report', function () {
+    $objMati = manualEntryMunicipality('City of Mati', 'MATI');
+    $objLgu = manualEntryLgu($objMati);
+    $objListing = manualEntryEstablishment($objMati, 'Partial Paper Inn');
+
+    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), [
+        'period_month' => '2026-09',
+        'intent' => 'draft',
+        'total_visitors' => 50,
+        'party_male' => 20, 'party_female' => 10,
+        'res_this_mun_total' => 45,
+    ])->assertSessionHasNoErrors();
+
+    $objReport = MonthlyArrivalReport::query()->where('lst_id', $objListing->lst_id)->sole();
+    expect($objReport->only(['mar_total_visitors', 'mar_party_male', 'mar_party_female', 'mar_party_adults', 'mar_party_local', 'mar_party_foreign']))
+        ->toBe(['mar_total_visitors' => 50, 'mar_party_male' => 20, 'mar_party_female' => 10, 'mar_party_adults' => 0, 'mar_party_local' => 45, 'mar_party_foreign' => 0]);
+
+    $arrRow = OfficialReportBuilder::breakdownRows(collect([$objReport->load('listing.categoryRecord')]))->first();
+    expect(OfficialReportBuilder::validateColumnSums(collect([$arrRow])))->toBe([])
+        ->and(OfficialReportBuilder::unspecifiedCounts($arrRow))->toBe(['sex' => 20, 'age' => 50, 'residence' => 5]);
+
+    test()->actingAs($objLgu)->get(route('lgu.monthlyReports.preview', $objReport))
+        ->assertOk()
+        ->assertSee('<th>Not Specified</th>', false)
+        ->assertSee('<table class="report-table report-table--wide">', false);
+
+    test()->actingAs($objLgu)->get(route('lgu.monthlyReports.manualEntry', ['listing' => $objListing, 'period' => '2026-09']))
+        ->assertOk()
+        ->assertSee('name="total_visitors"', false)
+        ->assertSee('value="50"', false);
+});
+
+test('the paper breakdown rule is shared with the LGU correction form', function () {
+    expect(ManualReportForm::breakdownErrors(['total_visitors' => 10, 'party_male' => 6, 'party_female' => 3]))->toBe([])
+        ->and(ManualReportForm::breakdownErrors(['total_visitors' => 10, 'party_adults' => 8, 'party_children' => 3]))
+        ->toBe(['party_adults' => 'Adults + Children + Seniors (11) is more than the Total Visitors (10).'])
+        ->and(ManualReportForm::figures(['total_visitors' => 7, 'party_male' => 2]))
+        ->toMatchArray(['mar_total_visitors' => 7, 'mar_party_male' => 2, 'mar_party_female' => 0]);
+});
+
+// --- Manual Entry usability (QA Phase 2): presentation only, same rules and data ---
+
+test('Manual Entry lists every problem in an error summary linked to its box, and marks the boxes invalid', function () {
+    $objMati = manualEntryMunicipality('City of Mati', 'MATI');
+    $objLgu = manualEntryLgu($objMati);
+    $objListing = manualEntryEstablishment($objMati, 'Summary Inn');
+    $strFormUrl = route('lgu.monthlyReports.manualEntry', ['listing' => $objListing, 'period' => '2026-09']);
+
+    // A box that is not a whole number.
+    test()->actingAs($objLgu)->from($strFormUrl)
+        ->post(route('lgu.monthlyReports.manualEntry.store', $objListing), manualEntryPayload(['res_foreign_total' => 'many']))
+        ->assertRedirect($strFormUrl);
+
+    test()->actingAs($objLgu)->get($strFormUrl)
+        ->assertOk()
+        ->assertSee('data-error-summary', false)
+        ->assertSee('href="#res_foreign_total"', false)
+        ->assertSee('id="res_foreign_total-error"', false)
+        ->assertSee('aria-invalid="true"', false)
+        ->assertSee('data-breakdown-check', false);
+
+    // Breakdowns larger than the total: each message links to its section or box.
+    test()->actingAs($objLgu)->from($strFormUrl)
+        ->post(route('lgu.monthlyReports.manualEntry.store', $objListing), manualEntryPayload(['total_visitors' => 90]))
+        ->assertRedirect($strFormUrl);
+
+    test()->actingAs($objLgu)->get($strFormUrl)
+        ->assertOk()
+        ->assertSee('href="#residence-breakdown"', false)
+        ->assertSee('id="residence-breakdown"', false)
+        ->assertSee('href="#party_adults"', false)
+        ->assertSee('href="#party_male"', false);
+
+    expect(MonthlyArrivalReport::query()->where('lst_id', $objListing->lst_id)->exists())->toBeFalse();
+});
+
+test('Manual Entry keeps a blank box blank and an entered 0 as 0, with the same stored figures as before', function () {
+    $objMati = manualEntryMunicipality('City of Mati', 'MATI');
+    $objLgu = manualEntryLgu($objMati);
+    $objListing = manualEntryEstablishment($objMati, 'Blank Zero Inn');
+
+    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), [
+        'period_month' => '2026-09', 'intent' => 'draft', 'total_visitors' => 20,
+        'res_this_mun_male' => 0, 'res_this_mun_female' => 12, 'res_this_mun_total' => 12,
+        'res_foreign_total' => '',
+    ])->assertSessionHasNoErrors();
+
+    $objReport = MonthlyArrivalReport::query()->where('lst_id', $objListing->lst_id)->sole();
+    expect($objReport->mar_res_this_mun_male)->toBe(0);
+    expect($objReport->mar_res_this_mun_total)->toBe(12);
+    expect($objReport->mar_res_foreign_total)->toBeNull();
+    expect($objReport->mar_res_other_prov_male)->toBeNull();
+    expect($objReport->mar_total_visitors)->toBe(20);
+    expect($objReport->mar_status)->toBe(MonthlyReportStatus::Draft);
+
+    $strPage = test()->actingAs($objLgu)->get(route('lgu.monthlyReports.manualEntry', ['listing' => $objListing, 'period' => '2026-09']))->assertOk()->getContent();
+    expect($strPage)->toMatch('/id="res_this_mun_male"[^>]*value="0"/s');
+    expect($strPage)->toMatch('/id="res_foreign_total"[^>]*value=""/s');
+    expect($strPage)->toContain('Both buttons save a draft.');
+    expect($strPage)->toContain('data-button-label');
 });

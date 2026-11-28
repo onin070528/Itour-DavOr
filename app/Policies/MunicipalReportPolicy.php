@@ -34,14 +34,26 @@ class MunicipalReportPolicy
         };
     }
 
+    /**
+     * Verify (approve) — PTO only, and only while the report is pending
+     * review (MunicipalReport::isAwaitingPtoDecision()). The same rule
+     * hides the Verify button, so the page and the server never disagree.
+     */
     public function approve(User $user, MunicipalReport $municipalReport): bool
     {
-        return $user->usr_role === UserRole::PtoAdministrator;
+        return $user->usr_role === UserRole::PtoAdministrator
+            && $municipalReport->isAwaitingPtoDecision();
     }
 
+    /**
+     * Return for clarification — PTO only, under the same pending-review
+     * rule as approve(): a report already returned (or verified) cannot be
+     * returned again.
+     */
     public function return(User $user, MunicipalReport $municipalReport): bool
     {
-        return $user->usr_role === UserRole::PtoAdministrator;
+        return $user->usr_role === UserRole::PtoAdministrator
+            && $municipalReport->isAwaitingPtoDecision();
     }
 
     /**

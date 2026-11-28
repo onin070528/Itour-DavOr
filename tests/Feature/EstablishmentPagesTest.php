@@ -79,7 +79,7 @@ test('feedback and arrival records are limited to the account\'s own establishme
     ]);
 
     // Seed arrivals for Botanika (matching ArrivalSeeder data)
-    $botanikaListing->arrivals()->createMany([
+    $botanikaListing->arrivals()->forceCreateMany([
         [
             'arr_source' => 'staff',
             'arr_date' => '2026-08-22',
@@ -185,11 +185,11 @@ test('two establishments with the same display name do not see each other\'s arr
 
     $listingA->forceFill(['lst_reporting_mode' => ReportingMethod::OnlineItour])->save();
 
-    $listingA->arrivals()->create([
+    $listingA->arrivals()->forceCreate([
         'arr_source' => 'staff', 'arr_date' => '2026-08-22', 'arr_visitor_name' => 'Guest At A',
         'arr_party_male' => 1, 'arr_party_size' => 1, 'arr_status' => 'Recorded',
     ]);
-    $listingB->arrivals()->create([
+    $listingB->arrivals()->forceCreate([
         'arr_source' => 'staff', 'arr_date' => '2026-08-22', 'arr_visitor_name' => 'Guest At B',
         'arr_party_male' => 1, 'arr_party_size' => 1, 'arr_status' => 'Recorded',
     ]);

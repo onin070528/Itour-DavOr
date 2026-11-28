@@ -95,6 +95,11 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(300)->by($objRequest->ip());
         });
 
+        // Ori chatbot — keyed by IP, with room for a group on shared Wi-Fi.
+        RateLimiter::for('chatbot', function (Request $objRequest) {
+            return Limit::perMinute((int) config('chatbot.requests_per_minute'))->by($objRequest->ip());
+        });
+
         // Find Near Me (POST with the visitor's location) — its own limit,
         // keyed by IP only. The key never includes the submitted coordinates.
         RateLimiter::for('find-near-me', function (Request $objRequest) {

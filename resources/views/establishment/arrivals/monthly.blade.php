@@ -37,7 +37,14 @@
     <x-dashboard.page-header
         title="Monthly Reports"
         description="Prepare and send {{ $establishmentName }}'s monthly tourist-arrival reports, look back at past reports, and see your tourism statistics — all in one place."
-    />
+    >
+        <x-slot:actions>
+            <a href="{{ route('establishment.arrivals.officialReports') }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
+                <i class="ti ti-file-certificate" aria-hidden="true"></i>
+                Official DOT Reports
+            </a>
+        </x-slot:actions>
+    </x-dashboard.page-header>
 
     <form method="GET" action="{{ route('establishment.arrivals.monthly') }}" class="mt-6 flex flex-wrap items-end gap-3 rounded-md border border-sand-200 bg-sand-0 p-4">
         <input type="hidden" name="tab" value="{{ $activeTab }}" data-active-tab-input="tab">

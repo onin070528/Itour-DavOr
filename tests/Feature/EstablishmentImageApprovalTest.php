@@ -13,11 +13,14 @@ use App\Enums\ImageStatus;
 use App\Enums\UserRole;
 use App\Models\EstablishmentImage;
 use App\Models\Municipality;
+use App\Models\OperationLog;
 use App\Models\User;
 
 function establishmentImageFixture(array $overrides = []): EstablishmentImage
 {
-    $listing = establishmentImageListingFixture($overrides['listing_overrides'] ?? []);
+    // A submitted profile (FOR_LGU_REVIEW): the LGU decides on establishment
+    // photos only after the establishment sends its profile (QA D1).
+    $listing = establishmentImageListingFixture(['lst_status' => 'FOR_LGU_REVIEW', ...($overrides['listing_overrides'] ?? [])]);
     unset($overrides['listing_overrides']);
     $uploader = establishmentImageUserFixture($listing);
 
@@ -36,7 +39,7 @@ function establishmentImageFixture(array $overrides = []): EstablishmentImage
     ], $overrides));
 }
 
-test('an LGU can approve an establishment-sourced photo in its own municipality', function () {
+test('an LGU verifies an establishment-sourced photo in its own municipality, and only the PTO approval publishes it', function () {
     $mati = Municipality::query()->firstOrCreate(['mun_code' => 'MATI'], ['mun_name' => 'City of Mati']);
     $image = establishmentImageFixture(['listing_overrides' => ['lst_municipality' => 'City of Mati']]);
     $image->listing->update(['mun_id' => $mati->mun_id]);
@@ -46,9 +49,22 @@ test('an LGU can approve an establishment-sourced photo in its own municipality'
 
     $response->assertRedirect();
     $image->refresh();
+    // QA P2/P3: LGU verification is recorded apart from the PTO review.
+    expect($image->img_status->value)->toBe('PENDING');
+    expect($image->img_lgu_verified_by)->toBe($lgu->usr_id);
+    expect($image->img_lgu_verified_at)->not->toBeNull();
+    expect($image->img_reviewed_by)->toBeNull();
+    expect(OperationLog::query()->where('opl_entity_type', 'establishment_image')->where('opl_entity_id', $image->img_id)->where('opl_action', 'validate')->value('usr_id'))->toBe($lgu->usr_id);
+
+    // A second LGU decision is refused; the PTO publishes it.
+    test()->actingAs($lgu)->patch(route('lgu.images.approve', $image))->assertForbidden();
+    $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+    test()->actingAs($pto)->patch(route('pto.images.approve', $image))->assertRedirect();
+    $image->refresh();
     expect($image->img_status->value)->toBe('PUBLISHED');
-    expect($image->img_reviewed_by)->toBe($lgu->usr_id);
+    expect($image->img_reviewed_by)->toBe($pto->usr_id);
     expect($image->img_reviewed_at)->not->toBeNull();
+    expect($image->img_lgu_verified_by)->toBe($lgu->usr_id);
 });
 
 test('an LGU cannot approve its own upload — it always routes to PTO instead', function () {
@@ -144,6 +160,8 @@ test('approving a Replace request publishes the new image and archives the old o
     $listing->update(['mun_id' => $mati->mun_id]);
     $uploader = establishmentImageUserFixture($listing);
     $lgu = User::factory()->create(['usr_role' => UserRole::Lgu, 'mun_id' => $mati->mun_id]);
+    // The establishment submits its profile, so its photos reach the LGU (QA D1).
+    $listing->update(['lst_status' => 'FOR_LGU_REVIEW']);
 
     $oldImage = EstablishmentImage::query()->create([
         'lst_id' => $listing->lst_id,
@@ -162,6 +180,12 @@ test('approving a Replace request publishes the new image and archives the old o
     ]);
 
     test()->actingAs($lgu)->patch(route('lgu.images.approve', $replacement))->assertRedirect();
+    // QA P2: the LGU verifies; the old photo stays public until the PTO approves.
+    expect($replacement->fresh()->img_status->value)->toBe('PENDING');
+    expect($oldImage->fresh()->img_status->value)->toBe('PUBLISHED');
+
+    $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+    test()->actingAs($pto)->patch(route('pto.images.approve', $replacement))->assertRedirect();
 
     $replacement->refresh();
     $oldImage->refresh();

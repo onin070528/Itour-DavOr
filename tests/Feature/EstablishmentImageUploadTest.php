@@ -196,6 +196,38 @@ test('a duplicate photo (by processed hash) is rejected within the same establis
     expect(EstablishmentImage::query()->where('lst_id', $listing->lst_id)->count())->toBe(1);
 });
 
+test('a removed photo can be uploaded again, and the removed row is kept as history', function () {
+    $listing = establishmentImageListingFixture();
+    $user = establishmentImageUserFixture($listing);
+
+    test()->actingAs($user)->post(route('establishment.images.store'), [
+        'listing_id' => $listing->lst_id,
+        'photos' => [UploadedFile::fake()->image('beach.jpg', 1600, 1200)],
+        'ownership_declared' => '1',
+    ])->assertSessionHasNoErrors();
+
+    $removedImage = EstablishmentImage::query()->where('lst_id', $listing->lst_id)->sole();
+    test()->actingAs($user)->patch(route('establishment.images.remove', $removedImage))->assertSessionHasNoErrors();
+    expect($removedImage->fresh()->img_status->value)->toBe('ARCHIVED');
+
+    test()->actingAs($user)->post(route('establishment.images.store'), [
+        'listing_id' => $listing->lst_id,
+        'photos' => [UploadedFile::fake()->image('beach-again.jpg', 1600, 1200)],
+        'ownership_declared' => '1',
+    ])->assertSessionHasNoErrors();
+
+    $arrStatuses = EstablishmentImage::query()->where('lst_id', $listing->lst_id)->orderBy('img_id')->pluck('img_status')->map->value->all();
+    expect($arrStatuses)->toBe(['ARCHIVED', 'PENDING']);
+
+    // The re-uploaded photo is active again, so a third copy is still blocked.
+    test()->actingAs($user)->post(route('establishment.images.store'), [
+        'listing_id' => $listing->lst_id,
+        'photos' => [UploadedFile::fake()->image('beach-third.jpg', 1600, 1200)],
+        'ownership_declared' => '1',
+    ])->assertSessionHasErrors('photos');
+    expect(EstablishmentImage::query()->where('lst_id', $listing->lst_id)->count())->toBe(2);
+});
+
 test('uploading beyond the maximum live image count is rejected', function () {
     $listing = establishmentImageListingFixture();
     $user = establishmentImageUserFixture($listing);

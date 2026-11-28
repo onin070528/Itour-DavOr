@@ -44,6 +44,15 @@
         </div>
     </dl>
 
+    @if ($monthRow['approvedCount'] > 0)
+        <div class="mt-3 flex justify-end">
+            <a href="{{ route('pto.monthlyReports.dtaProvincial', ['period' => $monthRow['month']->format('Y-m')]) }}" class="inline-flex items-center gap-1.5 rounded-sm border border-sand-300 px-3 py-1.5 text-xs font-semibold text-sand-800 hover:border-primary-300">
+                <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+                Download Provincial Tourist Arrival Report (Excel)
+            </a>
+        </div>
+    @endif
+
     @if ($monthRow['visitorBreakdown'] && $monthRow['visitorBreakdown']['total'] > 0)
         @php($visitors = $monthRow['visitorBreakdown'])
         <div class="mt-4">
@@ -111,14 +120,14 @@
                             </form>
 
                             <details class="w-full">
-                                <summary class="inline-flex cursor-pointer items-center gap-1.5 rounded-sm border border-danger/30 px-3 py-1.5 text-xs font-semibold text-danger hover:bg-danger-bg">Return for Correction</summary>
+                                <summary class="btn-warning cursor-pointer gap-1.5 px-3 py-1.5 text-xs">Return for Correction</summary>
                                 <form method="POST" action="{{ route('pto.municipalReports.return', $report) }}" class="mt-2 flex flex-col gap-2">
                                     @csrf
                                     @method('PATCH')
                                     <label for="return-remarks-{{ $report->mrp_id }}" class="text-xs font-semibold text-sand-700">What should the LGU correct? <span class="text-danger" aria-hidden="true">*</span></label>
                                     <textarea id="return-remarks-{{ $report->mrp_id }}" name="remarks" rows="2" required maxlength="2000" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"></textarea>
                                     <div>
-                                        <button type="submit" class="rounded-sm bg-danger px-3 py-1.5 text-xs font-semibold text-sand-0 hover:opacity-90">Return to LGU</button>
+                                        <button type="submit" class="btn-warning bg-warning-bg px-3 py-1.5 text-xs">Return to LGU</button>
                                     </div>
                                 </form>
                             </details>

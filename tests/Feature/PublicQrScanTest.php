@@ -8,6 +8,7 @@
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
 
+use App\Enums\ArrivalStatus;
 use App\Enums\ReportingMethod;
 use App\Enums\UserRole;
 use App\Models\Arrival;
@@ -138,10 +139,10 @@ test('a filled honeypot field is rejected and saves no arrival', function () {
         'visitorContact' => '0912',
         'visitType' => 'Daytour',
         'website' => 'https://spam.example',
-        'male' => 1, 'adults' => 1, 'local' => 1, 'localOriginScope' => 'outside_province', 'localOriginPlace' => 'Davao del Sur',
+        'totalVisitors' => 1, 'submissionKey' => (string) Str::uuid(),
     ]);
 
-    $response->assertStatus(422);
+    $response->assertStatus(422)->assertJsonValidationErrors('website');
     expect(Arrival::query()->where('lst_id', $listing->lst_id)->count())->toBe(0);
 });
 
@@ -159,9 +160,8 @@ test('forged municipality and establishment ids cannot change QR arrival ownersh
         'visitorName' => 'Jane Doe',
         'visitorContact' => '0912',
         'visitType' => 'Daytour',
-        'male' => 1,
-        'adults' => 1,
-        'local' => 1, 'localOriginScope' => 'outside_province', 'localOriginPlace' => 'Davao del Sur',
+        'totalVisitors' => 1,
+        'submissionKey' => (string) Str::uuid(),
         'municipality_id' => $bagangaListing->mun_id,
         'establishment_id' => $bagangaListing->lst_id,
     ]);
@@ -178,7 +178,7 @@ test('forged municipality and establishment ids cannot change QR arrival ownersh
 test('turning a category QR switch off then on keeps old arrivals and re-enables the same QR code', function () {
     $category = qrScanCategoryFixture('Accommodation', true);
     $listing = qrScanListingFixture(['cat_id' => $category->cat_id]);
-    $listing->arrivals()->create([
+    $listing->arrivals()->forceCreate([
         'arr_source' => 'self_checkin', 'arr_date' => now()->toDateString(), 'arr_visitor_name' => 'Old Guest',
         'arr_visitor_contact' => '0900', 'arr_party_size' => 1, 'arr_status' => 'Recorded',
     ]);
@@ -267,27 +267,69 @@ test('an unknown check-in uuid is a 404 for both the form and the submit', funct
     ])->assertNotFound();
 });
 
-test('the form offers visit type, the headcount, and the Davao Oriental municipality picker', function () {
-    Municipality::query()->firstOrCreate(['mun_code' => 'CATEEL'], ['mun_name' => 'Cateel']);
+test('the form offers the total, visit type, and the DOT DTA-1 places of residence by Male / Female / Total', function () {
     $listing = qrScanListingFixture();
 
     test()->get(route('lgu.establishmentQr', ['establishment' => $listing->lst_uuid]))
         ->assertOk()
+        ->assertSee('Total Visitors')
+        ->assertSee('id="total-visitors"', false)
         ->assertSee('name="visitType" value="Daytour"', false)
         ->assertSee('name="visitType" value="Overnight"', false)
-        ->assertSee('How many are in your group?')
-        ->assertSee('Within Davao Oriental')
-        ->assertSee('<option value="Cateel">Cateel</option>', false);
+        ->assertSee('This City/Municipality (City of Mati)')
+        ->assertSee('Other City/Municipality in Davao Oriental')
+        ->assertSee('Other Province (Philippines)')
+        ->assertSee('Foreign Country Residence')
+        ->assertSee("x-model=\"residence['other_prov'].female\"", false)
+        ->assertSee("x-model=\"residence['other_prov'].total\"", false)
+        ->assertDontSee('Age groups');
 });
+
+test('a QR check-in keeps a 0 as zero and a blank as not specified, and counts a blank group Total from Male + Female', function () {
+    $listing = qrScanListingFixture();
+
+    test()->postJson(route('checkin.store', $listing->lst_uuid), [
+        'visitorName' => 'Ana Cruz', 'visitorContact' => '0917 222 3333', 'visitType' => 'Daytour',
+        'totalVisitors' => 5, 'submissionKey' => (string) Str::uuid(),
+        'residence' => ['this_mun' => ['male' => 2, 'female' => 0, 'total' => null], 'other_mun' => ['male' => null, 'female' => null, 'total' => null]],
+    ])->assertOk();
+
+    $arrival = Arrival::query()->where('lst_id', $listing->lst_id)->sole();
+    expect($arrival->arr_res_this_mun_male)->toBe(2)
+        ->and($arrival->arr_res_this_mun_female)->toBe(0)
+        ->and($arrival->arr_res_this_mun_total)->toBe(2)
+        ->and($arrival->arr_res_other_mun_total)->toBeNull()
+        ->and($arrival->arr_res_foreign_total)->toBeNull()
+        ->and($arrival->arr_party_male)->toBe(2)
+        ->and($arrival->arr_party_female)->toBe(0)
+        ->and($arrival->arr_party_size)->toBe(5)
+        ->and($arrival->arr_status)->toBe(ArrivalStatus::Pending);
+});
+
+test('a QR check-in whose breakdown exceeds the total is rejected and saves nothing', function (array $arrResidence, string $strErrorKey) {
+    $listing = qrScanListingFixture();
+
+    test()->postJson(route('checkin.store', $listing->lst_uuid), [
+        'visitorName' => 'Ana Cruz', 'visitorContact' => '0917 222 3333', 'visitType' => 'Daytour',
+        'totalVisitors' => 2, 'submissionKey' => (string) Str::uuid(), 'residence' => $arrResidence,
+    ])->assertStatus(422)->assertJsonValidationErrors($strErrorKey);
+
+    expect(Arrival::query()->where('lst_id', $listing->lst_id)->count())->toBe(0);
+})->with([
+    'residence above the total' => [['foreign' => ['total' => 4]], 'residence'],
+    'Male + Female above the group Total' => [['this_mun' => ['male' => 2, 'female' => 1, 'total' => 2]], 'residence.this_mun.total'],
+]);
 
 test('a valid QR check-in saves exactly one self-checkin row with today\'s date, visit type, contact, and no encoder', function () {
     $listing = qrScanListingFixture();
 
     test()->postJson(route('checkin.store', $listing->lst_uuid), [
         'visitorName' => 'Maria Santos', 'visitorContact' => '0917 000 1111', 'visitType' => 'Overnight',
-        'male' => 1, 'female' => 2, 'adults' => 2, 'children' => 1, 'local' => 2, 'localOriginScope' => 'outside_province', 'localOriginPlace' => 'Davao del Sur', 'foreign' => 1,
+        'totalVisitors' => 3, 'submissionKey' => (string) Str::uuid(),
+        'residence' => ['this_mun' => ['male' => 1, 'female' => 1], 'foreign' => ['female' => 1]],
+        'adults' => 2, 'children' => 1,
         'foreignCountry' => 'Japan',
-    ])->assertOk()->assertJson(['message' => 'Registration submitted.']);
+    ])->assertOk()->assertJson(['message' => 'Registration submitted.', 'duplicate' => false]);
 
     $arrival = Arrival::query()->where('lst_id', $listing->lst_id)->sole();
     expect($arrival->arr_source->value)->toBe('self_checkin');
@@ -297,6 +339,7 @@ test('a valid QR check-in saves exactly one self-checkin row with today\'s date,
     expect($arrival->arr_visitor_contact)->toBe('0917 000 1111');
     expect($arrival->arr_party_size)->toBe(3);
     expect($arrival->recorded_by)->toBeNull();
+    expect($arrival->arr_status)->toBe(ArrivalStatus::Pending);
 });
 
 test('the QR check-in requires a visit type and a contact number (the name is optional), and saves nothing without them', function () {
@@ -316,13 +359,13 @@ test('the QR check-in requires a visit type and a contact number (the name is op
 
 test('the public check-in submit is rate limited per visitor and establishment', function () {
     $listing = qrScanListingFixture();
-    $arrPayload = ['visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour', 'male' => 1, 'adults' => 1, 'local' => 1, 'localOriginScope' => 'outside_province', 'localOriginPlace' => 'Davao del Sur'];
+    $fnPayload = fn () => ['visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour', 'totalVisitors' => 1, 'submissionKey' => (string) Str::uuid()];
 
     for ($intAttempt = 1; $intAttempt <= 10; $intAttempt++) {
-        test()->postJson(route('checkin.store', $listing->lst_uuid), $arrPayload)->assertOk();
+        test()->postJson(route('checkin.store', $listing->lst_uuid), $fnPayload())->assertOk();
     }
 
-    test()->postJson(route('checkin.store', $listing->lst_uuid), $arrPayload)->assertStatus(429);
+    test()->postJson(route('checkin.store', $listing->lst_uuid), $fnPayload())->assertStatus(429);
     expect(Arrival::query()->where('lst_id', $listing->lst_id)->count())->toBe(10);
 });
 
@@ -337,7 +380,7 @@ test('end to end: the QR on the poster leads to the form, and a submitted check-
 
     test()->postJson(route('checkin.store', $listing->lst_uuid), [
         'visitorName' => 'Phone Scan Visitor', 'visitorContact' => '0912', 'visitType' => 'Daytour',
-        'female' => 1, 'adults' => 1, 'local' => 1, 'localOriginScope' => 'outside_province', 'localOriginPlace' => 'Davao del Sur',
+        'totalVisitors' => 1, 'submissionKey' => (string) Str::uuid(),
     ])->assertOk();
 
     test()->actingAs($owner)->get(route('establishment.arrivals.index'))

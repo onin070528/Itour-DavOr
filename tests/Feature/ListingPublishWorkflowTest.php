@@ -188,7 +188,7 @@ test('a listing already decided elsewhere is handled gracefully, not silently ov
     expect($listing->fresh()->lst_status)->toBe('DRAFT');
 });
 
-test('an establishment cannot edit its own live listing — only DRAFT/UNPUBLISHED are editable (Profile/Photos merge)', function () {
+test('an establishment edit to its own live listing is held for review, never applied to the live listing (QA D2)', function () {
     $mati = Municipality::query()->firstOrCreate(['mun_code' => 'MATI'], ['mun_name' => 'City of Mati']);
     $listing = publishWorkflowListingFixture(['lst_municipality' => 'City of Mati', 'lst_status' => 'PUBLISHED']);
     $listing->update(['mun_id' => $mati->mun_id]);
@@ -200,8 +200,12 @@ test('an establishment cannot edit its own live listing — only DRAFT/UNPUBLISH
         'address' => 'Updated Barangay',
         'phone' => '09170000000',
         'hours' => '9am-5pm',
-    ])->assertForbidden();
+    ])->assertRedirect();
 
-    expect($listing->fresh()->lst_barangay)->not->toBe('Updated Barangay');
+    $listing->refresh();
+    expect($listing->lst_barangay)->not->toBe('Updated Barangay')
+        ->and($listing->lst_contact_phone)->not->toBe('09170000000')
+        ->and($listing->lst_pending_changes)->toMatchArray(['lst_barangay' => 'Updated Barangay', 'lst_contact_phone' => '09170000000', 'lst_hours' => '9am-5pm'])
+        ->and($listing->lst_pending_stage)->toBe('ESTABLISHMENT');
     test()->get(route('explore'))->assertSee($listing->lst_name);
 });

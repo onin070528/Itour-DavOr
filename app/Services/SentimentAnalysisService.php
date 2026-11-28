@@ -34,11 +34,13 @@ class SentimentAnalysisService
      *
      *     S > 0 -> Positive, S = 0 -> Neutral, S < 0 -> Negative
      *
-     * Negation rule (window of one token): when the word right before a
-     * lexicon word is a negator (FeedbackTextTokenizer::NEGATORS), that
-     * word counts with the opposite polarity — "not good" adds 1 to N,
-     * "not crowded" adds 1 to P. Only the immediately preceding token is
-     * checked, so "not very good" still counts "good" as positive.
+     * Negation rule: when a negator (FeedbackTextTokenizer::NEGATORS)
+     * comes right before a lexicon word — or right before up to two
+     * intensifiers in front of it (FeedbackTextTokenizer::INTENSIFIERS) —
+     * that word counts with the opposite polarity: "not good" and "not very
+     * good" add 1 to N, "not crowded" and "not so bad" add 1 to P. The
+     * negator and intensifiers carry no polarity themselves but count in T.
+     * Any other word in between ends the negation ("not only clean").
      *
      * When T = 0 (nothing left after normalization) there is no division:
      * the score and classification are null, and the caller marks the
@@ -71,9 +73,13 @@ class SentimentAnalysisService
                 continue;
             }
 
-            $blnIsNegated = $intIndex > 0 && $this->objTokenizer->isNegator($arrTokens[$intIndex - 1]);
+            $intNegatorPosition = $this->objTokenizer->negatorPositionFor($arrTokens, $intIndex);
+            $blnIsNegated = $intNegatorPosition !== null;
             $blnCountsAsPositive = ($strPolarity === SentimentLexicon::POLARITY_POSITIVE) !== $blnIsNegated;
-            $strMatchedTerm = $blnIsNegated ? $arrTokens[$intIndex - 1].' '.$strToken : $strToken;
+            // The matched term shows the whole negated phrase, e.g. "not very clean".
+            $strMatchedTerm = $blnIsNegated
+                ? implode(' ', array_slice($arrTokens, $intNegatorPosition, $intIndex - $intNegatorPosition + 1))
+                : $strToken;
 
             if ($blnCountsAsPositive) {
                 $arrPositiveTerms[] = $strMatchedTerm;
