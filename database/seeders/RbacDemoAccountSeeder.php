@@ -230,7 +230,7 @@ class RbacDemoAccountSeeder extends Seeder
         $objMatiEstablishment = Listing::query()->updateOrCreate(
             ['lst_slug' => 'itour-demo-establishment-mati'],
             [
-                'lst_name' => 'iTOUR Demo Establishment (Mati)',
+                'lst_name' => 'MVN Sands Beach Resort',
                 'lst_category' => 'accommodation',
                 'lst_municipality' => 'City of Mati',
                 'cat_id' => $intAccommodationCategoryId,
@@ -264,7 +264,7 @@ class RbacDemoAccountSeeder extends Seeder
         User::query()->updateOrCreate(
             ['usr_email' => 'tourism@itourdavor.gov.ph'],
             [
-                'usr_name' => 'iTOUR PTO Demo Account',
+                'usr_name' => 'Provincial Tourism Office',
                 'usr_password' => $strPassword,
                 'usr_email_verified_at' => now(),
                 'usr_role' => UserRole::PtoAdministrator,
@@ -279,7 +279,7 @@ class RbacDemoAccountSeeder extends Seeder
         User::query()->updateOrCreate(
             ['usr_email' => 'establishments@itourdavor.gov.ph'],
             [
-                'usr_name' => 'iTOUR Establishment Demo Account',
+                'usr_name' => 'MVN Sands Beach Resort',
                 'usr_password' => $strPassword,
                 'usr_email_verified_at' => now(),
                 'usr_role' => UserRole::Establishment,

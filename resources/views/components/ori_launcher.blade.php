@@ -18,6 +18,10 @@
     (a null getElementById lookup there is a harmless no-op) until the
     behavior sub-stage replaces it properly.
 --}}
+{{-- ori-launcher-wrap is the fixed, draggable container (see
+     resources/js/ori_widget.js); the hide control sits beside the launcher
+     button, never inside it (a button cannot contain a button). --}}
+<div id="ori-launcher-wrap" class="ori-launcher-wrap group touch-none select-none">
 <button
     type="button"
     id="chatbot-toggle"
@@ -46,3 +50,8 @@
         </picture>
     </span>
 </button>
+
+    <button type="button" id="ori-launcher-hide" class="ori-launcher-wrap__hide" aria-label="Hide Ori" title="Hide Ori">
+        <i class="ti ti-x" aria-hidden="true"></i>
+    </button>
+</div>

@@ -17,10 +17,10 @@
     };
 @endphp
 
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('pto.settings')">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('pto.settings')" :breadcrumb="['Provincial Tourism Admin', 'Dashboard']">
     <x-dashboard.page-header
-        title="Tourism Monitoring Dashboard"
-        description="Verified tourist arrivals, visitation statistics, and reporting status across the municipalities of Davao Oriental."
+        title="Provincial Tourism Dashboard"
+        description="Tourist arrivals, destinations, establishments, and tourist experience across Davao Oriental."
     />
 
     {{-- Filters: every section below respects these, applied server-side.
@@ -76,7 +76,7 @@
     </form>
 
     {{-- KPI Summary --}}
-    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div data-tour="dashboard-overview" class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         @foreach ($kpis as $card)
             <x-dashboard.kpi-card :label="$card['label']" :value="$card['value']" :delta="$card['delta']" :tone="$card['tone']" :href="$card['href'] ?? null" />
         @endforeach

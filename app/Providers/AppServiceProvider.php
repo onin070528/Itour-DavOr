@@ -106,6 +106,11 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute((int) config('tourism_directory.nearby.find_near_me_per_minute'))->by($objRequest->ip());
         });
 
+        // Landing page weather — public GET, keyed by IP only.
+        RateLimiter::for('weather', function (Request $objRequest) {
+            return Limit::perMinute((int) config('tourism_directory.weather.requests_per_minute'))->by($objRequest->ip());
+        });
+
         // Public tourist feedback (Objective 4) — no account, so keyed by IP.
         // The hourly limit counts only completed submissions (the redirect
         // to the thank-you page), so a tourist correcting a typo is never

@@ -23,11 +23,7 @@ use App\Exports\OfficialReportExport;
 use App\Models\Municipality;
 use App\Models\MunicipalReport;
 use App\Models\OperationLog;
-<<<<<<< HEAD
-use App\Support\Notifier;
-=======
 use App\Support\DtaMunicipalReportBuilder;
->>>>>>> 3a57f5ab2ac4dea2b0c1b38d0ee452a6f0b2864c
 use App\Support\OfficialReportBuilder;
 use App\Support\OperationLogger;
 use App\Support\TourismAnalytics;

@@ -8,12 +8,13 @@
 @php
     $trendLabels = ['week' => 'This Week', 'month' => 'This Month', 'year' => 'This Year'];
     $sentimentTotal = array_sum($sentiment);
+    $strDashboardTitle = $municipality === 'City of Mati' ? 'City Tourism Dashboard' : 'Municipal Tourism Dashboard';
     $positivePct = $sentimentTotal ? round(($sentiment['positive'] / $sentimentTotal) * 100) : 0;
 @endphp
 
 <x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')">
     <x-dashboard.page-header
-        title="Municipal Tourism Dashboard"
+        title="{{ $strDashboardTitle }}"
         description="Tourist arrivals, destinations, establishments, and tourist experience for {{ $municipality }}."
     >
         <x-slot:actions>
@@ -29,7 +30,7 @@
     </x-dashboard.page-header>
 
     {{-- Summary Cards --}}
-    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div data-tour="dashboard-overview" class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         @foreach ($summary as $card)
             <x-dashboard.kpi-card :label="$card['label']" :value="$card['value']" :delta="$card['delta']" :tone="$card['tone']" />
         @endforeach

@@ -39,11 +39,7 @@ class ImagePolicy
             // or a live one whose change request is still with the
             // establishment (Listing::isEditableByEstablishment()).
             UserRole::Establishment => $objUser->lst_id === $objListing->lst_id
-<<<<<<< HEAD
-                && $this->isEstablishmentEditWindowOpen($objListing),
-=======
                 && $objListing->isEditableByEstablishment(),
->>>>>>> 3a57f5ab2ac4dea2b0c1b38d0ee452a6f0b2864c
             UserRole::Lgu => $objUser->mun_id !== null
                 && $objUser->mun_id === $objListing->mun_id
                 && ! $objListing->isManagedByPto(),
@@ -151,11 +147,7 @@ class ImagePolicy
             // is unaffected. An LGU never manages a PTO-managed
             // destination's photos (Objective 3, D10).
             UserRole::Establishment => $objUser->lst_id === $objListing->lst_id
-<<<<<<< HEAD
-                && $this->isEstablishmentEditWindowOpen($objListing),
-=======
                 && in_array($objListing->lst_status, Listing::UNSUBMITTED_STATUSES, true),
->>>>>>> 3a57f5ab2ac4dea2b0c1b38d0ee452a6f0b2864c
             UserRole::Lgu => $objUser->mun_id !== null
                 && $objUser->mun_id === $objListing->mun_id
                 && ! $objListing->isManagedByPto(),

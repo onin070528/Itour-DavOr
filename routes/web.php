@@ -55,10 +55,12 @@ use App\Http\Controllers\Pto\UsersController as PtoUsersController;
 use App\Http\Controllers\QrCodeController;
 use App\Http\Controllers\ReportVerificationController;
 use App\Http\Controllers\TouristFeedbackController;
+use App\Http\Controllers\WeatherController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [LandingController::class, 'index'])->name('home');
 Route::get('/explore', [ExploreController::class, 'index'])->name('explore');
+Route::get('/weather', [WeatherController::class, 'index'])->middleware('throttle:weather')->name('weather.index');
 Route::get('/nearby', [LandingController::class, 'nearby'])->middleware('throttle:public-directory')->name('nearby');
 // Find Near Me: POST + JSON body so the visitor's coordinates never appear in a URL.
 Route::post('/chatbot', [ChatbotController::class, 'ask'])->middleware('throttle:chatbot')->name('chatbot.ask');

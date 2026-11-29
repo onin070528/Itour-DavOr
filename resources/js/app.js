@@ -1,6 +1,8 @@
 import { registerSW } from 'virtual:pwa-register';
 import { initFindNearMe, requestCurrentPosition, requestNearbyPlaces } from './find_near_me';
 import { initTouristFeedbackForm } from './tourist_feedback_form';
+import { initOriWidget } from './ori_widget';
+import { initWeatherChip } from './weather_chip';
 
 // Registers the service worker configured in vite.config.js (VitePWA) —
 // offline caching for the public Hotlines page only (see its runtimeCaching
@@ -19,6 +21,8 @@ document.addEventListener('DOMContentLoaded', () => {
     initListingDetailsModal();
     initExperiencesExploreAll();
     initChatbot();
+    initOriWidget();
+    initWeatherChip();
     initHeroCarousel();
     initTouristFeedbackForm();
 });
