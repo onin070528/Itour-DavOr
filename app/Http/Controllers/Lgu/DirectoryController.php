@@ -20,7 +20,6 @@ use App\Services\AttractionRecordService;
 use App\Services\ListingPublishWorkflow;
 use App\Support\BusinessHours;
 use App\Support\LguMockData;
-use App\Support\OperationLogger;
 use App\Support\TourismCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -65,8 +64,10 @@ class DirectoryController extends LguController
             'barangay' => ['required', 'string', Rule::in(TourismCatalog::barangaysFor($strMunicipality))],
         ]);
 
+        // Unprefixed keys, as AttractionRecordService::FIELDS expects. The
+        // locked office replaces any submitted contactOffice value.
         $arrFields = $this->validatedDestinationFields($objRequest);
-        $arrFields['lst_contact_office'] = TourismCatalog::tourismOfficeName($strMunicipality);
+        $arrFields['contact_office'] = TourismCatalog::tourismOfficeName($strMunicipality);
 
         return [...$arrFields, ...$this->_validatedOptionalDestinationFields($objRequest)];
     }
@@ -100,21 +101,19 @@ class DirectoryController extends LguController
         }
 
         if ($objRequest->has('website')) {
-            $arrFields['lst_website'] = $arrData['website'] ?? null;
+            $arrFields['website'] = $arrData['website'] ?? null;
         }
 
         if ($objRequest->has('hoursOpen')) {
-            $arrFields['lst_hours'] = BusinessHours::format($arrData['hoursDays'] ?? null, $arrData['hoursOpen'] ?? null, $arrData['hoursClose'] ?? null);
+            $arrFields['hours'] = BusinessHours::format($arrData['hoursDays'] ?? null, $arrData['hoursOpen'] ?? null, $arrData['hoursClose'] ?? null);
         }
 
         return $arrFields;
     }
 
-    public function storeDestination(Request $objRequest): RedirectResponse
+    public function storeDestination(Request $objRequest, AttractionRecordService $objRecords): RedirectResponse
     {
         $arrFields = $this->_validatedLguDestinationFields($objRequest);
-        $objLgu = $objRequest->user();
-        $objMunicipality = $objLgu->usr_organization_subtitle;
 
         try {
             $objListing = $objRecords->create($objRequest->user(), $arrFields);

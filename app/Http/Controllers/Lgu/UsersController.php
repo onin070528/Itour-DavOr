@@ -124,16 +124,22 @@ class UsersController extends LguController
         ]);
     }
 
+    /**
+     * Edit Account: changes only the account holder's name and sign-in
+     * email. Role, mun_id, lst_id, and status are never accepted from this
+     * endpoint, and the linked establishment is not edited here.
+     */
     public function update(Request $objRequest, User $user): RedirectResponse
     {
         abort_unless($objRequest->user()->can('update', $user), 403);
 
-        // Role, mun_id, lst_id, and status are never
-        // accepted from this endpoint.
-        $objListing = $user->establishment;
-        $blnDestination = $objListing?->lst_category === 'destinations';
-        $arrData = $this->validatedEstablishmentFields($objRequest, Rule::unique('tbl_users', 'usr_email')->ignore($user), $blnDestination);
-        $arrBefore = $objListing?->getOriginal();
+        $arrData = $objRequest->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('tbl_users', 'usr_email')->ignore($user)],
+        ]);
+
+        // The account's own values before the change, for the audit diff.
+        $arrBefore = $user->getOriginal();
 
         try {
             $user->update([
@@ -149,7 +155,7 @@ class UsersController extends LguController
         // OperationLogger::diff() masks the email in the log.
         OperationLogger::updated($objRequest->user(), 'user', $user->usr_id, $user->mun_id, $user->lst_id, OperationLogger::diff($arrBefore, $user));
 
-        return back()->with('toast', $blnDestination ? 'Destination information saved.' : 'Establishment information saved.');
+        return back()->with('toast', 'Account saved.');
     }
 
     /**

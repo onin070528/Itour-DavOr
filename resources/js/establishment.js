@@ -76,16 +76,7 @@ function initQrActions() {
  */
 function arrivalForm(config) {
     return {
-        actionUrl,
-        date: defaultDate,
-        leadVisitorName: '',
-        visitorContact: '',
-        remarks: '',
-        visitType: 'Daytour',
-        localOriginScope: '',
-        localOriginMunicipality: '',
-        localOriginPlace: '',
-        foreignCountry: '',
+        today: config.defaultDate,
         submitting: false,
         submitted: false,
         serverError: '',
@@ -256,11 +247,14 @@ function arrivalForm(config) {
                 // No date: the server records the check-in for today.
                 body.visitorName = this.leadVisitorName.trim();
                 body.visitorContact = this.visitorContact.trim();
+                body.remarks = this.remarks.trim() || null;
                 body.website = this.website;
                 body.submissionKey = this.submissionKey;
             } else {
                 body.date = this.date;
                 body.visitorName = this.leadVisitorName;
+                body.visitorContact = this.visitorContact.trim() || null;
+                body.remarks = this.remarks.trim() || null;
 
                 if (config.isEdit) body.reason = this.reason.trim() || null;
                 else body.submissionKey = this.submissionKey;
@@ -298,35 +292,10 @@ function arrivalForm(config) {
             window.scrollTo({ top: 0, behavior: 'smooth' });
         },
 
-        // Local guests need within/outside Davao Oriental plus the
-        // municipality or home province; foreign guests need their home
-        // country. Returns the message, or '' when the origin is complete.
-        originMissing() {
-            if (this.localTotal > 0) {
-                if (!this.localOriginScope) return 'Please tell us whether the local guests are from within or outside Davao Oriental.';
-                if (!this.originPlace()) {
-                    return this.localOriginScope === 'within_province'
-                        ? 'Please choose the municipality or city the local guests are from.'
-                        : 'Please enter the home province of the local guests.';
-                }
-            }
-            if (this.foreignTotal > 0 && !this.foreignCountry.trim()) {
-                return 'Please enter the home country of the foreign guests.';
-            }
-            return '';
-        },
-
         async submit() {
             if (this.submitting || this.submitted) return;
             if (this.problems.length) {
                 this.notify(this.problems[0], 'danger');
-                return;
-            }
-
-            // Where the group is from is required for every non-empty part of it.
-            const originError = this.originMissing();
-            if (originError) {
-                window.dispatchEvent(new CustomEvent('itour:toast', { detail: { message: originError, tone: 'danger' } }));
                 return;
             }
 
@@ -342,18 +311,9 @@ function arrivalForm(config) {
                         Accept: 'application/json',
                         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
                     },
-                    body: JSON.stringify({
-                        date: this.date,
-                        visitorName: this.leadVisitorName,
-                        visitorContact: this.visitorContact,
-                        remarks: this.remarks,
-                        visitType: this.visitType,
-                        localOriginScope: this.localTotal > 0 ? (this.localOriginScope || null) : null,
-                        localOriginPlace: this.originPlace(),
-                        foreignCountry: this.foreignTotal > 0 ? this.foreignCountry : null,
-                        ...this.sums(),
-                    }),
+                    body: JSON.stringify(this.payload()),
                 });
+                const body = await response.json().catch(() => ({}));
 
                 if (!response.ok) {
                     const firstError = body.errors ? Object.values(body.errors)[0]?.[0] : body.message;
@@ -369,18 +329,16 @@ function arrivalForm(config) {
                     return;
                 }
 
-                window.dispatchEvent(new CustomEvent('itour:toast', { detail: { message: 'Arrival recorded.', tone: 'success' } }));
+                if (config.isPublic) {
+                    const total = this.totalNumber;
+                    this.successSummary = `${total} ${total === 1 ? 'person' : 'people'} · ${this.visitType === 'Overnight' ? 'Overnight' : 'Day Tour'}`;
+                    this.submitted = true;
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    return;
+                }
 
-                this.leadVisitorName = '';
-                this.visitorContact = '';
-                this.remarks = '';
-                this.visitType = 'Daytour';
-                this.localOriginScope = '';
-                this.localOriginMunicipality = '';
-                this.localOriginPlace = '';
-                this.foreignCountry = '';
-                this.date = defaultDate;
-                this.guests = emptyGuestMatrix();
+                this.toast(body.message || 'Arrival recorded.', body.duplicate ? 'neutral' : 'success');
+                this.reset();
             } catch {
                 this.notify(config.isPublic ? "Couldn't submit your registration — please check your connection and try again." : failure, 'danger');
             } finally {

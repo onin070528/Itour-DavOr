@@ -81,6 +81,7 @@
                         'total' => '',
                         'leadVisitorName' => '',
                         'visitorContact' => '',
+                        'remarks' => '',
                         'website' => '',
                         'residence' => $initialResidence,
                         'originProvince' => '',
@@ -147,144 +148,15 @@
                         </div>
                     </fieldset>
 
-<<<<<<< HEAD
-                    {{-- 2. Group headcount — the main section. A Local/Foreign x
-                         Male/Female x Age-group matrix (12 counters); the JS
-                         rolls it up into the 7 flat totals the backend saves. --}}
-                    <div class="rounded-md border-2 border-primary-700 bg-sand-0 p-4 shadow-sm">
-                        <div class="flex items-start justify-between gap-3">
-                            <div>
-                                <h2 class="font-display text-base font-bold text-sand-900">How many are in your group?</h2>
-                                <p class="mt-0.5 text-xs text-sand-500">Count everyone, <b>including yourself</b>.</p>
-                            </div>
-                            <p class="shrink-0 rounded-md bg-primary-100 px-3 py-1.5 text-center leading-none">
-                                <span id="qr-total-value" class="block font-display text-2xl font-extrabold text-primary-900">0</span>
-                                <span class="text-[10px] font-semibold tracking-wide text-primary-700 uppercase">People</span>
-                            </p>
-                        </div>
-
-                        @foreach ([
-                            ['key' => 'local', 'icon' => 'ti-home', 'label' => 'Local / Domestic', 'caption' => 'Living in the Philippines'],
-                            ['key' => 'foreign', 'icon' => 'ti-world', 'label' => 'Foreign', 'caption' => 'Living outside the Philippines'],
-                        ] as $group)
-                            <div class="mt-4">
-                                <div class="flex items-center justify-between">
-                                    <p class="flex items-center gap-1.5 text-sm font-bold text-sand-900">
-                                        <i class="ti {{ $group['icon'] }} text-base text-primary-700" aria-hidden="true"></i>
-                                        {{ $group['label'] }}
-                                        <span class="text-[11px] font-normal text-sand-500">· {{ $group['caption'] }}</span>
-                                    </p>
-                                    <span class="rounded-sm bg-sand-100 px-2 py-0.5 text-xs font-bold text-sand-700"><span id="qr-{{ $group['key'] }}-value">0</span></span>
-                                </div>
-
-                                <div class="mt-2 overflow-hidden rounded-sm border border-sand-200">
-                                    <div class="grid grid-cols-[1fr_auto_auto] bg-sand-100 text-[10px] font-semibold tracking-wide text-sand-500 uppercase">
-                                        <span class="px-3 py-1.5">Age Group</span>
-                                        <span class="w-[6.5rem] border-l border-sand-200 py-1.5 text-center">Male</span>
-                                        <span class="w-[6.5rem] border-l border-sand-200 py-1.5 text-center">Female</span>
-                                    </div>
-
-                                    @foreach ([
-                                        ['key' => 'adults', 'label' => 'Adults', 'caption' => '18 to 59'],
-                                        ['key' => 'children', 'label' => 'Kids', 'caption' => 'Under 18'],
-                                        ['key' => 'seniors', 'label' => 'Seniors', 'caption' => '60 & above'],
-                                    ] as $row)
-                                        <div class="grid grid-cols-[1fr_auto_auto] items-center border-t border-sand-200">
-                                            <div class="px-3 py-2 leading-tight">
-                                                <p class="text-xs font-semibold text-sand-900">{{ $row['label'] }}</p>
-                                                <p class="text-[10px] text-sand-500">{{ $row['caption'] }}</p>
-                                            </div>
-                                            <div class="flex w-[6.5rem] justify-center border-l border-sand-200 py-2">
-                                                <x-lgu.qr-counter
-                                                    compact
-                                                    name="{{ $group['key'] }}-male-{{ $row['key'] }}"
-                                                    label="{{ $row['label'] }} ({{ $row['caption'] }}) · Male · {{ $group['label'] }}"
-                                                />
-                                            </div>
-                                            <div class="flex w-[6.5rem] justify-center border-l border-sand-200 py-2">
-                                                <x-lgu.qr-counter
-                                                    compact
-                                                    name="{{ $group['key'] }}-female-{{ $row['key'] }}"
-                                                    label="{{ $row['label'] }} ({{ $row['caption'] }}) · Female · {{ $group['label'] }}"
-                                                />
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            </div>
-                        @endforeach
-                    </div>
-
-                    {{-- 3. Where the group is from — appears once the group has someone in it --}}
-                    <div id="qr-origin-card" class="hidden rounded-md border border-sand-200 bg-sand-0 p-4 shadow-sm">
-                        <h2 class="font-display text-sm font-bold text-sand-900">Where is your group from? <span class="text-danger" aria-hidden="true">*</span></h2>
-
-                        <div id="qr-local-origin-wrap" class="mt-3 hidden">
-                            <p class="mb-1.5 text-xs font-semibold text-sand-700">Local / Domestic guests</p>
-                            <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Where local guests are from">
-                                @foreach ([
-                                    ['value' => 'within_province', 'label' => 'Within Davao Oriental'],
-                                    ['value' => 'outside_province', 'label' => 'Outside Davao Oriental'],
-                                ] as $scope)
-                                    <label class="cursor-pointer">
-                                        <input type="radio" name="localOriginScope" value="{{ $scope['value'] }}" class="peer sr-only">
-                                        <span class="inline-block rounded-full border border-sand-300 px-3 py-1.5 text-xs font-semibold text-sand-700 transition-colors peer-checked:border-primary-700 peer-checked:bg-primary-700 peer-checked:text-sand-0 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-300">{{ $scope['label'] }}</span>
-                                    </label>
-                                @endforeach
-                            </div>
-
-                            <div id="qr-local-origin-municipality-wrap" class="mt-3 hidden">
-                                <label for="qr-local-origin-municipality" class="mb-1 block text-xs font-semibold text-sand-700">Municipality / City <span class="text-danger" aria-hidden="true">*</span></label>
-                                <select id="qr-local-origin-municipality" class="w-full rounded-sm border border-sand-300 bg-sand-0 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-                                    <option value="">Select a municipality or city</option>
-                                    @foreach ($municipalities as $municipality)
-                                        <option value="{{ $municipality }}">{{ $municipality }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <div id="qr-local-origin-place-wrap" class="mt-3 hidden">
-                                <label for="qr-local-origin-place" class="mb-1 block text-xs font-semibold text-sand-700">Home Province <span class="text-danger" aria-hidden="true">*</span></label>
-                                <input id="qr-local-origin-place" type="text" list="province-options" placeholder="e.g. Davao del Sur" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-                            </div>
-                        </div>
-
-                        <div id="qr-foreign-country-wrap" class="mt-4 hidden">
-                            <label for="qr-foreign-country" class="mb-1 block text-xs font-semibold text-sand-700">Foreign guests · Home Country <span class="text-danger" aria-hidden="true">*</span></label>
-                            <input id="qr-foreign-country" type="text" list="country-options" placeholder="e.g. Japan" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-                        </div>
-
-                        <datalist id="province-options">
-                            @foreach ($provinces as $province)
-                                <option value="{{ $province }}"></option>
-                            @endforeach
-                        </datalist>
-                        <datalist id="country-options">
-                            @foreach ($countries as $country)
-                                <option value="{{ $country }}"></option>
-                            @endforeach
-                        </datalist>
-                    </div>
-
-                    {{-- 4. Lead visitor --}}
-                    <div class="rounded-md border border-sand-200 bg-sand-0 p-4 shadow-sm">
-                        <h2 class="font-display text-sm font-bold text-sand-900">Your Details</h2>
-=======
                     {{-- 3. Lead visitor (required on the public form) --}}
                     <section class="rounded-md border border-sand-200 bg-sand-0 p-4 shadow-sm" aria-labelledby="qr-details-heading">
                         <h2 id="qr-details-heading" class="font-display text-sm font-bold text-sand-900">Your Details</h2>
->>>>>>> 3a57f5ab2ac4dea2b0c1b38d0ee452a6f0b2864c
                         <p class="text-xs text-sand-500">The person filling in this form for the group.</p>
 
                         <div class="mt-3 flex flex-col gap-3">
                             <div>
-<<<<<<< HEAD
-                                <label for="qr-visitor-name" class="mb-1 block text-xs font-semibold text-sand-700">Full Name <span class="font-normal text-sand-500">(optional)</span></label>
-                                <input id="qr-visitor-name" name="visitorName" type="text" maxlength="255" autocomplete="name" placeholder="e.g. Juan Dela Cruz" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-=======
                                 <label for="qr-visitor-name" class="mb-1 block text-xs font-semibold text-sand-700">Full Name <span class="text-danger" aria-hidden="true">*</span></label>
                                 <input id="qr-visitor-name" name="visitorName" type="text" x-model="leadVisitorName" required maxlength="255" autocomplete="name" placeholder="e.g. Juan Dela Cruz" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
->>>>>>> 3a57f5ab2ac4dea2b0c1b38d0ee452a6f0b2864c
                             </div>
                             <div>
                                 <label for="qr-visitor-contact" class="mb-1 block text-xs font-semibold text-sand-700">Contact Number <span class="text-danger" aria-hidden="true">*</span></label>
@@ -292,7 +164,7 @@
                             </div>
                             <div>
                                 <label for="qr-remarks" class="mb-1 block text-xs font-semibold text-sand-700">Remarks <span class="font-normal text-sand-500">(optional)</span></label>
-                                <textarea id="qr-remarks" name="remarks" rows="2" maxlength="1000" placeholder="Anything you would like us to know" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"></textarea>
+                                <textarea id="qr-remarks" name="remarks" x-model="remarks" rows="2" maxlength="1000" placeholder="Anything you would like us to know" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"></textarea>
                             </div>
                         </div>
                     </section>

@@ -95,25 +95,8 @@ class CheckinController extends Controller
             return response()->json(['message' => self::NOT_ACCEPTING_MESSAGE], 422);
         }
 
-        // The shared rules make the name and contact optional; the public form
-        // asks for the contact number, so it is required here.
-        $arrData = Validator::make($objRequest->all(), array_merge($arrivalRecorder->getRules($objRequest), [
-            // Honeypot: real visitors never see or fill this field (see
-            // resources/views/lgu/establishmentQR.blade.php). A filled value
-            // means a bot submitted the form, so the whole request fails
-            // validation and nothing is saved.
-            'website' => ['prohibited'],
-            'visitorContact' => ['required', 'string', 'max:255'],
-        ]), array_merge($arrivalRecorder->getMessages(), [
-            'visitorContact.required' => 'Please enter your contact number.',
-            'visitType.required' => 'Please choose Day Tour or Overnight.',
-            'website.prohibited' => 'Your registration could not be submitted.',
-        ]))
-            ->after(fn ($objValidator) => $arrivalRecorder->checkHeadcount($objValidator, $objRequest))
-            ->validate();
-
         try {
-            $arrivalRecorder->record($objListing, $arrData, ArrivalSource::SelfCheckin, null, now()->toDateString());
+            $arrResult = $arrivalRecorder->recordOnce($objListing, $objRequest->validated(), ArrivalSource::SelfCheckin, null, now()->toDateString());
         } catch (\Throwable $objException) {
             Log::error('Failed to record self check-in.', ['exception' => $objException, 'listing_id' => $objListing->lst_id]);
 

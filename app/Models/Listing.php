@@ -575,8 +575,9 @@ class Listing extends Model
      * Active/Suspended/Archived, unchanged; establishments: the DRAFT →
      * FOR_PTO_REVIEW → PUBLISHED → UNPUBLISHED workflow, plus
      * Suspended/Archived). Every public-facing surface (Explore, landing,
-     * the detail page, TourismCatalog, the image file guard, QR
-     * eligibility) must call this instead of comparing `status` itself.
+     * the detail page, TourismCatalog, the image file guard) must call
+     * this instead of comparing `status` itself. An establishment's QR
+     * eligibility does not depend on it (see isQrEnabled()).
      */
     public function isPubliclyVisible(): bool
     {
@@ -1065,8 +1066,16 @@ class Listing extends Model
      */
     public function isQrEnabled(): bool
     {
+        // An establishment is out of operation only when Suspended or
+        // Archived (CLAUDE.md §9) — never because it is unpublished. A
+        // destination-only record keeps its existing rule: it must be
+        // publicly visible (Active).
+        $blnIsOperational = $this->isDestinationOnly()
+            ? $this->isPubliclyVisible()
+            : ! in_array($this->lst_status, self::INACTIVE_ESTABLISHMENT_STATUSES, true);
+
         return $this->lst_uuid !== null
-            && $this->isPubliclyVisible()
+            && $blnIsOperational
             && $this->requiresArrivalRecords();
     }
 

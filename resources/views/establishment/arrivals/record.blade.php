@@ -46,6 +46,8 @@
         'initial' => [
             'date' => $isEdit ? $arrival->arr_date->toDateString() : now()->toDateString(),
             'leadVisitorName' => $isEdit ? (string) $arrival->arr_visitor_name : '',
+            'visitorContact' => $isEdit ? (string) $arrival->arr_visitor_contact : '',
+            'remarks' => $isEdit ? (string) $arrival->arr_remarks : '',
             'visitType' => $isEdit && $arrival->arr_visit_type ? $arrival->arr_visit_type : 'Daytour',
             'total' => $isEdit ? $countValue($arrival->arr_party_size) : '',
             'residence' => $initialResidence,
@@ -165,11 +167,7 @@
                         </div>
                         <div>
                             <label for="lead-visitor-name" class="mb-1 block text-xs font-semibold text-sand-700">Lead Visitor Name <span class="font-normal text-sand-500">(optional)</span></label>
-<<<<<<< HEAD
-                            <input id="lead-visitor-name" type="text" x-model="leadVisitorName" placeholder="e.g. Juan Dela Cruz" maxlength="255" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-=======
                             <input id="lead-visitor-name" type="text" x-model="leadVisitorName" maxlength="255" placeholder="e.g. Juan Dela Cruz" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
->>>>>>> 3a57f5ab2ac4dea2b0c1b38d0ee452a6f0b2864c
                         </div>
                         <div>
                             <label for="visitor-contact" class="mb-1 block text-xs font-semibold text-sand-700">Contact Number <span class="font-normal text-sand-500">(optional)</span></label>
@@ -185,114 +183,6 @@
 
                 @include('establishment.arrivals.partials.residence-fields')
 
-<<<<<<< HEAD
-                    <div class="mt-4 grid grid-cols-1 gap-5 xl:grid-cols-2">
-                        @foreach ([
-                            ['key' => 'local', 'icon' => 'ti-home', 'label' => 'Local / Domestic', 'total' => 'localTotal'],
-                            ['key' => 'foreign', 'icon' => 'ti-world', 'label' => 'International / Foreign', 'total' => 'foreignTotal'],
-                        ] as $group)
-                            <div>
-                                <div class="flex items-center justify-between">
-                                    <p class="flex items-center gap-1.5 text-sm font-bold text-sand-900">
-                                        <i class="ti {{ $group['icon'] }} text-base text-primary-700" aria-hidden="true"></i>
-                                        {{ $group['label'] }}
-                                    </p>
-                                    <span class="rounded-sm bg-sand-100 px-2 py-0.5 text-xs font-bold text-sand-700" x-text="{{ $group['total'] }}"></span>
-                                </div>
-
-                                <div class="mt-2 overflow-hidden rounded-sm border border-sand-200">
-                                    <div class="grid grid-cols-3 bg-sand-100 text-[10px] font-semibold tracking-wide text-sand-500 uppercase">
-                                        <span class="px-3 py-2">Age Group</span>
-                                        <span class="border-l border-sand-200 px-2 py-2 text-center">Male</span>
-                                        <span class="border-l border-sand-200 px-2 py-2 text-center">Female</span>
-                                    </div>
-
-                                    <template x-for="row in ageRows" :key="row.key">
-                                        <div class="grid grid-cols-3 items-center border-t border-sand-200">
-                                            <div class="px-3 py-2">
-                                                <p class="text-xs font-semibold text-sand-900" x-text="row.label"></p>
-                                            </div>
-                                            @foreach (['male', 'female'] as $gender)
-                                                <div class="flex justify-center gap-1.5 border-l border-sand-200 py-2">
-                                                    <button
-                                                        type="button"
-                                                        @click="dec('{{ $group['key'] }}', row.key, '{{ $gender }}')"
-                                                        class="flex h-7 w-7 items-center justify-center rounded-sm border border-sand-300 bg-sand-0 text-sand-700 transition-colors hover:border-primary-300 hover:text-primary-700"
-                                                        :aria-label="'Decrease {{ $gender }} ' + row.label + ' · {{ $group['label'] }}'"
-                                                    >
-                                                        <i class="ti ti-minus text-xs" aria-hidden="true"></i>
-                                                    </button>
-                                                    <span class="flex h-7 min-w-8 items-center justify-center rounded-sm border border-sand-300 bg-sand-0 text-sm font-bold text-sand-900" x-text="guests['{{ $group['key'] }}'][row.key].{{ $gender }}"></span>
-                                                    <button
-                                                        type="button"
-                                                        @click="inc('{{ $group['key'] }}', row.key, '{{ $gender }}')"
-                                                        class="flex h-7 w-7 items-center justify-center rounded-sm border border-sand-300 bg-sand-0 text-sand-700 transition-colors hover:border-primary-300 hover:text-primary-700"
-                                                        :aria-label="'Increase {{ $gender }} ' + row.label + ' · {{ $group['label'] }}'"
-                                                    >
-                                                        <i class="ti ti-plus text-xs" aria-hidden="true"></i>
-                                                    </button>
-                                                </div>
-                                            @endforeach
-                                        </div>
-                                    </template>
-                                </div>
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
-
-                {{-- Where the group is from — shown once the group has someone in it --}}
-                <div class="rounded-md border border-sand-200 bg-sand-0 p-5 shadow-sm" x-show="totalPeople > 0" x-cloak>
-                    <h2 class="font-display text-sm font-bold text-sand-900">Where is the group from? <span class="text-danger" aria-hidden="true">*</span></h2>
-
-                    <div class="mt-3" x-show="localTotal > 0" x-cloak>
-                        <p class="mb-1.5 text-xs font-semibold text-sand-700">Local / Domestic guests</p>
-                        <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Where local guests are from">
-                            @foreach ([
-                                ['value' => 'within_province', 'label' => 'Within Davao Oriental'],
-                                ['value' => 'outside_province', 'label' => 'Outside Davao Oriental'],
-                            ] as $scope)
-                                <label class="cursor-pointer">
-                                    <input type="radio" name="staff-local-origin-scope" value="{{ $scope['value'] }}" x-model="localOriginScope" class="peer sr-only">
-                                    <span class="inline-block rounded-full border border-sand-300 px-3 py-1.5 text-xs font-semibold text-sand-700 transition-colors peer-checked:border-primary-700 peer-checked:bg-primary-700 peer-checked:text-sand-0 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-300">{{ $scope['label'] }}</span>
-                                </label>
-                            @endforeach
-                        </div>
-
-                        <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div x-show="localOriginScope === 'within_province'" x-cloak>
-                                <label for="local-origin-municipality" class="mb-1 block text-xs font-semibold text-sand-700">Municipality / City <span class="text-danger" aria-hidden="true">*</span></label>
-                                <select id="local-origin-municipality" x-model="localOriginMunicipality" class="w-full rounded-sm border border-sand-300 bg-sand-0 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-                                    <option value="">Select a municipality or city</option>
-                                    @foreach ($municipalities as $municipality)
-                                        <option value="{{ $municipality }}">{{ $municipality }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div x-show="localOriginScope === 'outside_province'" x-cloak>
-                                <label for="local-origin-place" class="mb-1 block text-xs font-semibold text-sand-700">Home Province <span class="text-danger" aria-hidden="true">*</span></label>
-                                <input id="local-origin-place" type="text" list="province-options" x-model="localOriginPlace" placeholder="e.g. Davao del Sur" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="mt-4 sm:max-w-sm" x-show="foreignTotal > 0" x-cloak>
-                        <label for="foreign-country" class="mb-1 block text-xs font-semibold text-sand-700">Foreign guests · Home Country <span class="text-danger" aria-hidden="true">*</span></label>
-                        <input id="foreign-country" type="text" list="country-options" x-model="foreignCountry" placeholder="e.g. Japan" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-                    </div>
-                </div>
-
-                <datalist id="province-options">
-                    @foreach ($provinces as $province)
-                        <option value="{{ $province }}"></option>
-                    @endforeach
-                </datalist>
-                <datalist id="country-options">
-                    @foreach ($countries as $country)
-                        <option value="{{ $country }}"></option>
-                    @endforeach
-                </datalist>
-=======
                 @if ($isEdit)
                     <section class="rounded-md border border-sand-200 bg-sand-0 p-5 shadow-sm">
                         <label for="correction-reason" class="block font-display text-sm font-bold text-sand-900">
@@ -306,7 +196,6 @@
                         <textarea id="correction-reason" x-model="reason" rows="3" maxlength="1000" @if ($isQrEdit) required @endif placeholder="e.g. Tourist entered 3 instead of 4 — confirmed at the front desk." class="mt-2 w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"></textarea>
                     </section>
                 @endif
->>>>>>> 3a57f5ab2ac4dea2b0c1b38d0ee452a6f0b2864c
             </div>
 
             {{-- Right column: sticky live summary + submit --}}

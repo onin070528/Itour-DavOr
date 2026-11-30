@@ -2,6 +2,7 @@
 
 use App\Enums\ReportingMethod;
 use App\Enums\UserRole;
+use App\Models\Arrival;
 use App\Models\Category;
 use App\Models\Listing;
 use App\Models\Municipality;
@@ -388,6 +389,88 @@ test('getQrStatus explains why a QR is or is not usable', function () {
     expect($suspendedAccount->fresh()->getQrStatus())->toBe(Listing::QR_STATUS_NO_ACCOUNT);
     expect($draft->fresh()->getQrStatus())->toBe(Listing::QR_STATUS_ACTIVE);
     expect($suspended->fresh()->getQrStatus())->toBe(Listing::QR_STATUS_NOT_ELIGIBLE);
+});
+
+// --- QR eligibility does not depend on publication (CLAUDE.md §9) ---
+
+test('an Online establishment accepts QR check-in in every unpublished working status', function (string $strStatus) {
+    $objListing = qrEndpointListing(qrEndpointMunicipality('MATI', 'City of Mati'), ['lst_status' => $strStatus])->fresh();
+
+    expect($objListing->isPubliclyVisible())->toBeFalse();
+    expect($objListing->isQrEnabled())->toBeTrue();
+    expect($objListing->isAcceptingRegistrations())->toBeTrue();
+    expect($objListing->getQrStatus())->toBe(Listing::QR_STATUS_ACTIVE);
+
+    test()->get(route('lgu.establishmentQr', $objListing->lst_uuid))
+        ->assertOk()
+        ->assertSee('establishment-qr-form', false);
+})->with(['DRAFT', 'FOR_LGU_REVIEW', 'FOR_PTO_REVIEW', 'FOR_CORRECTION', 'UNPUBLISHED']);
+
+test('a Suspended or Archived establishment stays QR-disabled and its check-in saves nothing', function (string $strStatus) {
+    $objListing = qrEndpointListing(qrEndpointMunicipality('MATI', 'City of Mati'), ['lst_status' => $strStatus])->fresh();
+
+    expect($objListing->isQrEnabled())->toBeFalse();
+    expect($objListing->isAcceptingRegistrations())->toBeFalse();
+    expect($objListing->getQrStatus())->toBe(Listing::QR_STATUS_NOT_ELIGIBLE);
+
+    test()->get(route('lgu.establishmentQr', $objListing->lst_uuid))->assertSee('not accepting registrations');
+    test()->postJson(route('checkin.store', $objListing->lst_uuid), [
+        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour',
+        'totalVisitors' => 1, 'submissionKey' => (string) Str::uuid(),
+    ])->assertStatus(422);
+    expect(Arrival::query()->where('lst_id', $objListing->lst_id)->count())->toBe(0);
+})->with(['Suspended', 'Archived']);
+
+test('an unpublished establishment still gets no QR when another QR requirement fails', function (Closure $fnBreakRequirement, string $strExpectedStatus) {
+    $objListing = qrEndpointListing(qrEndpointMunicipality('MATI', 'City of Mati'), ['lst_status' => 'DRAFT']);
+    $fnBreakRequirement($objListing);
+    $objListing = $objListing->fresh();
+
+    expect($objListing->isAcceptingRegistrations())->toBeFalse();
+    expect($objListing->getQrStatus())->toBe($strExpectedStatus);
+    test()->get(route('lgu.establishmentQr', $objListing->lst_uuid))->assertSee('not accepting registrations');
+})->with([
+    'non-QR category' => [
+        fn (Listing $objListing) => $objListing->forceFill(['cat_id' => Category::query()->firstOrCreate(
+            ['cat_name' => 'Others'],
+            ['cat_sort_order' => 9, 'cat_is_active' => true, 'cat_is_qr_enabled' => false]
+        )->cat_id])->save(),
+        Listing::QR_STATUS_NOT_ELIGIBLE,
+    ],
+    'tour guide' => [
+        fn (Listing $objListing) => $objListing->forceFill(['lst_type' => config('establishment_categories.tour_guide_type')])->save(),
+        Listing::QR_STATUS_NOT_ELIGIBLE,
+    ],
+    'inactive account' => [
+        fn (Listing $objListing) => $objListing->establishmentUser->update(['usr_status' => 'Inactive']),
+        Listing::QR_STATUS_NO_ACCOUNT,
+    ],
+    'offline (Manual/Paper) reporting' => [
+        fn (Listing $objListing) => $objListing->forceFill(['lst_reporting_mode' => ReportingMethod::ManualPaper])->save(),
+        Listing::QR_STATUS_MANUAL_REPORTING,
+    ],
+    'QR switched off' => [
+        fn (Listing $objListing) => $objListing->forceFill(['lst_is_qr_enabled' => false])->save(),
+        Listing::QR_STATUS_SWITCHED_OFF,
+    ],
+]);
+
+test('destination-only records keep their existing QR rule: only an Active destination is QR-enabled', function () {
+    $objMati = qrEndpointMunicipality('MATI', 'City of Mati');
+    $objCategory = Category::query()->firstOrCreate(
+        ['cat_name' => 'Tourist Destinations'],
+        ['cat_sort_order' => 0, 'cat_is_active' => true, 'cat_is_qr_enabled' => true]
+    );
+    $arrExpected = ['Active' => true, 'DRAFT' => false, 'FOR_PTO_REVIEW' => false, 'FOR_CORRECTION' => false, 'Suspended' => false, 'Archived' => false];
+
+    foreach ($arrExpected as $strStatus => $blnIsExpectedEnabled) {
+        $objDestination = qrEndpointListing($objMati, [
+            'lst_name' => 'Beach '.$strStatus, 'lst_category' => 'destinations', 'cat_id' => $objCategory->cat_id, 'lst_status' => $strStatus,
+        ])->fresh();
+
+        expect($objDestination->isQrEnabled())->toBe($blnIsExpectedEnabled, "isQrEnabled for a {$strStatus} destination");
+        expect($objDestination->isAcceptingRegistrations())->toBe($blnIsExpectedEnabled, "isAcceptingRegistrations for a {$strStatus} destination");
+    }
 });
 
 test('the LGU Establishments page shows each own establishment\'s QR status, with view, print, download, and the on/off switch', function () {

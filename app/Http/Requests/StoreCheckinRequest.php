@@ -55,7 +55,11 @@ class StoreCheckinRequest extends FormRequest
      */
     public function rules(): array
     {
+        // The shared rules come first: they make the name and contact
+        // optional (for staff entries), and a later key overrides an earlier
+        // one, so the public form's required rules below must stay after them.
         return [
+            ...app(ArrivalRecorder::class)->getRules($this),
             // Honeypot: real visitors never see or fill this field (see
             // resources/views/lgu/establishmentQR.blade.php). A filled value
             // means a bot submitted the form, so nothing is saved.
@@ -63,7 +67,6 @@ class StoreCheckinRequest extends FormRequest
             'visitorName' => ['required', 'string', 'max:255'],
             'visitorContact' => ['required', 'string', 'max:255'],
             'submissionKey' => ['required', 'uuid'],
-            ...app(ArrivalRecorder::class)->getRules($this),
         ];
     }
 

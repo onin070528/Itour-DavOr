@@ -24,6 +24,7 @@ use App\Models\Municipality;
 use App\Models\MunicipalReport;
 use App\Models\OperationLog;
 use App\Support\DtaMunicipalReportBuilder;
+use App\Support\Notifier;
 use App\Support\OfficialReportBuilder;
 use App\Support\OperationLogger;
 use App\Support\TourismAnalytics;

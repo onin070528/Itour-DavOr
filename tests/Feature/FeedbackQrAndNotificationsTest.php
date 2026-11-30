@@ -96,8 +96,8 @@ test('the bell lists notifications, opening one marks it read, and users cannot 
 
     $strId = $objUser->unreadNotifications()->first()->id;
 
-    test()->actingAs($objOtherUser)->get(route('notifications.open', $strId))->assertNotFound();
-    test()->actingAs($objUser)->get(route('notifications.open', $strId))->assertRedirect(route('establishment.feedback.index'));
+    test()->actingAs($objOtherUser)->post(route('notifications.open', $strId))->assertNotFound();
+    test()->actingAs($objUser)->post(route('notifications.open', $strId))->assertRedirect(route('establishment.feedback.index'));
     expect($objUser->fresh()->unreadNotifications)->toHaveCount(0);
 });
 

@@ -30,7 +30,6 @@ use App\Models\OperationLog;
 use App\Models\User;
 use App\Notifications\MonthlyArrivalReportSubmittedToLgu;
 use App\Services\ArrivalRecorder;
-use App\Support\Notifier;
 use App\Support\DtaOneReportBuilder;
 use App\Support\OfficialReportBuilder;
 use App\Support\OperationLogger;
@@ -61,9 +60,7 @@ class ArrivalsController extends EstablishmentController
      */
     public function record(Request $objRequest): View
     {
-        $this->ensureArrivalRecordsRequired($objRequest);
-
-        $objListing = $this->_ownListing($objRequest);
+        $objListing = $this->ensureArrivalRecordsRequired($objRequest);
 
         return $this->renderEstablishment($objRequest, 'establishment.arrivals.record', 'arrivals.record', 'Record Arrival', [
             ...$this->_establishmentContext($objListing),
@@ -87,22 +84,11 @@ class ArrivalsController extends EstablishmentController
      */
     public function store(SaveArrivalRequest $objRequest, ArrivalRecorder $arrivalRecorder): JsonResponse
     {
-        // Shared visit type / headcount / origin rules (ArrivalRecorder) plus
-        // the staff-only editable date (the optional lead name, contact number,
-        // and remarks come from the shared rules).
-        $arrData = Validator::make($objRequest->all(), array_merge([
-            'date' => ['required', 'date'],
-        ], $arrivalRecorder->getRules($objRequest)), $arrivalRecorder->getMessages())
-            ->after(fn ($objValidator) => $arrivalRecorder->checkHeadcount($objValidator, $objRequest))
-            ->validate();
-
-        // Resolved via lst_id, not a Listing.name match against
-        // organization_name — see Establishment\ProfileController::ownListing().
-        abort_if($objRequest->user()->lst_id === null, 403, 'Your account is not linked to an establishment yet.');
-        $objListing = $objRequest->user()->establishment()->firstOrFail();
+        $objListing = $this->ensureArrivalRecordsRequired($objRequest);
+        $arrData = $objRequest->validated();
 
         try {
-            $arrivalRecorder->record($objListing, $arrData, ArrivalSource::Staff, $objRequest->user()->usr_id, $arrData['date']);
+            $arrResult = $arrivalRecorder->recordOnce($objListing, $arrData, ArrivalSource::Staff, $objRequest->user()->usr_id, $arrData['date']);
         } catch (\Throwable $objException) {
             Log::error('Failed to record arrival.', ['exception' => $objException, 'listing_id' => $objListing->lst_id]);
 
@@ -139,39 +125,17 @@ class ArrivalsController extends EstablishmentController
      */
     public function index(Request $objRequest): View
     {
-        $objListing = $this->_ownListing($objRequest);
+        $objListing = $this->ensureArrivalRecordsRequired($objRequest);
         $arrFilters = $this->_recordFilters($objRequest);
 
         $objRecords = $this->_filteredArrivals($objListing, $arrFilters)
             ->with(['recorder', 'verifier'])
             ->orderByDesc('arr_date')
             ->orderByDesc('arr_id')
-            ->get()
-            ->map(fn (Arrival $objArrival) => [
-                'id' => 'GR-'.$objArrival->arr_id,
-                'date' => $objArrival->arr_date->toDateString(),
-                'visitorName' => $objArrival->arr_visitor_name,
-                'visitType' => $objArrival->arr_visit_type ?? '—',
-                'guests' => $objArrival->arr_party_size ?: 1,
-                'male' => (int) $objArrival->arr_party_male,
-                'female' => (int) $objArrival->arr_party_female,
-                'origin' => $this->describeOrigin($objArrival),
-                'source' => $objArrival->arr_source?->label() ?? '—',
-                'contact' => $objArrival->arr_visitor_contact,
-                'adults' => (int) $objArrival->arr_party_adults,
-                'children' => (int) $objArrival->arr_party_children,
-                'seniors' => (int) $objArrival->arr_party_seniors,
-                'local' => (int) $objArrival->arr_party_local,
-                'foreign' => (int) $objArrival->arr_party_foreign,
-                'localScope' => $objArrival->arr_local_origin_scope?->value,
-                'localPlace' => $objArrival->arr_local_origin_place,
-                'foreignCountry' => $objArrival->arr_foreign_country,
-                'gender' => $objArrival->arr_gender,
-                'classification' => $objArrival->arr_classification,
-                'remarks' => $objArrival->arr_remarks,
-                'recordedAt' => $objArrival->arr_created_at?->format('M j, Y g:i A'),
-                'status' => $objArrival->arr_status,
-            ]);
+            ->paginate(self::RECORDS_PER_PAGE)
+            ->withQueryString();
+
+        $this->_preloadPeriodLocks($objListing, $objRecords->getCollection());
 
         return $this->renderEstablishment($objRequest, 'establishment.arrivals.index', 'arrivals.index', 'Arrival Records', [
             ...$this->_establishmentContext($objListing),
@@ -349,6 +313,22 @@ class ArrivalsController extends EstablishmentController
 
         return $objRequest->user()->establishment()->with('municipalityRecord')->firstOrFail();
     } // end _ownListing
+
+    /**
+     * The account's own listing, for the pages that exist only when the
+     * establishment's category requires arrival records
+     * (Listing::requiresArrivalRecords()): Record Arrival, Arrival Records
+     * and Monthly Reports. Any other establishment gets 403 on the server;
+     * its menu also hides these pages (DashboardNavigation).
+     */
+    private function ensureArrivalRecordsRequired(Request $objRequest): Listing
+    {
+        $objListing = $this->_ownListing($objRequest);
+        $objListing->loadMissing('categoryRecord');
+        abort_unless($objListing->requiresArrivalRecords(), 403, 'Your establishment type does not need arrival records.');
+
+        return $objListing;
+    } // end ensureArrivalRecordsRequired
 
     /**
      * The registered identity shown on the arrival pages — the listing's
@@ -1002,8 +982,7 @@ class ArrivalsController extends EstablishmentController
      */
     public function submitMonthlyReport(Request $objRequest): RedirectResponse
     {
-        abort_if($objRequest->user()->lst_id === null, 403, 'Your account is not linked to an establishment yet.');
-        $objListing = $objRequest->user()->establishment()->firstOrFail();
+        $objListing = $this->ensureArrivalRecordsRequired($objRequest);
 
         $arrData = $objRequest->validate([
             'period_month' => ['required', 'date_format:Y-m'],
@@ -1066,22 +1045,6 @@ class ArrivalsController extends EstablishmentController
                 'mar_submitted_at' => now(),
             ]);
 
-        OperationLogger::submitted(
-            $objRequest->user(),
-            'monthly_arrival_report',
-            $objReport->mar_id,
-            $objListing->mun_id,
-            OperationLogger::diff($arrBefore, $objReport),
-            $objListing->lst_id,
-        );
-
-        Notifier::toLgu(
-            $objListing->mun_id,
-            'monthly-report-submitted',
-            "{$objListing->lst_name} submitted its {$dtMonth->format('F Y')} monthly report for your review.",
-            route('lgu.monthlyReports.show', $objReport),
-            'ti-report',
-        );
             OperationLogger::submitted(
                 $objRequest->user(),
                 'monthly_arrival_report',

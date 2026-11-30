@@ -279,13 +279,17 @@
                             </div>
                             <div class="max-h-80 overflow-y-auto">
                                 @forelse ($objBellNotifications as $objBellNotification)
-                                    <a href="{{ route('notifications.open', $objBellNotification->id) }}" @class(['flex items-start gap-2.5 border-b border-sand-100 px-3.5 py-2.5 text-left hover:bg-sand-50', 'bg-primary-50' => $objBellNotification->read_at === null])>
-                                        <i class="ti {{ $objBellNotification->data['icon'] ?? 'ti-bell' }} mt-0.5 text-base text-primary-700" aria-hidden="true"></i>
-                                        <span class="min-w-0">
-                                            <span class="block text-sm text-sand-800">{{ $objBellNotification->data['message'] ?? 'You have a new notification.' }}</span>
-                                            <span class="block text-xs text-sand-500">{{ $objBellNotification->created_at->diffForHumans() }}</span>
-                                        </span>
-                                    </a>
+                                    {{-- POST: opening marks the notification read. --}}
+                                    <form method="POST" action="{{ route('notifications.open', $objBellNotification->id) }}">
+                                        @csrf
+                                        <button type="submit" @class(['flex w-full items-start gap-2.5 border-b border-sand-100 px-3.5 py-2.5 text-left hover:bg-sand-50', 'bg-primary-50' => $objBellNotification->read_at === null])>
+                                            <i class="ti {{ $objBellNotification->data['icon'] ?? 'ti-bell' }} mt-0.5 text-base text-primary-700" aria-hidden="true"></i>
+                                            <span class="min-w-0">
+                                                <span class="block text-sm text-sand-800">{{ $objBellNotification->data['message'] ?? 'You have a new notification.' }}</span>
+                                                <span class="block text-xs text-sand-500">{{ $objBellNotification->created_at->diffForHumans() }}</span>
+                                            </span>
+                                        </button>
+                                    </form>
                                 @empty
                                     <p class="px-3.5 py-6 text-center text-sm text-sand-500">You're all caught up.</p>
                                 @endforelse

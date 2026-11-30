@@ -121,21 +121,6 @@ class ArrivalRecorder
     }
 
     /**
-     * Friendly messages for the origin rules, shared by every form that
-     * validates with getRules().
-     *
-     * @return array<string, string>
-     */
-    public function getMessages(): array
-    {
-        return [
-            'localOriginScope.required' => 'Please tell us whether your local guests are from within or outside Davao Oriental.',
-            'localOriginPlace.required' => 'Please choose the municipality or enter the home province of your local guests.',
-            'foreignCountry.required' => 'Please enter the home country of your foreign guests.',
-        ];
-    }
-
-    /**
      * Counting rules, as an after-validation hook: a residence group's
      * Male + Female can't exceed its own Total, and no breakdown (residence,
      * age) can add up to more than the reported total. A partial breakdown

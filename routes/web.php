@@ -59,13 +59,13 @@ use App\Http\Controllers\WeatherController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [LandingController::class, 'index'])->name('home');
-Route::get('/explore', [ExploreController::class, 'index'])->name('explore');
+Route::get('/explore', [ExploreController::class, 'index'])->middleware('throttle:public-directory')->name('explore');
 Route::get('/weather', [WeatherController::class, 'index'])->middleware('throttle:weather')->name('weather.index');
 Route::get('/nearby', [LandingController::class, 'nearby'])->middleware('throttle:public-directory')->name('nearby');
 // Find Near Me: POST + JSON body so the visitor's coordinates never appear in a URL.
 Route::post('/chatbot', [ChatbotController::class, 'ask'])->middleware('throttle:chatbot')->name('chatbot.ask');
 Route::post('/find-near-me', [ExploreController::class, 'nearMe'])->middleware('throttle:find-near-me')->name('findNearMe');
-Route::get('/listings/{listing}', [ListingDetailController::class, 'show'])->name('listings.show');
+Route::get('/listings/{listing}', [ListingDetailController::class, 'show'])->middleware('throttle:public-directory')->name('listings.show');
 Route::get('/listings/{listing}/nearby', [ListingDetailController::class, 'nearby'])->middleware('throttle:public-directory')->name('listings.nearby');
 Route::post('/listings/{listing}/feedback', [PublicFeedbackController::class, 'store'])->middleware('throttle:5,1')->name('listings.feedback.store');
 Route::get('/hotlines', [HotlinesController::class, 'index'])->name('hotlines');
@@ -107,7 +107,8 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware('auth')->prefix('notifications')->name('notifications.')->group(function () {
-    Route::get('/{notificationId}/open', [NotificationsController::class, 'open'])->name('open');
+    // POST: opening a notification marks it read (a state change).
+    Route::post('/{notificationId}/open', [NotificationsController::class, 'open'])->name('open');
     Route::post('/read-all', [NotificationsController::class, 'readAll'])->name('readAll');
 });
 

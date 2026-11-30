@@ -12,6 +12,7 @@
 
 use App\Enums\MonthlyReportStatus;
 use App\Enums\UserRole;
+use App\Models\Category;
 use App\Models\Listing;
 use App\Models\MonthlyArrivalReport;
 use App\Models\Municipality;
@@ -24,12 +25,23 @@ function submitNoticeMunicipality(string $strName, string $strCode): Municipalit
     return Municipality::query()->firstOrCreate(['mun_code' => $strCode], ['mun_name' => $strName]);
 }
 
+/**
+ * An accommodation establishment that records arrivals: filed under the
+ * QR-enabled Accommodation category (as in CategorySeeder), so
+ * Listing::requiresArrivalRecords() lets it save and submit monthly reports.
+ */
 function submitNoticeListing(Municipality $objMunicipality, string $strName): Listing
 {
+    $objCategory = Category::query()->firstOrCreate(
+        ['cat_name' => 'Accommodation'],
+        ['cat_sort_order' => 1, 'cat_is_active' => true, 'cat_is_qr_enabled' => true]
+    );
+
     return Listing::query()->create([
         'lst_slug' => Str::slug($strName.'-'.Str::random(6)),
         'lst_name' => $strName,
         'lst_category' => 'accommodation',
+        'cat_id' => $objCategory->cat_id,
         'lst_municipality' => $objMunicipality->mun_name,
         'mun_id' => $objMunicipality->mun_id,
         'lst_barangay' => 'Poblacion',

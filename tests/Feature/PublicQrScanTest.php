@@ -342,13 +342,12 @@ test('a valid QR check-in saves exactly one self-checkin row with today\'s date,
     expect($arrival->arr_status)->toBe(ArrivalStatus::Pending);
 });
 
-test('the QR check-in requires a visit type and a contact number (the name is optional), and saves nothing without them', function () {
+test('the QR check-in requires a visit type, a contact number, and the visitor name, and saves nothing without them', function () {
     $listing = qrScanListingFixture();
 
     test()->postJson(route('checkin.store', $listing->lst_uuid), ['male' => 1])
         ->assertStatus(422)
-        ->assertJsonValidationErrors(['visitType', 'visitorContact'])
-        ->assertJsonMissingValidationErrors('visitorName');
+        ->assertJsonValidationErrors(['visitType', 'visitorContact', 'visitorName']);
 
     test()->postJson(route('checkin.store', $listing->lst_uuid), [
         'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Weekend', 'male' => 1,
