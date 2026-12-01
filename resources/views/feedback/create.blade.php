@@ -40,6 +40,18 @@
                  App\Services\FeedbackSubmissionService). --}}
             <input type="text" name="website" value="" tabindex="-1" autocomplete="off" aria-hidden="true" class="absolute left-[-9999px] h-0 w-0 opacity-0">
 
+            @if ($selectedListing)
+                {{-- Reached through this listing's own QR code (or its Share button): the place is fixed and cannot be changed.
+                     The server still re-checks that the slug is eligible for feedback. --}}
+                <div>
+                    <span class="form-label">Destination or establishment</span>
+                    <input type="hidden" name="listing" value="{{ $selectedListing->lst_slug }}">
+                    <p class="form-input bg-sand-50 font-semibold text-sand-800" aria-readonly="true">{{ $selectedListing->lst_name }}{{ $selectedListing->lst_municipality ? ' — '.$selectedListing->lst_municipality : '' }}</p>
+                    @error('listing')
+                        <p class="form-error">{{ $message }}</p>
+                    @enderror
+                </div>
+            @else
             <div>
                 <label for="feedback-listing" class="form-label">Destination or establishment <span class="text-danger">*</span></label>
                 <select id="feedback-listing" name="listing" required class="form-input">
@@ -56,6 +68,7 @@
                     <p class="form-error">{{ $message }}</p>
                 @enderror
             </div>
+            @endif
 
             <div>
                 <label for="feedback-text" class="form-label">Your feedback <span class="text-danger">*</span></label>

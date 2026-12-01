@@ -32,7 +32,7 @@ return [
     |
     */
 
-    'apology' => "I'm sorry, I can only help with tourism information about Davao Oriental and how to use iTOUR — such as destinations, places to stay, food, tour guides, feedback, and QR check-in. I can't help with that question, but feel free to ask me about those topics.",
+    'apology' => "I'm sorry, I can only help with tourism information about Davao Oriental and how to use iTOUR — such as destinations, activities, recommendations, places to stay, food, wellness, farms, events, tour guides, feedback, and QR check-in. I'm sorry, but I can't help with that question. Feel free to ask me about those topics instead.",
 
     /*
     |--------------------------------------------------------------------------
@@ -84,8 +84,44 @@ return [
             'link' => ['route' => 'explore', 'label' => 'Browse the directory'],
         ],
         [
+            // Activities: matched against published listings' names, types and descriptions.
+            'id' => 'activities',
+            'keywords' => ['activity', 'activities', 'things to do', 'what to do', 'thing to do', 'adventure', 'surf', 'surfing', 'diving', 'scuba', 'snorkeling', 'snorkel', 'swimming', 'hiking', 'trekking', 'trek', 'camping', 'kayak', 'kayaking', 'island hopping', 'zipline', 'fishing', 'bird watching', 'whale', 'dolphin', 'sunrise', 'rafting', 'canyoneering'],
+            'answer' => 'Davao Oriental offers outdoor and nature activities such as beach and surf spots, waterfalls, mountain and nature-park visits, and guided tours. Here are published places in iTOUR related to that.',
+            'search_terms' => ['surf', 'dive', 'diving', 'snorkel', 'swim', 'hike', 'trek', 'camp', 'kayak', 'island', 'zipline', 'fishing', 'bird', 'whale', 'dolphin', 'sunrise', 'adventure', 'beach', 'waterfall', 'mountain', 'nature'],
+            'link' => ['route' => 'explore', 'label' => 'Explore activities and places'],
+        ],
+        [
+            'id' => 'recreation',
+            'keywords' => ['recreation', 'recreational', 'amusement'],
+            'answer' => 'Here are some recreation and activity providers listed in iTOUR.',
+            'category' => 'recreation-activities',
+            'link' => ['route' => 'explore', 'label' => 'Browse recreation and activities'],
+        ],
+        [
+            'id' => 'wellness',
+            'keywords' => ['wellness', 'spa', 'massage', 'relax', 'relaxation', 'hilot'],
+            'answer' => 'Here are some wellness and spa places listed in iTOUR.',
+            'category' => 'wellness-spa',
+            'link' => ['route' => 'explore', 'label' => 'Browse wellness and spa'],
+        ],
+        [
+            'id' => 'farm_agri',
+            'keywords' => ['farm', 'farms', 'agri', 'agri tourism', 'agritourism', 'plantation', 'farm visit', 'cacao', 'coconut'],
+            'answer' => 'Here are some farm and agri-tourism places listed in iTOUR.',
+            'category' => 'farm-agri-tourism',
+            'link' => ['route' => 'explore', 'label' => 'Browse farm and agri-tourism'],
+        ],
+        [
+            'id' => 'mice_events',
+            'keywords' => ['mice', 'event', 'events', 'conference', 'meeting', 'function hall', 'wedding', 'seminar', 'venue'],
+            'answer' => 'Here are some meeting, event and venue providers listed in iTOUR.',
+            'category' => 'mice-events',
+            'link' => ['route' => 'explore', 'label' => 'Browse MICE and events'],
+        ],
+        [
             'id' => 'destinations',
-            'keywords' => ['destination', 'destinations', 'places to visit', 'places can i visit', 'visit', 'attraction', 'attractions', 'tourist spot', 'tourist spots', 'beach', 'beaches', 'waterfall', 'waterfalls', 'mountain', 'cave', 'museum', 'sightseeing', 'things to do', 'places'],
+            'keywords' => ['destination', 'destinations', 'places to visit', 'places can i visit', 'visit', 'attraction', 'attractions', 'tourist spot', 'tourist spots', 'beach', 'beaches', 'waterfall', 'waterfalls', 'mountain', 'cave', 'museum', 'sightseeing', 'places'],
             'answer' => 'Here are some tourist destinations listed in iTOUR.',
             'category' => 'destinations',
             'link' => ['route' => 'explore', 'label' => 'See all destinations'],
@@ -124,6 +160,31 @@ return [
             'answer' => 'Here are some local delicacies and pasalubong places listed in iTOUR.',
             'category' => 'local-delicacies',
             'link' => ['route' => 'explore', 'label' => 'Browse local delicacies'],
+        ],
+        [
+            // Listed after the category entries so a named category wins a tie ("recommend a hotel").
+            'id' => 'recommendation',
+            'keywords' => ['recommend', 'recommendation', 'recommendations', 'suggest a place', 'suggest places', 'best place', 'best places', 'best destination', 'popular place', 'popular places', 'popular destinations', 'top destinations', 'must visit', 'must see', 'must try', 'first time', 'where should i go', 'what should i visit', 'what to visit', 'plan my trip'],
+            'answer' => 'Here are some published places I can recommend in Davao Oriental — destinations, a place to stay, somewhere to eat, and an activity.',
+            'recommend' => true,
+            'link' => ['route' => 'explore', 'label' => 'Explore more places'],
+        ],
+        [
+            'id' => 'fees_hours',
+            'keywords' => ['entrance fee', 'how much is the entrance', 'opening hours', 'operating hours', 'closing time', 'contact number'],
+            'answer' => "Each listing page shows its entrance fee (for destinations), operating hours and contact details when the tourism office or establishment has provided them. Tell me the name of a place and I'll share what is listed, or open it from Explore.",
+            'link' => ['route' => 'explore', 'label' => 'Open Explore'],
+        ],
+        [
+            'id' => 'how_to_use',
+            'keywords' => ['how to use', 'how do i use', 'how to search', 'filter', 'categories', 'guide me', 'user guide', 'tutorial'],
+            'answer' => 'On Explore you can search by name or keyword, filter by municipality and category (destinations, accommodation, food and dining, farm and agri-tourism, wellness and spa, travel and tours, tourist transport, recreation and activities, MICE and events), and use Find Near Me. Open any listing to see its details, photos, map and feedback.',
+            'link' => ['route' => 'explore', 'label' => 'Open Explore'],
+        ],
+        [
+            'id' => 'tourism_office',
+            'keywords' => ['tourism office', 'pto', 'provincial tourism office', 'lgu', 'municipal tourism', 'who manages', 'who runs', 'accreditation', 'accredited'],
+            'answer' => 'iTOUR is run by the Provincial Tourism Office (PTO) of Davao Oriental together with each municipality\'s tourism office (LGU). Establishments and destinations are reviewed by them before they appear publicly, and each listing may show its accreditation status.',
         ],
         [
             'id' => 'near_me',

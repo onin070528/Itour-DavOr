@@ -66,7 +66,7 @@
         </div>
 
         <div>
-            <label for="establishment-owner" class="form-label">Owner / Manager</label>
+            <label for="establishment-owner" class="form-label">Owner / Manager <span class="text-danger" aria-hidden="true">*</span></label>
             <input id="establishment-owner" name="owner_name" type="text" maxlength="255" value="{{ old('owner_name', $listing?->lst_owner_name) }}" class="form-input">
             @error('owner_name') <p class="form-error">{{ $message }}</p> @enderror
         </div>
@@ -84,7 +84,7 @@
         </div>
 
         <div class="sm:col-span-2">
-            <label for="establishment-description" class="form-label">Description</label>
+            <label for="establishment-description" class="form-label">Description <span class="text-danger" aria-hidden="true">*</span></label>
             <textarea id="establishment-description" name="description" rows="4" @disabled($fnLockedAttribute('description')) class="form-input">{{ old('description', $listing?->lst_description) }}</textarea>
             @error('description') <p class="form-error">{{ $message }}</p> @enderror
         </div>
@@ -104,18 +104,31 @@
 
         <div>
             <label for="establishment-barangay" class="form-label">Barangay / Address <span data-hide-when="guide" class="text-danger" aria-hidden="true">*</span></label>
-            <input id="establishment-barangay" name="barangay" type="text" maxlength="255" value="{{ old('barangay', $listing?->lst_barangay) }}" @disabled($fnLockedAttribute('barangay')) class="form-input">
+            @php
+                $strSelectedBarangay = old('barangay', $listing?->lst_barangay);
+            @endphp
+            {{-- All barangays of the LGU's own municipality; an older saved value outside the list stays selectable. --}}
+            <select id="establishment-barangay" name="barangay" @disabled($fnLockedAttribute('barangay')) class="form-input">
+                <option value="">Select barangay</option>
+                @foreach ($barangays as $strBarangay)
+                    <option value="{{ $strBarangay }}" @selected($strSelectedBarangay === $strBarangay)>{{ $strBarangay }}</option>
+                @endforeach
+                @if ($strSelectedBarangay && ! in_array($strSelectedBarangay, $barangays, true))
+                    <option value="{{ $strSelectedBarangay }}" selected>{{ $strSelectedBarangay }}</option>
+                @endif
+            </select>
+            <p class="form-hint">All {{ count($barangays) }} barangays of {{ $municipality }}.</p>
             @error('barangay') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
         <div data-hide-when="guide">
-            <label for="establishment-lat" class="form-label">Latitude</label>
+            <label for="establishment-lat" class="form-label">Latitude <span class="text-xs font-normal text-sand-500">(optional)</span></label>
             <input id="establishment-lat" name="lat" type="number" step="any" min="-90" max="90" value="{{ old('lat', $listing?->lst_lat) }}" @disabled($fnLockedAttribute('lat')) class="form-input">
             @error('lat') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
         <div data-hide-when="guide">
-            <label for="establishment-lng" class="form-label">Longitude</label>
+            <label for="establishment-lng" class="form-label">Longitude <span class="text-xs font-normal text-sand-500">(optional)</span></label>
             <input id="establishment-lng" name="lng" type="number" step="any" min="-180" max="180" value="{{ old('lng', $listing?->lst_lng) }}" @disabled($fnLockedAttribute('lng')) class="form-input">
             @error('lng') <p class="form-error">{{ $message }}</p> @enderror
         </div>
@@ -130,33 +143,44 @@
 
     <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-            <label for="establishment-contact-office" class="form-label">Contact person / office</label>
+            <label for="establishment-contact-office" class="form-label">Contact person / office <span class="text-danger" aria-hidden="true">*</span></label>
             <input id="establishment-contact-office" name="contact_office" type="text" maxlength="255" value="{{ old('contact_office', $listing?->lst_contact_office) }}" class="form-input">
             @error('contact_office') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
         <div>
-            <label for="establishment-contact-phone" class="form-label">Contact number</label>
+            <label for="establishment-contact-phone" class="form-label">Contact number <span class="text-danger" aria-hidden="true">*</span></label>
             <input id="establishment-contact-phone" name="contact_phone" type="tel" maxlength="255" value="{{ old('contact_phone', $listing?->lst_contact_phone) }}" class="form-input">
             @error('contact_phone') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
         <div>
-            <label for="establishment-email" class="form-label">Email</label>
+            <label for="establishment-email" class="form-label">Email <span class="text-danger" aria-hidden="true">*</span></label>
             <input id="establishment-email" name="email" type="email" maxlength="255" value="{{ old('email', $listing?->lst_email) }}" class="form-input">
             @error('email') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
         <div>
-            <label for="establishment-website" class="form-label">Website or social page</label>
+            <label for="establishment-website" class="form-label">Website or social page <span class="text-xs font-normal text-sand-500">(optional)</span></label>
             <input id="establishment-website" name="website" type="text" maxlength="255" value="{{ old('website', $listing?->lst_website) }}" class="form-input">
             @error('website') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
         <div class="sm:col-span-2">
-            <label for="establishment-hours" class="form-label">Operating hours</label>
-            <input id="establishment-hours" name="hours" type="text" maxlength="255" placeholder="e.g. 8:00 AM – 6:00 PM daily" value="{{ old('hours', $listing?->lst_hours) }}" class="form-input">
-            @error('hours') <p class="form-error">{{ $message }}</p> @enderror
+            @php
+                // lst_hours is saved as "8:00 AM - 5:00 PM"; older free-text values leave the time inputs empty.
+                $blnHoursParsed = preg_match('/^(\d{1,2}:\d{2} [AP]M) - (\d{1,2}:\d{2} [AP]M)$/', (string) $listing?->lst_hours, $arrHoursMatch);
+                $strOpeningTime = old('opening_time', $blnHoursParsed ? date('H:i', strtotime($arrHoursMatch[1])) : '');
+                $strClosingTime = old('closing_time', $blnHoursParsed ? date('H:i', strtotime($arrHoursMatch[2])) : '');
+            @endphp
+            <span class="form-label">Operating hours <span class="text-danger" aria-hidden="true">*</span></span>
+            <div class="flex items-center gap-2">
+                <input id="establishment-opening-time" name="opening_time" type="time" value="{{ $strOpeningTime }}" aria-label="Opening time" class="form-input !w-36 !py-1.5 !text-sm">
+                <span class="text-sm text-sand-500">to</span>
+                <input id="establishment-closing-time" name="closing_time" type="time" value="{{ $strClosingTime }}" aria-label="Closing time" class="form-input !w-36 !py-1.5 !text-sm">
+            </div>
+            @error('opening_time') <p class="form-error">{{ $message }}</p> @enderror
+            @error('closing_time') <p class="form-error">{{ $message }}</p> @enderror
         </div>
     </div>
 </section>

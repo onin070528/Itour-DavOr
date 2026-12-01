@@ -212,8 +212,8 @@
                             @if ($showIpAndBrowser)
                                 <td class="px-4 py-3 text-sand-700">{{ $row->sec_ip_address ?? '—' }}</td>
                             @endif
-                            <td class="px-4 py-3 text-right">
-                                <button type="button" data-details-trigger="audit-log-details-modal" data-details="{{ json_encode($details) }}" class="rounded-sm border border-sand-300 px-3 py-1.5 text-xs font-semibold text-sand-800 hover:border-primary-300">
+                            <td class="px-4 py-3">
+                                <button type="button" data-modal-open="audit-log-details-modal" data-details-trigger="audit-log-details-modal" data-details="{{ json_encode($details) }}" class="rounded-sm border border-sand-300 px-3 py-1.5 text-xs font-semibold text-sand-800 hover:border-primary-300">
                                     View
                                 </button>
                             </td>
@@ -238,8 +238,8 @@
                             <td class="px-4 py-3 text-sand-700">{{ Str::headline($row->opl_entity_type) }} #{{ $row->opl_entity_id ?? '—' }}</td>
                             <td class="px-4 py-3 text-sand-700">{{ $row->municipality?->mun_name ?? '—' }}</td>
                             <td class="px-4 py-3 text-sand-700">{{ $row->establishment?->lst_name ?? '—' }}</td>
-                            <td class="px-4 py-3 text-right">
-                                <button type="button" data-details-trigger="audit-log-details-modal" data-details="{{ json_encode($details) }}" class="rounded-sm border border-sand-300 px-3 py-1.5 text-xs font-semibold text-sand-800 hover:border-primary-300">
+                            <td class="px-4 py-3">
+                                <button type="button" data-modal-open="audit-log-details-modal" data-details-trigger="audit-log-details-modal" data-details="{{ json_encode($details) }}" class="rounded-sm border border-sand-300 px-3 py-1.5 text-xs font-semibold text-sand-800 hover:border-primary-300">
                                     View
                                 </button>
                             </td>

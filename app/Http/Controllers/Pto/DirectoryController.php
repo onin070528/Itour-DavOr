@@ -19,6 +19,7 @@ use App\Models\Listing;
 use App\Models\Municipality;
 use App\Services\ListingPublishWorkflow;
 use App\Support\OperationLogger;
+use App\Support\TourismCatalog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -71,6 +72,9 @@ class DirectoryController extends PtoController
             'intReviewCount' => Listing::query()->awaitingPtoDecision()->count(),
             'mapListings' => $this->_mapListings($arrFilters),
             'municipalities' => Municipality::query()->orderBy('mun_name')->get(),
+            'barangaysByMunicipality' => collect(array_keys(TourismCatalog::barangays()))
+                ->mapWithKeys(fn (string $strName) => [$strName => TourismCatalog::barangaysFor($strName)])
+                ->all(),
         ]);
     }
 
@@ -386,7 +390,20 @@ class DirectoryController extends PtoController
             ...$arrDestinationRules,
             'cat_id' => ['required', 'integer', 'exists:tbl_categories,cat_id'],
             'municipality' => ['required', 'string', Rule::in(Municipality::query()->pluck('mun_name'))],
+            // PTO form: these contact fields are required (a tour guide has no owner, email or hours fields).
+            'description' => ['required', 'string'],
+            'contact_office' => ['required', 'string', 'max:255'],
+            'contact_phone' => ['required', 'string', 'max:255'],
+            'owner_name' => [$blnIsGuide ? 'nullable' : 'required', 'string', 'max:255'],
+            'email' => [$blnIsGuide ? 'nullable' : 'required', 'email', 'max:255'],
+            'opening_time' => [$blnIsGuide ? 'nullable' : 'required', 'date_format:H:i'],
+            'closing_time' => [$blnIsGuide ? 'nullable' : 'required', 'date_format:H:i'],
         ]);
+
+        // Opening and closing times are stored together in the existing lst_hours text column.
+        $arrData['hours'] = (! empty($arrData['opening_time']) && ! empty($arrData['closing_time']))
+            ? date('g:i A', strtotime($arrData['opening_time'])).' - '.date('g:i A', strtotime($arrData['closing_time']))
+            : null;
 
         $arrDestinationFields = $blnIsDestination
             ? ['lst_visitor_information' => $arrData['visitor_information'] ?? null, 'lst_entrance_fee' => $arrData['entrance_fee'] ?? null]

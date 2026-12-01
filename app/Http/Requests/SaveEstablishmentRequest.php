@@ -14,6 +14,7 @@ use App\Models\Listing;
 use App\Rules\EstablishmentTypeBelongsToCategory;
 use App\Rules\WithinDavaoOrientalBounds;
 use App\Support\SecurityLogger;
+use App\Support\TourismCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -82,7 +83,29 @@ class SaveEstablishmentRequest extends FormRequest
                     ->whereNot('cat_name', Category::DESTINATION_CATEGORY_NAME),
             ],
             ...self::listingFieldRules($objCategory, $blnIsTourGuide),
+            // LGU form: these contact fields are required; website, latitude and longitude stay optional.
+            'description' => ['required', 'string'],
+            'owner_name' => ['required', 'string', 'max:255'],
+            'contact_office' => ['required', 'string', 'max:255'],
+            'contact_phone' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255'],
+            // Opening and closing times replace the free-text hours; establishmentFields() joins them into lst_hours.
+            'opening_time' => ['required', 'date_format:H:i'],
+            'closing_time' => ['required', 'date_format:H:i'],
         ];
+        unset($arrRules['hours']);
+
+        // Summary comment: the barangay must be one of the LGU's own municipality (a saved older value is still accepted).
+        if (! $blnIsTourGuide) {
+            $arrAllowedBarangays = TourismCatalog::barangaysFor((string) $this->user()?->usr_organization_subtitle);
+            $strSavedBarangay = $this->_routeListing()?->lst_barangay;
+
+            if ($strSavedBarangay !== null) {
+                $arrAllowedBarangays[] = $strSavedBarangay;
+            }
+
+            $arrRules['barangay'] = ['required', 'string', 'max:255', Rule::in($arrAllowedBarangays)];
+        }
 
         // Summary comment: public destination content stays as approved while with the PTO or live.
         $objListing = $this->_routeListing();
@@ -166,6 +189,11 @@ class SaveEstablishmentRequest extends FormRequest
         foreach ($arrAllowedFields as $strField) {
             $arrFields[$strField] = $arrValidated[$strField] ?? null;
         } // end foreach allowed field
+
+        // Stored together in the existing lst_hours text column, e.g. "8:00 AM - 5:00 PM".
+        $arrFields['hours'] = (! empty($arrValidated['opening_time']) && ! empty($arrValidated['closing_time']))
+            ? date('g:i A', strtotime($arrValidated['opening_time'])).' - '.date('g:i A', strtotime($arrValidated['closing_time']))
+            : null;
 
         return $arrFields;
     }

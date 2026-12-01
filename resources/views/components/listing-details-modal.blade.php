@@ -105,18 +105,22 @@
                 <i class="ti ti-map-2" aria-hidden="true"></i>
                 <span data-map-toggle-label>View on map</span>
             </button>
-            {{-- Built on the server (App\Support\DirectionsLink): the destination's coordinates only — never the visitor's location. --}}
-            <a
-                id="listing-details-directions-link"
-                href="#"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-5 py-2.5 text-sm font-semibold text-sand-0 shadow-sm transition-colors hover:bg-primary-900"
+            <button
+                type="button"
+                id="listing-details-directions-map"
+                class="inline-flex cursor-pointer items-center gap-2 rounded-sm bg-primary-700 px-5 py-2.5 text-sm font-semibold text-sand-0 shadow-sm transition-colors hover:bg-primary-900"
             >
                 <i class="ti ti-route" aria-hidden="true"></i>
                 Get directions
-                <span class="sr-only">(opens Google Maps in a new tab)</span>
-            </a>
+            </button>
+            <button
+                type="button"
+                id="listing-details-route-button"
+                class="inline-flex cursor-pointer items-center gap-2 rounded-sm border border-primary-700 px-5 py-2.5 text-sm font-semibold text-primary-700 transition-colors hover:bg-primary-50"
+            >
+                <i class="ti ti-current-location" aria-hidden="true"></i>
+                Show route from my location
+            </button>
             <button
                 type="button"
                 data-listing-details-close
@@ -127,7 +131,7 @@
         </div>
 
         <p id="listing-details-map-status" class="mt-3 text-sm text-sand-600" aria-live="polite" hidden></p>
-        <p class="mt-2 text-xs text-sand-500">Directions open in Google Maps with this place as the destination. iTOUR never shares your location.</p>
+        <p class="mt-2 text-xs text-sand-500">Get directions shows this place on the iTOUR map. "Show route from my location" asks your browser for permission and sends your position, only for that request, to Mapbox to draw the route. iTOUR does not store it.</p>
     </div>
 
     <script type="application/json" id="listing-details-data">@json($listings)</script>

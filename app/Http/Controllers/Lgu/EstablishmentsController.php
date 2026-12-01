@@ -20,6 +20,7 @@ use App\Policies\ImagePolicy;
 use App\Services\EstablishmentImageUploader;
 use App\Services\ListingPublishWorkflow;
 use App\Support\OperationLogger;
+use App\Support\TourismCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -78,6 +79,7 @@ class EstablishmentsController extends LguController
     {
         return $this->renderLgu($request, 'lgu.directory.establishments.create', 'directory.establishments', 'Add Establishment', [
             'categories' => $this->_establishmentCategories(),
+            'barangays' => TourismCatalog::barangaysFor((string) $request->user()->usr_organization_subtitle),
         ]);
     }
 
@@ -185,6 +187,7 @@ class EstablishmentsController extends LguController
             'formListing' => $listing->hasEstablishmentChangeRequest() ? $listing : $listing->withPendingChanges(),
             'categories' => $this->_establishmentCategories(),
             'blnCanUploadPhotos' => $objImagePolicy->uploadFor($request->user(), $listing),
+            'barangays' => TourismCatalog::barangaysFor((string) $request->user()->usr_organization_subtitle),
         ]);
     }
 

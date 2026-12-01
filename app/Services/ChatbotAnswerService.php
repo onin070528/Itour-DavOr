@@ -120,6 +120,19 @@ class ChatbotAnswerService
         $strReply = (string) $arrEntry['answer'];
         $arrLinks = [];
         $strCategory = $arrEntry['category'] ?? null;
+        $arrSearchTerms = (array) ($arrEntry['search_terms'] ?? []);
+
+        if (! empty($arrEntry['recommend']) || $arrSearchTerms !== []) {
+            $strMunicipality = $this->_findMunicipalityName($strNormalized);
+            $objListings = ! empty($arrEntry['recommend'])
+                ? $this->_recommendedListings($strMunicipality)
+                : $this->_listingsMatchingTerms($this->_termsInMessage($arrSearchTerms, $strNormalized), $strMunicipality);
+
+            if ($objListings->isNotEmpty()) {
+                $strReply .= ($strMunicipality !== null ? " (in {$strMunicipality})" : '')."\n".$this->_bulletList($objListings);
+                $arrLinks = $this->_listingLinks($objListings);
+            }
+        } // end if recommendation or activity entry
 
         if ($strCategory !== null) {
             $strMunicipality = $this->_findMunicipalityName($strNormalized);
@@ -211,6 +224,68 @@ class ChatbotAnswerService
         return $objQuery->orderBy('lst_name')
             ->limit((int) config('chatbot.max_listing_results'))
             ->get(['lst_slug', 'lst_name', 'lst_type', 'lst_municipality']);
+    }
+
+    /**
+     * The entry's search terms that the visitor actually mentioned (matched
+     * as word prefixes, so "surf" finds "surfing"); all of them when none.
+     *
+     * @param  array<int, string>  $arrTerms
+     * @return array<int, string>
+     */
+    private function _termsInMessage(array $arrTerms, string $strNormalized): array
+    {
+        $arrMentioned = array_values(array_filter(
+            $arrTerms,
+            fn (string $strTerm): bool => preg_match('/(?<![\p{L}\p{N}])'.preg_quote($this->_normalize($strTerm), '/').'/u', $strNormalized) === 1
+        ));
+
+        return $arrMentioned !== [] ? $arrMentioned : $arrTerms;
+    }
+
+    /**
+     * Published listings whose name, type, or description mentions any term.
+     * Terms come from config, never from the visitor, and are bound as values.
+     *
+     * @param  array<int, string>  $arrTerms
+     * @return Collection<int, Listing>
+     */
+    private function _listingsMatchingTerms(array $arrTerms, ?string $strMunicipality): Collection
+    {
+        $objQuery = Listing::query()->publiclyVisible()->where(function ($objGroup) use ($arrTerms): void {
+            foreach ($arrTerms as $strTerm) {
+                $strLike = '%'.Str::lower($strTerm).'%';
+                $objGroup->orWhereRaw('LOWER(lst_name) LIKE ?', [$strLike])
+                    ->orWhereRaw('LOWER(lst_type) LIKE ?', [$strLike])
+                    ->orWhereRaw("LOWER(COALESCE(lst_description, '')) LIKE ?", [$strLike]);
+            } // end foreach term
+        });
+
+        if ($strMunicipality !== null) {
+            $objQuery->whereRaw('LOWER(lst_municipality) = ?', [Str::lower($strMunicipality)]);
+        }
+
+        return $objQuery->orderBy('lst_name')
+            ->limit((int) config('chatbot.max_listing_results'))
+            ->get(['lst_slug', 'lst_name', 'lst_type', 'lst_municipality']);
+    }
+
+    /**
+     * A short mixed recommendation: a few destinations, then one published
+     * place from each of the main visitor categories.
+     *
+     * @return Collection<int, Listing>
+     */
+    private function _recommendedListings(?string $strMunicipality): Collection
+    {
+        $arrResult = $this->_publicListings('destinations', $strMunicipality)->take(3)->all();
+
+        foreach (['accommodation', 'restaurants', 'recreation-activities'] as $strCategory) {
+            // Plain arrays: these partial rows carry no primary key to merge on.
+            $arrResult = array_merge($arrResult, $this->_publicListings($strCategory, $strMunicipality)->take(1)->all());
+        } // end foreach category
+
+        return new Collection($arrResult);
     }
 
     /**

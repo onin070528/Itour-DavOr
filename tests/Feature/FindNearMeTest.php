@@ -12,7 +12,6 @@
 
 use App\Models\Category;
 use App\Models\Listing;
-use App\Support\DirectionsLink;
 use Database\Seeders\CategorySeeder;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -128,16 +127,7 @@ test('Find Near Me is rate-limited per visitor with its own configurable limit',
     expect(config('tourism_directory.nearby.find_near_me_per_minute'))->toBe(2);
 });
 
-test('directions links carry the destination only — no origin, visitor location, or internal values', function () {
-    $strUrl = DirectionsLink::toDestination(7.7947, 126.355);
-
-    expect($strUrl)->toBe('https://www.google.com/maps/dir/?api=1&destination=7.794700%2C126.355000');
-    expect($strUrl)->not->toContain('origin')->not->toContain(substr((string) NEAR_ME_LATITUDE, 0, 5));
-    expect(DirectionsLink::toDestination(null, 126.355))->toBeNull();
-    expect(DirectionsLink::toDestination(95.0, 126.355))->toBeNull();
-});
-
-test('the destination page and the landing modal use destination-only directions links', function () {
+test('the landing modal exposes the destination coordinates for the in-system map and no external directions link', function () {
     test()->seed(CategorySeeder::class);
     $objCategory = Category::query()->where('cat_name', 'Tourist Destinations')->firstOrFail();
     $objListing = Listing::query()->create([
@@ -152,19 +142,14 @@ test('the destination page and the landing modal use destination-only directions
         'lst_status' => 'Active',
         'lst_owner_name' => 'Owner Person',
     ]);
-    $strExpected = DirectionsLink::forListing($objListing);
-
-    $this->get(route('listings.show', $objListing))->assertOk()->assertSee('href="'.e($strExpected).'"', false)->assertSee('Get Directions');
 
     $objLanding = $this->get(route('home'))->assertOk();
     preg_match('#<script type="application/json" id="listing-details-data">(.*?)</script>#s', $objLanding->getContent(), $arrMatch);
     $arrModalListing = json_decode($arrMatch[1], true)[$objListing->lst_slug];
 
-    expect($arrModalListing['directionsUrl'])->toBe($strExpected);
-    // Summary comment: the only query parameters are api and the destination coordinates — no id, uuid, owner, or origin.
-    parse_str((string) parse_url($arrModalListing['directionsUrl'], PHP_URL_QUERY), $arrQuery);
-    expect($arrQuery)->toBe(['api' => '1', 'destination' => '7.794700,126.355000']);
-    expect($arrModalListing['directionsUrl'])->not->toContain($objListing->lst_uuid)->not->toContain('Owner');
+    expect($arrModalListing['lat'])->toEqual(7.7947)->and($arrModalListing['lng'])->toEqual(126.355);
+    expect($arrModalListing)->not->toHaveKey('directionsUrl');
+    expect($objLanding->getContent())->not->toContain('google.com/maps');
 });
 
 test('Explore offers Find Near Me with the privacy notice and configured radii', function () {
@@ -232,7 +217,7 @@ test('the Nearby page exposes only public place fields, with server-built destin
     preg_match('#<script type="application/json" id="nearby-map-data">(.*?)</script>#s', $strHtml, $arrMatch);
     $arrPlace = collect(json_decode($arrMatch[1], true))->firstWhere('slug', $objListing->lst_slug);
 
-    expect($arrPlace['directionsUrl'])->toBe(DirectionsLink::toDestination(7.7947, 126.355));
+    expect($arrPlace)->not->toHaveKey('directionsUrl');
     expect(array_keys($arrPlace))->not->toContain('lst_uuid')->not->toContain('status')->not->toContain('email');
     expect($strHtml)->not->toContain($objListing->lst_uuid);
 });

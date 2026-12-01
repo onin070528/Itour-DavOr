@@ -1480,7 +1480,44 @@ function initDirectoryFormToggles() {
     document.querySelectorAll('#listing-form, [data-listing-form]').forEach((form) => initListingFormToggles(form));
 }
 
+/**
+ * Fills the Barangay select with the barangays of the chosen municipality.
+ * A saved value not in the list (older free-text records) is kept as an option.
+ */
+function initBarangayDropdown(form) {
+    const barangaySelect = form.elements.namedItem('barangay');
+    const municipalitySelect = form.elements.namedItem('municipality');
+    if (!barangaySelect || !municipalitySelect || !barangaySelect.dataset.barangayOptions) return;
+
+    const optionsByMunicipality = JSON.parse(barangaySelect.dataset.barangayOptions);
+
+    function fill() {
+        const previous = barangaySelect.value;
+        const names = optionsByMunicipality[municipalitySelect.value] || [];
+        barangaySelect.replaceChildren(new Option('Select barangay', ''));
+        names.forEach((name) => barangaySelect.add(new Option(name, name)));
+        if (previous && names.includes(previous)) barangaySelect.value = previous;
+    }
+
+    // Edit triggers set `.value` directly, so a legacy value must be added as an option first.
+    const nativeDescriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    Object.defineProperty(barangaySelect, 'value', {
+        get() { return nativeDescriptor.get.call(this); },
+        set(next) {
+            if (next && ![...this.options].some((option) => option.value === next)) {
+                this.add(new Option(next, next));
+            }
+            nativeDescriptor.set.call(this, next);
+        },
+    });
+
+    municipalitySelect.addEventListener('change', fill);
+    form.addEventListener('reset', () => window.setTimeout(fill, 0));
+    fill();
+}
+
 function initListingFormToggles(form) {
+    initBarangayDropdown(form);
     const categorySelect = form.elements.namedItem('cat_id');
     const typeSelect = form.elements.namedItem('type');
 

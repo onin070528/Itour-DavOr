@@ -255,7 +255,7 @@ test('public pages and their JSON carry no internal ids, UUIDs, owners, or workf
     // Summary comment: the landing modal JSON is an explicit allow-list.
     preg_match('#id="listing-details-data">(.*?)</script>#s', $this->get(route('home'))->getContent(), $arrMatch);
     $arrModal = json_decode($arrMatch[1], true)[$objDestination->lst_slug];
-    expect(array_keys($arrModal))->toBe(['id', 'name', 'category', 'municipality', 'barangay', 'lat', 'lng', 'description', 'rating', 'tags', 'displayImageUrl', 'categoryIcon', 'contactOffice', 'contactPhone', 'hours', 'href', 'email', 'website', 'categoryLabel', 'directionsUrl']);
+    expect(array_keys($arrModal))->toBe(['id', 'name', 'category', 'municipality', 'barangay', 'lat', 'lng', 'description', 'rating', 'tags', 'displayImageUrl', 'categoryIcon', 'contactOffice', 'contactPhone', 'hours', 'href', 'email', 'website', 'categoryLabel']);
 });
 
 test('the Explore directory runs a fixed number of queries however many listings a page shows (no N+1)', function () {

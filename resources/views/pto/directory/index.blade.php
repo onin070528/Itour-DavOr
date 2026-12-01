@@ -168,7 +168,9 @@
                                         'contact_phone' => $listing->lst_contact_phone,
                                         'email' => $listing->lst_email,
                                         'website' => $listing->lst_website,
-                                        'hours' => $listing->lst_hours,
+                                        // lst_hours is saved as "8:00 AM - 5:00 PM"; older free-text values leave the time inputs empty.
+                                        'opening_time' => preg_match('/^(\d{1,2}:\d{2} [AP]M) - (\d{1,2}:\d{2} [AP]M)$/', (string) $listing->lst_hours, $arrHoursMatch) ? date('H:i', strtotime($arrHoursMatch[1])) : '',
+                                        'closing_time' => isset($arrHoursMatch[2]) ? date('H:i', strtotime($arrHoursMatch[2])) : '',
                                         'license_number' => $listing->lst_license_number,
                                         'accreditation_status' => $listing->lst_accreditation_status,
                                         'category_note' => $listing->lst_category_note,
@@ -488,12 +490,15 @@
 
             <div data-hide-when="guide" class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="mb-1 block text-xs font-semibold text-sand-700">Owner / Manager</label>
+                    <label class="mb-1 block text-xs font-semibold text-sand-700">Owner / Manager <span class="text-danger" aria-hidden="true">*</span></label>
                     <input name="owner_name" type="text" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-sand-700">Barangay <span class="text-danger" aria-hidden="true">*</span></label>
-                    <input name="barangay" type="text" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                    {{-- Options are filled from the chosen municipality (see initBarangayDropdown in dashboard.js). --}}
+                    <select name="barangay" data-barangay-options="{{ json_encode($barangaysByMunicipality) }}" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                        <option value="">Select barangay</option>
+                    </select>
                 </div>
             </div>
 
@@ -508,11 +513,11 @@
 
             <div data-hide-when="guide" class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="mb-1 block text-xs font-semibold text-sand-700">Latitude</label>
+                    <label class="mb-1 block text-xs font-semibold text-sand-700">Latitude <span class="text-xs font-normal text-sand-500">(optional)</span></label>
                     <input id="listing-form-lat" name="lat" type="text" inputmode="decimal" placeholder="e.g. 6.9578" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-semibold text-sand-700">Longitude</label>
+                    <label class="mb-1 block text-xs font-semibold text-sand-700">Longitude <span class="text-xs font-normal text-sand-500">(optional)</span></label>
                     <input id="listing-form-lng" name="lng" type="text" inputmode="decimal" placeholder="e.g. 126.2478" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                 </div>
             </div>
@@ -520,33 +525,37 @@
             <x-dashboard.location-picker data-hide-when="guide" latitude-input="listing-form-lat" longitude-input="listing-form-lng" />
 
             <div>
-                <label class="mb-1 block text-xs font-semibold text-sand-700">Description</label>
+                <label class="mb-1 block text-xs font-semibold text-sand-700">Description <span class="text-danger" aria-hidden="true">*</span></label>
                 <textarea name="description" rows="3" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"></textarea>
             </div>
 
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="mb-1 block text-xs font-semibold text-sand-700">Contact Office</label>
+                    <label class="mb-1 block text-xs font-semibold text-sand-700">Contact Office <span class="text-danger" aria-hidden="true">*</span></label>
                     <input name="contact_office" type="text" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-semibold text-sand-700">Contact Phone</label>
+                    <label class="mb-1 block text-xs font-semibold text-sand-700">Contact Phone <span class="text-danger" aria-hidden="true">*</span></label>
                     <input name="contact_phone" type="text" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                 </div>
             </div>
 
             <div data-hide-when="guide" class="grid grid-cols-3 gap-3">
                 <div>
-                    <label class="mb-1 block text-xs font-semibold text-sand-700">Email</label>
+                    <label class="mb-1 block text-xs font-semibold text-sand-700">Email <span class="text-danger" aria-hidden="true">*</span></label>
                     <input name="email" type="email" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-semibold text-sand-700">Website</label>
+                    <label class="mb-1 block text-xs font-semibold text-sand-700">Website <span class="text-xs font-normal text-sand-500">(optional)</span></label>
                     <input name="website" type="text" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-semibold text-sand-700">Hours</label>
-                    <input name="hours" type="text" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                    <label class="mb-1 block text-xs font-semibold text-sand-700">Opening Hours <span class="text-danger" aria-hidden="true">*</span></label>
+                    <div class="flex items-center gap-1">
+                        <input name="opening_time" type="time" aria-label="Opening time" class="w-full rounded-sm border border-sand-300 px-2 py-2 text-sm">
+                        <span class="text-xs text-sand-500">to</span>
+                        <input name="closing_time" type="time" aria-label="Closing time" class="w-full rounded-sm border border-sand-300 px-2 py-2 text-sm">
+                    </div>
                 </div>
             </div>
         </form>

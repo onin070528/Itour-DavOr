@@ -246,7 +246,7 @@ Do not put temporary tourist coordinates into GET URLs.
 
 Find Near Me must use POST with a JSON body. The server rounds the submitted coordinates to about 4 decimal places, uses them only for the current request, and discards them afterward.
 
-Never send the tourist's current location to Mapbox Directions or any other external directions service. Directions links carry only the destination's coordinates and are built only by `App\Support\DirectionsLink`.
+Never send the tourist's current location to Google Maps, to any external directions service other than Mapbox, or to the iTOUR server. Google Maps is not used in iTOUR at all; directions stay inside the system on Mapbox. Approved exception (2026-12-02): when the tourist taps "Show route from my location" and allows browser geolocation, the browser sends the rounded position (about 4 decimal places) directly to the Mapbox Directions API for that one request to draw the route and estimate distance and time; it is never stored, cached, or logged.
 
 If geolocation fails or is denied, the directory must continue working normally.
 

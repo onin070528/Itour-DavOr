@@ -74,8 +74,7 @@
                 <h2 class="font-display text-lg font-bold text-sand-900">Third parties</h2>
                 <p class="mt-2">We don't sell your data. A few third-party services help run the site and do receive some data:</p>
                 <ul class="mt-2 list-disc space-y-1.5 pl-5">
-                    <li><strong>Mapbox</strong> — powers the maps; receives your IP address and the map area you view.</li>
-                    <li><strong>Google Maps</strong> — opens only when you choose Get Directions, with the destination's location. iTOUR does not send your location; Google Maps may ask for it itself.</li>
+                    <li><strong>Mapbox</strong> — powers the maps; receives your IP address and the map area you view. If you choose "Show route from my location", your browser also sends your current position to Mapbox for that one request to draw the route; iTOUR does not receive, store, or log it.</li>
                     <li><strong>OpenAI (translation service)</strong> — receives only the text of feedback that is not in English, so it can be translated into English for tourism analysis. Your name, visit date, and IP address are not sent with it. Please don't include personal details in your feedback.</li>
                     <li><strong>Our hosting provider</strong> — stores the application and its database, and sees standard web traffic logs (IP address, pages requested) like any hosted web application.</li>
                 </ul>

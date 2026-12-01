@@ -669,7 +669,6 @@ function initNearbyMap() {
                     lng: result.longitude,
                     hours: base?.hours ?? null,
                     href: result.url,
-                    directionsUrl: base?.directionsUrl ?? null,
                     distanceLabel: result.distanceLabel,
                 };
             });
@@ -688,7 +687,6 @@ function initNearbyMap() {
                 lng: place.lng,
                 hours: place.hours,
                 href: place.href,
-                directionsUrl: place.directionsUrl,
                 distanceLabel: null,
             }));
     }
@@ -763,7 +761,7 @@ function initNearbyMap() {
                     ${placesBySlug.has(item.slug)
                         ? `<button type="button" data-listing-details="${attr(item.slug)}" class="inline-flex items-center gap-1 rounded-sm bg-primary-700 px-3 py-1.5 text-xs font-semibold text-sand-0 hover:bg-primary-900">View Details</button>`
                         : `<a href="${attr(item.href)}" class="inline-flex items-center gap-1 rounded-sm bg-primary-700 px-3 py-1.5 text-xs font-semibold text-sand-0 hover:bg-primary-900">View Details</a>`}
-                    ${item.directionsUrl ? `<a href="${attr(item.directionsUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-sm border border-sand-300 bg-sand-0 px-3 py-1.5 text-xs font-semibold text-sand-800 hover:border-primary-300"><i class="ti ti-directions" aria-hidden="true"></i>Directions</a>` : ''}
+                    ${placesBySlug.has(item.slug) ? `<button type="button" data-listing-details="${attr(item.slug)}" data-open-map class="inline-flex items-center gap-1 rounded-sm border border-sand-300 bg-sand-0 px-3 py-1.5 text-xs font-semibold text-sand-800 hover:border-primary-300"><i class="ti ti-directions" aria-hidden="true"></i>Directions</button>` : ''}
                 </div>
             </li>
         `).join('') + (state.origin && state.page < state.lastPage
@@ -1621,8 +1619,9 @@ function initListingDetailsModal() {
 
         currentListing = listing;
         mapToggle.hidden = listing.lat === null || listing.lng === null;
-        directionsLink.hidden = !listing.directionsUrl;
-        directionsLink.href = listing.directionsUrl ?? '#';
+        directionsMapButton.hidden = mapToggle.hidden;
+        routeButton.hidden = mapToggle.hidden;
+        clearRoute();
         showPhoto();
 
         modal.showModal();
@@ -1630,13 +1629,11 @@ function initListingDetailsModal() {
     }
 
     // Location (Objective 3, Phase 6): "View on map" swaps the hero photo
-    // for a Mapbox map of the destination only. "Get directions" is an
-    // external link built on the server (App\Support\DirectionsLink) with
-    // the destination's coordinates only. The visitor's location is never
-    // requested here and never sent to any directions or routing service.
+    // for a Mapbox map of the destination. "Get directions" stays on that map;
+    // the visitor's route is drawn only on request (see showRoute() below).
     const mapToggle = field('map-toggle');
     const mapToggleLabel = mapToggle.querySelector('[data-map-toggle-label]');
-    const directionsLink = field('directions-link');
+    const directionsMapButton = field('directions-map');
     const mapStatus = field('map-status');
     const mapWrapper = document.getElementById('listing-details-map-wrapper');
     const mapContainer = document.getElementById('listing-details-map');
@@ -1681,7 +1678,7 @@ function initListingDetailsModal() {
                     container: mapContainer,
                     style: MAP_STYLES.satellite,
                     center: destination,
-                    zoom: 13,
+                    zoom: 15,
                 });
             } catch (error) {
                 console.error('[listing-details-map] mapboxgl.Map() threw:', error);
@@ -1693,10 +1690,12 @@ function initListingDetailsModal() {
 
             locationMap.addControl(new MapStyleToggleControl(), 'top-left');
             locationMap.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'bottom-right');
+            // A map-style switch wipes custom layers, so the route is redrawn after it.
+            locationMap.on('style.load', drawRoute);
             locationMap.on('error', (event) => console.error('[listing-details-map] map error:', event?.error ?? event));
         } else {
             locationMap.resize();
-            locationMap.jumpTo({ center: destination, zoom: 13 });
+            locationMap.jumpTo({ center: destination, zoom: 15 });
         }
 
         locationMarker?.remove();
@@ -1704,7 +1703,92 @@ function initListingDetailsModal() {
             .setLngLat(destination)
             .setPopup(new mapboxgl.Popup({ offset: 24 }).setText(listing.name))
             .addTo(locationMap);
+        locationMarker.togglePopup();
     }
+
+    // Optional route (approved exception to the "no visitor location" rule): only when the visitor
+    // taps "Show route from my location" and allows geolocation, the position is sent straight from
+    // the browser to the Mapbox Directions API for that one request. It is rounded to 4 decimals and
+    // never sent to the iTOUR server, stored, cached, or logged. Mapbox/GeoJSON order is [lng, lat].
+    const routeButton = field('route-button');
+    let routeGeometry = null;
+    let originMarker = null;
+
+    function drawRoute() {
+        if (!locationMap || !routeGeometry) return;
+        const data = { type: 'Feature', properties: {}, geometry: routeGeometry };
+        if (locationMap.getSource('visitor-route')) {
+            locationMap.getSource('visitor-route').setData(data);
+            return;
+        }
+        locationMap.addSource('visitor-route', { type: 'geojson', data });
+        locationMap.addLayer({
+            id: 'visitor-route-line',
+            type: 'line',
+            source: 'visitor-route',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: { 'line-color': '#0f766e', 'line-width': 5, 'line-opacity': 0.9 },
+        });
+    }
+
+    function clearRoute() {
+        routeGeometry = null;
+        originMarker?.remove();
+        originMarker = null;
+        if (locationMap?.getLayer('visitor-route-line')) locationMap.removeLayer('visitor-route-line');
+        if (locationMap?.getSource('visitor-route')) locationMap.removeSource('visitor-route');
+    }
+
+    async function showRoute(listing) {
+        if (!navigator.geolocation) {
+            setMapStatus("Your browser can't share your location, so the route can't be shown. The destination is still on the map.");
+            return;
+        }
+
+        showLocation(listing);
+        if (!locationMap) return;
+        setMapStatus('Finding your location…');
+
+        navigator.geolocation.getCurrentPosition(async (position) => {
+            const origin = [Number(position.coords.longitude.toFixed(4)), Number(position.coords.latitude.toFixed(4))];
+            const destination = [listing.lng, listing.lat];
+
+            try {
+                const url = 'https://api.mapbox.com/directions/v5/mapbox/driving/'
+                    + `${origin.join(',')};${destination.join(',')}`
+                    + `?geometries=geojson&overview=full&access_token=${encodeURIComponent(mapboxToken)}`;
+                const response = await fetch(url, { credentials: 'omit', cache: 'no-store' });
+                const result = await response.json();
+                const route = result?.routes?.[0];
+                if (!response.ok || !route) throw new Error('no route');
+
+                clearRoute();
+                routeGeometry = route.geometry;
+                originMarker = new mapboxgl.Marker({ color: '#2563eb' }).setLngLat(origin).setPopup(new mapboxgl.Popup({ offset: 24 }).setText('Your location')).addTo(locationMap);
+                if (locationMap.isStyleLoaded()) drawRoute(); else locationMap.once('idle', drawRoute);
+
+                const bounds = route.geometry.coordinates.reduce((box, point) => box.extend(point), new mapboxgl.LngLatBounds(origin, origin));
+                locationMap.fitBounds(bounds, { padding: 60, duration: 600 });
+
+                const km = (route.distance / 1000).toFixed(1);
+                const minutes = Math.max(1, Math.round(route.duration / 60));
+                setMapStatus(`By road: about ${km} km · ${minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`} (estimate, usual driving conditions).`);
+            } catch {
+                setMapStatus("Couldn't find a driving route from your location. The destination is still on the map.");
+            }
+        }, () => {
+            setMapStatus('Location permission was not given, so no route is shown. The destination is still on the map.');
+        }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+    }
+
+    routeButton.addEventListener('click', () => {
+        if (currentListing) showRoute(currentListing);
+    });
+
+    // "Get directions" stays inside iTOUR: the destination on the Mapbox map.
+    directionsMapButton.addEventListener('click', () => {
+        if (currentListing) showLocation(currentListing);
+    });
 
     mapToggle.addEventListener('click', () => {
         if (!currentListing) return;
@@ -1721,7 +1805,10 @@ function initListingDetailsModal() {
         if (!trigger) return;
 
         const listing = listings[trigger.dataset.listingDetails];
-        if (listing) open(listing);
+        if (listing) {
+            open(listing);
+            if (trigger.dataset.openMap !== undefined && listing.lat !== null && listing.lng !== null) showLocation(listing);
+        }
     });
 
     modal.querySelectorAll('[data-listing-details-close]').forEach((button) => {

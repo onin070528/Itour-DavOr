@@ -15,7 +15,6 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Listing;
 use App\Services\NearbySearchService;
-use App\Support\DirectionsLink;
 use App\Support\TourismCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -62,7 +61,6 @@ class ListingDetailController extends Controller
             'isNearbyUnavailable' => $blnIsNearbyUnavailable,
             'nearbyRadiusKm' => $objNearby->resolveRadiusKm(null),
             'mapData' => $blnIsDestination && $blnHasLocation ? $this->_mapData($listing, $colNearbyGroups) : null,
-            'directionsUrl' => $blnIsDestination ? DirectionsLink::forListing($listing) : null,
             'metaDescription' => $this->_metaDescription($listing),
         ]);
     }

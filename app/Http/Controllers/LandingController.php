@@ -16,7 +16,6 @@ use App\Models\Category;
 use App\Models\Feedback;
 use App\Models\Listing;
 use App\Models\QrFeedback;
-use App\Support\DirectionsLink;
 use App\Support\TourismCatalog;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -203,8 +202,7 @@ class LandingController extends Controller
 
     /**
      * The public modal fields of each listing, keyed by listing id.
-     * "Get directions" links are built here (destination coordinates only,
-     * App\Support\DirectionsLink). Public modal fields only (Objective 3,
+     * Public modal fields only (Objective 3,
      * Phase 7): no workflow status, visibility flag, or stored file name
      * reaches the page's JSON.
      *
@@ -217,7 +215,6 @@ class LandingController extends Controller
             ->map(fn (array $arrListing) => [
                 ...array_intersect_key($arrListing, array_flip(self::MODAL_FIELDS)),
                 'categoryLabel' => TourismCatalog::categoryLabel($arrListing['category']),
-                'directionsUrl' => DirectionsLink::toDestination($arrListing['lat'], $arrListing['lng']),
             ])
             ->keyBy('id')
             ->all();
@@ -225,8 +222,7 @@ class LandingController extends Controller
 
     /**
      * Active listings that have coordinates, in the shape the Nearby page's
-     * Mapbox map and list are built from. `directionsUrl` is the server-built
-     * destination-only link; `hours` is the stored value or null.
+     * Mapbox map and list are built from. `hours` is the stored value or null.
      *
      * @param  Collection<int, array<string, mixed>>  $objActiveListings
      * @return array<int, array<string, mixed>>
@@ -247,7 +243,6 @@ class LandingController extends Controller
                 'lng' => (float) $arrListing['lng'],
                 'hours' => $arrListing['hours'],
                 'href' => $arrListing['href'],
-                'directionsUrl' => DirectionsLink::toDestination($arrListing['lat'], $arrListing['lng']),
             ])
             ->values()
             ->all();

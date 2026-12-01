@@ -101,7 +101,8 @@ function makeDraggable(objHandle, objTarget, strIgnoreSelector, fnOnDragEnd) {
         intStartY = objEvent.clientY;
         intOriginLeft = objRect.left;
         intOriginTop = objRect.top;
-        objHandle.setPointerCapture(objEvent.pointerId);
+        // The pointer is captured only once a real drag starts (see pointermove);
+        // capturing on press would redirect the click away from the launcher button.
     });
 
     objHandle.addEventListener('pointermove', (objEvent) => {
@@ -114,6 +115,10 @@ function makeDraggable(objHandle, objTarget, strIgnoreSelector, fnOnDragEnd) {
 
         if (!blnDragging && Math.hypot(intDeltaX, intDeltaY) < DRAG_THRESHOLD) {
             return;
+        }
+
+        if (!blnDragging) {
+            objHandle.setPointerCapture(objEvent.pointerId);
         }
 
         blnDragging = true;
