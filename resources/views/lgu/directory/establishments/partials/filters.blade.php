@@ -40,6 +40,14 @@
         </select>
     </label>
 
+    <label>
+        <span class="sr-only">Photos</span>
+        <select data-filter-select data-filter-key="photos" class="form-input bg-sand-50 py-2.5 text-sand-700 lg:w-44">
+            <option value="">Any photo state</option>
+            <option value="pending" @selected(request('photos') === 'pending')>Photos to verify</option>
+        </select>
+    </label>
+
     <button type="button" data-filter-reset class="btn-secondary justify-center py-2.5">
         Reset
     </button>

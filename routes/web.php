@@ -39,6 +39,7 @@ use App\Http\Controllers\Lgu\SettingsController as LguSettingsController;
 use App\Http\Controllers\Lgu\UsersController as LguUsersController;
 use App\Http\Controllers\ListingDetailController;
 use App\Http\Controllers\NotificationsController;
+use App\Http\Controllers\OfflineDirectoryController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\Pto\AnnouncementsController as PtoAnnouncementsController;
 use App\Http\Controllers\Pto\AuditLogsController as PtoAuditLogsController;
@@ -69,6 +70,12 @@ Route::get('/listings/{listing}', [ListingDetailController::class, 'show'])->mid
 Route::get('/listings/{listing}/nearby', [ListingDetailController::class, 'nearby'])->middleware('throttle:public-directory')->name('listings.nearby');
 Route::post('/listings/{listing}/feedback', [PublicFeedbackController::class, 'store'])->middleware('throttle:5,1')->name('listings.feedback.store');
 Route::get('/hotlines', [HotlinesController::class, 'index'])->name('hotlines');
+// Offline directory snapshot: outside the whole web group, so it has no
+// session or cookies and cannot differ between visitors.
+Route::get('/offline-directory.json', [OfflineDirectoryController::class, 'show'])
+    ->withoutMiddleware('web')
+    ->middleware('throttle:offline-directory')
+    ->name('offlineDirectory');
 Route::get('/verify-report', [ReportVerificationController::class, 'show'])->name('reports.verify');
 Route::get('/privacy', [PrivacyController::class, 'show'])->name('privacy');
 
@@ -196,7 +203,7 @@ Route::middleware(['auth', 'role:pto_administrator'])->prefix('pto')->name('pto.
 
     Route::get('/users', [PtoUsersController::class, 'index'])->name('users');
     Route::get('/users/establishments', [PtoUsersController::class, 'availableEstablishments'])->name('users.availableEstablishments');
-    Route::post('/users/resend-welcome-email', [PtoUsersController::class, 'resendWelcomeEmail'])->name('users.resendWelcomeEmail');
+    Route::post('/users/resend-welcome-email', [PtoUsersController::class, 'resendWelcomeEmail'])->middleware('throttle:welcome-email-resend')->name('users.resendWelcomeEmail');
     Route::post('/users', [PtoUsersController::class, 'store'])->name('users.store');
     Route::put('/users/{user}', [PtoUsersController::class, 'update'])->name('users.update');
     Route::patch('/users/{user}/toggle-status', [PtoUsersController::class, 'toggleStatus'])->name('users.toggleStatus');
@@ -293,7 +300,7 @@ Route::middleware(['auth', 'role:lgu', 'lgu.municipality'])->prefix('lgu')->name
     });
 
     Route::get('/users', [LguUsersController::class, 'index'])->name('users');
-    Route::post('/users/resend-welcome-email', [LguUsersController::class, 'resendWelcomeEmail'])->name('users.resendWelcomeEmail');
+    Route::post('/users/resend-welcome-email', [LguUsersController::class, 'resendWelcomeEmail'])->middleware('throttle:welcome-email-resend')->name('users.resendWelcomeEmail');
     Route::post('/users', [LguUsersController::class, 'store'])->name('users.store');
     Route::put('/users/{user}', [LguUsersController::class, 'update'])->name('users.update');
     Route::patch('/users/{user}/toggle-status', [LguUsersController::class, 'toggleStatus'])->name('users.toggleStatus');

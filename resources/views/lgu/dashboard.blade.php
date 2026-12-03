@@ -16,18 +16,7 @@
     <x-dashboard.page-header
         title="{{ $strDashboardTitle }}"
         description="Tourist arrivals, destinations, establishments, and tourist experience for {{ $municipality }}."
-    >
-        <x-slot:actions>
-            <a href="{{ route('lgu.monthlyReports.index') }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
-                <i class="ti ti-file-report" aria-hidden="true"></i>
-                Monthly Reports
-            </a>
-            <a href="{{ route('lgu.feedback.analytics') }}" class="inline-flex items-center gap-2 rounded-sm bg-accent-500 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-accent-600">
-                <i class="ti ti-heart-handshake" aria-hidden="true"></i>
-                Tourist Experience Analytics
-            </a>
-        </x-slot:actions>
-    </x-dashboard.page-header>
+    />
 
     {{-- Summary Cards --}}
     <div data-tour="dashboard-overview" class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -182,7 +171,7 @@
         <h2 class="font-display text-base font-bold text-sand-900">Quick Actions</h2>
         <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             @foreach ([
-                ['icon' => 'ti-calendar-event', 'label' => 'Monthly Reports', 'href' => route('lgu.monthlyReports.index')],
+                ['icon' => 'ti-calendar-event', 'label' => 'Establishment Submissions', 'href' => route('lgu.monthlyReports.index')],
                 ['icon' => 'ti-mountain', 'label' => 'View Attractions', 'href' => route('lgu.directory.establishments', ['view' => 'attractions'])],
                 ['icon' => 'ti-building-store', 'label' => 'View Establishments', 'href' => route('lgu.directory.establishments')],
                 ['icon' => 'ti-message-2', 'label' => 'View Feedback', 'href' => route('lgu.feedback.index')],

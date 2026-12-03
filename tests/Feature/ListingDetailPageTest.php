@@ -237,10 +237,10 @@ test('the LGU and PTO forms render the location picker with the configured bound
     $this->actingAs($lgu)->get(route('lgu.directory.attractions.edit', $draft))->assertOk()->assertSee('data-disabled="false"', false);
     $this->actingAs($lgu)->get(route('lgu.directory.attractions.edit', $underReview))->assertOk()->assertSee('data-disabled="true"', false);
 
-    // Summary comment: the PTO directory loads Mapbox GL once even with both the tourism map and the picker on the page.
+    // Summary comment: with both the tourism map and the picker on the page, no Mapbox GL tag is rendered — resources/js/mapbox_loader.js adds it on demand.
     $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
     $content = $this->actingAs($pto)->get(route('pto.directory.index'))->assertOk()->assertSee('data-latitude-input="listing-form-lat"', false)->getContent();
-    expect(substr_count($content, 'mapbox-gl-js/v3.7.0/mapbox-gl.js'))->toBe(1);
+    expect($content)->not->toContain('mapbox-gl-js');
 });
 
 test('the picker never bypasses server validation: a point outside Davao Oriental is still rejected', function () {

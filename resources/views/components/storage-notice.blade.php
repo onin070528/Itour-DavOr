@@ -32,7 +32,7 @@
         <li>Essential cookies keep you signed in and protect forms from tampering.</li>
         <li>A small local note remembers that you've seen this notice.</li>
         <li>Map, icon, and font requests (e.g. Mapbox) help pages display correctly.</li>
-        <li>The Hotlines page is cached on your device so it still opens if you lose signal.</li>
+        <li>A limited copy of published tourism directory information may be saved on this device for offline browsing. It can be up to 24 hours old, so you may see details that have since changed or been withdrawn. It is replaced when refreshed, and deleted once expired or if the feature is turned off.</li>
     </ul>
 
     <p class="text-xs text-sand-500">

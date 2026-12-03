@@ -10,15 +10,17 @@
     zero), Home Province / Country of Residence, and their datalists. Bound
     to the Alpine arrivalForm() component (resources/js/establishment.js).
     Needs $residenceCategories (App\Enums\ArrivalResidence cases) and
-    $municipalityName.
+    $municipalityName. $hideOptionalNote (Record Arrival) leaves out the note.
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
 {{-- Optional details: collapsible; a blank box is "not specified", never zero. --}}
-<div class="rounded-md border border-dashed border-sand-300 bg-sand-50 px-4 py-3 text-xs text-sand-700">
-    <p class="font-semibold text-sand-900">Optional details</p>
-    <p class="mt-0.5">Add these only if you know them. Leave a box blank when you don't know — a blank box is recorded as <span class="font-semibold">not specified</span>, never as zero. Type 0 only when you know there were none.</p>
-</div>
+@unless ($hideOptionalNote ?? false)
+    <div class="rounded-md border border-dashed border-sand-300 bg-sand-50 px-4 py-3 text-xs text-sand-700">
+        <p class="font-semibold text-sand-900">Optional details</p>
+        <p class="mt-0.5">Add these only if you know them. Leave a box blank when you don't know — a blank box is recorded as <span class="font-semibold">not specified</span>, never as zero. Type 0 only when you know there were none.</p>
+    </div>
+@endunless
 
 {{-- Place of residence by sex (optional; the DOT tourist arrival report's columns) --}}
 <section class="rounded-md border border-sand-200 bg-sand-0 shadow-sm" aria-labelledby="residence-heading">

@@ -336,7 +336,7 @@
                     </div>
                     <div>
                         <label for="establishment-phone" class="mb-1 block text-xs font-semibold text-sand-700">Contact Number <span class="text-danger" aria-hidden="true">*</span></label>
-                        <input id="establishment-phone" name="contactPhone" type="tel" required maxlength="50" placeholder="e.g. 0917 123 4567" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                        <input id="establishment-phone" name="contactPhone" type="tel" required inputmode="numeric" autocomplete="tel" maxlength="16" data-contact-number placeholder="e.g. 0917 123 4567" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                     </div>
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">

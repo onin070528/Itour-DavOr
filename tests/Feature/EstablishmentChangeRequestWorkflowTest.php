@@ -115,7 +115,7 @@ test('field-only changes go Establishment → LGU → PTO and the published vers
     expect($objListing->lst_name)->toBe('Dahican Beach Resort')
         ->and($objListing->lst_contact_phone)->toBe('09171234567')
         ->and($objListing->lst_pending_stage)->toBe(Listing::PENDING_STAGE_ESTABLISHMENT)
-        ->and($objListing->lst_pending_changes)->toBe(['lst_name' => 'Dahican Surf Resort', 'lst_contact_phone' => '09999999999', 'lst_hours' => '24 hours']);
+        ->and($objListing->lst_pending_changes)->toBe(['lst_name' => 'Dahican Surf Resort', 'lst_contact_phone' => '0999 999 9999', 'lst_hours' => '24 hours']);
     test()->get(route('listings.show', $objListing))->assertOk()->assertSee('Dahican Beach Resort')->assertSee('09171234567')->assertDontSee('Dahican Surf Resort');
     test()->actingAs($objOwner)->get(route('establishment.profile'))->assertOk()->assertSee('value="Dahican Surf Resort"', false)->assertSee('not sent yet');
     // Not the LGU's business until it is submitted.
@@ -145,13 +145,13 @@ test('field-only changes go Establishment → LGU → PTO and the published vers
     test()->actingAs($objPto)->patch(route('pto.directory.publish', $objListing))->assertRedirect();
     $objListing->refresh();
     expect($objListing->lst_name)->toBe('Dahican Surf Resort')
-        ->and($objListing->lst_contact_phone)->toBe('09999999999')
+        ->and($objListing->lst_contact_phone)->toBe('0999 999 9999')
         ->and($objListing->lst_hours)->toBe('24 hours')
         ->and($objListing->lst_status)->toBe('PUBLISHED')
         ->and($objListing->lst_pending_changes)->toBeNull()
         ->and($objListing->lst_pending_stage)->toBeNull()
         ->and($objOwner->notifications()->where('type', EstablishmentListingPublished::class)->first()?->data['message'])->toContain('changes');
-    test()->get(route('listings.show', $objListing))->assertSee('Dahican Surf Resort')->assertSee('09999999999');
+    test()->get(route('listings.show', $objListing))->assertSee('Dahican Surf Resort')->assertSee('0999 999 9999');
 
     // Audit: establishment submit, LGU submit (forward), PTO publish, in that order.
     $arrTrail = OperationLog::query()->where('opl_entity_type', 'establishment')->where('opl_entity_id', $objListing->lst_id)

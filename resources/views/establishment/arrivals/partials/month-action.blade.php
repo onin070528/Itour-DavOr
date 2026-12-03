@@ -6,7 +6,7 @@
     Overview "Needs Your Attention" list so both always offer the same
     action for the same status:
       Not Submitted   -> Prepare Report (Save Draft for that month)
-      Draft           -> Continue & Submit
+      Draft           -> Continue Report
       For Correction  -> View Remarks (modal) / Correct Report
       Submitted / For Review -> View (modal) / Report Preview
       Verified        -> View (modal) / Report Preview
@@ -24,14 +24,17 @@
 @endphp
 
 <div class="flex flex-wrap items-center justify-end gap-2">
-    @if (! $report)
-        <form method="POST" action="{{ route('establishment.arrivals.monthly.draft') }}">
+    @if ($report && $status === \App\Enums\MonthlyReportStatus::Draft && ! auth()->user()->can('editDraft', $report))
+        {{-- A paper report the LGU is still encoding is not the establishment's to open. --}}
+        <span class="text-xs text-sand-500">Being encoded by your LGU</span>
+    @elseif (! $report)
+        <form method="POST" action="{{ route('establishment.arrivals.monthly.draft') }}" data-submit-once>
             @csrf
             <input type="hidden" name="period_month" value="{{ $row['month']->format('Y-m') }}">
             <button type="submit" class="{{ $primaryClasses }}">Prepare Report</button>
         </form>
     @elseif ($status === \App\Enums\MonthlyReportStatus::Draft)
-        <a href="{{ route('establishment.arrivals.monthly.show', $report) }}" class="{{ $primaryClasses }}">Continue &amp; Submit</a>
+        <a href="{{ route('establishment.arrivals.monthly.show', $report) }}" class="{{ $primaryClasses }}">Continue Report</a>
     @elseif ($status === \App\Enums\MonthlyReportStatus::ForCorrection)
         <button type="button" data-modal-open="report-modal-{{ $report->mar_id }}" class="{{ $secondaryClasses }}">View Remarks</button>
         <a href="{{ route('establishment.arrivals.monthly.show', $report) }}" class="{{ $primaryClasses }}">Correct Report</a>

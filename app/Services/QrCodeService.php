@@ -108,6 +108,32 @@ class QrCodeService
     }
 
     /**
+     * The same look as generateSvg() for a URL the caller has already built
+     * (the feedback QR). Falls back to the plain QR if branding fails, and
+     * returns null if no QR could be generated at all.
+     */
+    public function generateSvgForUrl(string $strUrl, int $intSize = self::DEFAULT_SIZE): ?string
+    {
+        $intClampedSize = max(self::MIN_SIZE, min(self::MAX_SIZE, $intSize));
+
+        try {
+            if ((bool) config('qr_codes.is_branded', true)) {
+                try {
+                    return $this->_generateBrandedSvg($strUrl, $intClampedSize);
+                } catch (Throwable $errBranding) {
+                    Log::warning('Branded QR code failed; falling back to the plain QR code.', ['exception' => $errBranding]);
+                } // end try branded
+            }
+
+            return $this->_generatePlainSvg($strUrl, $intClampedSize);
+        } catch (Throwable $errGeneration) {
+            Log::error('Failed to generate a QR code.', ['exception' => $errGeneration]);
+
+            return null;
+        } // end try generate
+    }
+
+    /**
      * Plain black-on-white QR — the fallback whenever branding is off or
      * fails. Same error correction (H) and quiet zone as the branded one.
      */

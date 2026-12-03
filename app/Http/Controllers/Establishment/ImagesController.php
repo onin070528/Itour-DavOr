@@ -44,10 +44,30 @@ class ImagesController extends EstablishmentController
             $objWorkflow->openEstablishmentChangeRequest($objRequest->user(), $objListing);
         }
 
-        // Establishment uploads only happen while the profile or its change request is unsent (ImagePolicy::uploadFor()).
-        return back()->with('toast', count($arrUploadedImages) === 1
-            ? 'Photo added. It is sent for review when you submit to the LGU.'
-            : count($arrUploadedImages).' photos added. They are sent for review when you submit to the LGU.');
+        return back()->with('toast', $this->_uploadMessage($objListing, count($arrUploadedImages)));
+    }
+
+    /**
+     * An establishment sends its photos with its own submission
+     * (ImagePolicy::uploadFor() allows uploads only while that is unsent).
+     * A destination account has no submit step: its photos go to the LGU at
+     * once, or when a Draft record is submitted for review.
+     */
+    private function _uploadMessage(Listing $objListing, int $intCount): string
+    {
+        $blnIsOne = $intCount === 1;
+        $strAdded = $blnIsOne ? 'Photo added.' : "{$intCount} photos added.";
+        $strSubject = $blnIsOne ? 'It is' : 'They are';
+
+        if (! $objListing->isDestinationOnly()) {
+            return "{$strAdded} {$strSubject} sent for review when you submit to the LGU.";
+        }
+
+        if (in_array($objListing->lst_status, Listing::UNSUBMITTED_STATUSES, true)) {
+            return "{$strAdded} {$strSubject} sent to your LGU once this destination is submitted for review.";
+        }
+
+        return "{$strAdded} {$strSubject} now waiting for your LGU's approval.";
     }
 
     private function _ownListing(Request $objRequest): Listing

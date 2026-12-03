@@ -26,7 +26,7 @@
             @class([
                 'border-b text-sm',
                 'border-danger/20 bg-danger-bg text-danger-strong' => $blnIsUrgent,
-                'border-primary-300/40 bg-primary-50 text-primary-900' => ! $blnIsUrgent,
+                'border-primary-300/40 bg-primary-100 text-primary-900' => ! $blnIsUrgent,
             ])
         >
             <div class="mx-auto flex max-w-[1200px] items-start gap-2 px-4 py-2 sm:items-center sm:px-6 lg:px-8">

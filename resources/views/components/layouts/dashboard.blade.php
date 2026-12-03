@@ -14,6 +14,8 @@
     'settingsHref' => '#',
     'showBreadcrumb' => true,
     'breadcrumb' => null,
+    // Reporting pages: [[label, href|null], ...] ending at the current page.
+    'trail' => null,
 ])
 
 @php
@@ -41,6 +43,7 @@
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         <title>{{ $pageTitle }} · iTOUR</title>
+        <x-pwa-head />
 
         @fonts
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.46.0/tabler-icons.min.css">
@@ -70,8 +73,10 @@
         <aside
             id="dashboard-sidebar"
             data-sidebar
-            class="fixed inset-y-0 left-0 z-50 flex h-full w-64 max-w-[85vw] -translate-x-full flex-col overflow-hidden bg-primary-900 text-sand-0 transition-transform duration-200 standard:static standard:z-auto standard:max-w-none standard:min-w-64 standard:translate-x-0 standard:shrink-0 standard:transition-none"
+            class="fixed inset-y-0 left-0 isolate z-50 flex h-full w-64 max-w-[85vw] -translate-x-full flex-col overflow-hidden bg-primary-900 text-sand-0 transition-transform duration-200 standard:relative standard:z-auto standard:max-w-none standard:min-w-64 standard:translate-x-0 standard:shrink-0 standard:transition-none"
         >
+            <x-dashboard.sunrise-watermark view-box="250 -40 440 440" preserveAspectRatio="xMidYMax slice" class="absolute bottom-0 left-0 -z-10 h-64w-full text-primary-300 opacity-[0.1]" />
+
             <div class="flex items-center px-5 pt-6 pb-4">
                 <a href="{{ url('/') }}" class="flex items-center gap-2">
                     <x-logo :dark="true" class="text-lg" />
@@ -93,7 +98,7 @@
                 <div class="mx-4 mb-5 flex items-center gap-3 rounded-md border border-white/10 bg-white/10 p-3.5">
                     <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white p-0.5 shadow-sm">
                         <img
-                            src="{{ asset('storage/itour-images/davor-tourism.jpg') }}"
+                            src="{{ asset('storage/itour-images/davor-tourism-128.webp') }}"
                             alt="Provincial Government of Davao Oriental — Tourism Office seal"
                             class="h-full w-full rounded-full object-cover"
                         >
@@ -107,7 +112,7 @@
                 <div class="mx-4 mb-5 flex items-center gap-2.5 rounded-md border border-white/10 bg-white/10 px-3 py-3.5">
                     <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white p-0.5 shadow-sm">
                         <img
-                            src="{{ asset('storage/itour-images/davor-tourism.jpg') }}"
+                            src="{{ asset('storage/itour-images/davor-tourism-128.webp') }}"
                             alt="Provincial Government of Davao Oriental — Tourism Office seal"
                             class="h-full w-full rounded-full object-cover"
                         >
@@ -121,7 +126,7 @@
                 <div class="mx-4 mb-5 flex items-center gap-3 rounded-md border border-white/10 bg-white/10 p-3.5">
                     <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white p-0.5 shadow-sm">
                         <img
-                            src="{{ asset('storage/itour-images/davor-tourism.jpg') }}"
+                            src="{{ asset('storage/itour-images/davor-tourism-128.webp') }}"
                             alt="Provincial Government of Davao Oriental — Tourism Office seal"
                             class="h-full w-full rounded-full object-cover"
                         >
@@ -164,6 +169,9 @@
                                             <i @class(['ti', $item['icon'], 'text-base', 'text-accent-500' => $item['active'] ?? false]) aria-hidden="true"></i>
                                             {{ $item['label'] }}
                                         </span>
+                                        @if (! empty($item['badge']))
+                                            <span class="ml-auto rounded-full bg-accent-500 px-1.5 py-0.5 text-[10px] font-bold text-sand-0" data-nav-badge="{{ $item['key'] }}">{{ $item['badge'] }}</span>
+                                        @endif
                                         <i class="ti ti-chevron-down text-sm transition-transform" data-nav-chevron aria-hidden="true"></i>
                                     </button>
                                     {{-- CSS-grid accordion: grid-template-rows animates 0fr -> 1fr so the
@@ -246,7 +254,26 @@
                     {{-- Provincial Reports already repeats the role/portal context shown
                          in the sidebar header and account menu, so that page passes
                          :show-breadcrumb="false" to skip it here. --}}
-                    @if ($showBreadcrumb)
+                    @if ($trail)
+                        <nav aria-label="Breadcrumb" class="min-w-0">
+                            <ol class="flex flex-wrap items-center gap-x-1 text-sm text-sand-500">
+                                @foreach ($trail as [$strCrumb, $strCrumbHref])
+                                    <li class="flex items-center gap-x-1">
+                                        @if (! $loop->first)
+                                            <span class="mr-1 text-sand-300" aria-hidden="true">/</span>
+                                        @endif
+                                        @if ($loop->last)
+                                            <span class="font-semibold text-sand-900" aria-current="page">{{ $strCrumb }}</span>
+                                        @elseif ($strCrumbHref)
+                                            <a href="{{ $strCrumbHref }}" class="text-primary-700 underline-offset-2 hover:underline">{{ $strCrumb }}</a>
+                                        @else
+                                            <span>{{ $strCrumb }}</span>
+                                        @endif
+                                    </li>
+                                @endforeach
+                            </ol>
+                        </nav>
+                    @elseif ($showBreadcrumb)
                         <p class="min-w-0 truncate text-sm text-sand-500">
                             {{-- A page may pass [section, page] to override the default role / page title. --}}
                             {{ $breadcrumb[0] ?? $user->usr_role->title() }} <span class="mx-1 text-sand-300">/</span> <span class="font-semibold text-sand-900">{{ $breadcrumb[1] ?? $pageTitle }}</span>
@@ -314,13 +341,10 @@
                                 <i class="ti ti-user-circle text-base" aria-hidden="true"></i>
                                 My Profile
                             </a>
-                            {{-- PTO keeps Settings as its own Administration nav item instead of here. --}}
-                            @unless ($user->isPto())
-                                <a href="{{ $settingsHref }}" class="flex items-center gap-2.5 px-3.5 py-2 text-sm text-sand-700 hover:bg-sand-50">
-                                    <i class="ti ti-settings text-base" aria-hidden="true"></i>
-                                    Settings
-                                </a>
-                            @endunless
+                            <a href="{{ $settingsHref }}" class="flex items-center gap-2.5 px-3.5 py-2 text-sm text-sand-700 hover:bg-sand-50">
+                                <i class="ti ti-settings text-base" aria-hidden="true"></i>
+                                Settings
+                            </a>
                             <button type="button" data-help-open class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-sand-700 hover:bg-sand-50">
                                 <i class="ti ti-help-circle text-base" aria-hidden="true"></i>
                                 Help &amp; Support

@@ -1060,7 +1060,7 @@ test('Prepare Report on a Not Submitted month creates its draft and opens it for
         ->assertSee('Submit to LGU');
 
     test()->actingAs($user)->get(route('establishment.arrivals.monthly', ['year' => 2026, 'tab' => 'records']))
-        ->assertSee('Continue &amp; Submit', false);
+        ->assertSee('Continue Report');
 });
 
 test('an establishment can open, preview, and download its own report as PDF, but not another establishment', function () {
@@ -1108,7 +1108,7 @@ test('LGU Municipal Reports has its own sidebar item with Overview, Monthly Reco
         ->assertOk()
         ->assertSee(route('lgu.monthlyReports.municipal'), false);
 
-    test()->actingAs($lgu)->get(route('lgu.monthlyReports.municipal', ['year' => 2026]))
+    test()->actingAs($lgu)->get(route('lgu.monthlyReports.municipal', ['year' => 2026, 'section' => 'overview']))
         ->assertOk()
         ->assertSee('Municipal Tourism Overview — 2026')
         ->assertSee('2,300')
@@ -1216,7 +1216,7 @@ test('report pages show Report Preview with Print and Download PDF, for the esta
         ->assertSee('data-modal-open="lgu-report-modal-'.$report->mar_id.'"', false)
         ->assertSee('id="lgu-report-modal-'.$report->mar_id.'"', false);
 
-    // LGU Municipal Reports: View on a month not ready to submit is a modal.
+    // LGU Municipal Reports: a month not ready to submit links straight to its report.
     MonthlyArrivalReport::query()->create([
         'lst_id' => makeEstablishmentListing('Lupon', 'LUP7', 'Pending Lodge')->lst_id, 'mun_id' => $listing->mun_id,
         'mar_period_month' => '2026-05-01', 'mar_submission_source' => ReportSubmissionSource::Digital,
@@ -1225,7 +1225,7 @@ test('report pages show Report Preview with Print and Download PDF, for the esta
     ]);
     test()->actingAs($lgu)->get(route('lgu.monthlyReports.municipal', ['year' => 2026, 'section' => 'records']))
         ->assertOk()
-        ->assertSee('data-modal-open="municipal-modal-2026-05"', false)
-        ->assertSee('id="municipal-modal-2026-05"', false)
+        ->assertSee(route('lgu.monthlyReports.municipal.show', '2026-05'), false)
+        ->assertDontSee('municipal-modal-', false)
         ->assertDontSee('Preview A4');
 });

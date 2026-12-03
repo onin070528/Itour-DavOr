@@ -1,3 +1,4 @@
+import { copyFileSync } from 'node:fs';
 import { defineConfig, loadEnv } from 'vite';
 import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
@@ -10,6 +11,18 @@ import { VitePWA } from 'vite-plugin-pwa';
 // of localhost/[::1], which a phone cannot reach. Unset = default behavior.
 const strLanHost = loadEnv('development', process.cwd(), '').VITE_DEV_LAN_HOST;
 
+// Service worker rollback: build once with ITOUR_REMOVE_SERVICE_WORKER=true.
+// No worker is generated or registered, and public/sw.js becomes one that
+// unregisters the installed worker (resources/pwa/sw_remove.js).
+const blnRemoveServiceWorker = loadEnv('production', process.cwd(), '').ITOUR_REMOVE_SERVICE_WORKER === 'true';
+
+const objRemovalWorkerPlugin = {
+    name: 'itour-remove-service-worker',
+    apply: 'build',
+    closeBundle() {
+        copyFileSync('resources/pwa/sw_remove.js', 'public/sw.js');
+    },
+};
 export default defineConfig({
     plugins: [
         laravel({
@@ -33,61 +46,46 @@ export default defineConfig({
             ],
         }),
         tailwindcss(),
-        // Offline caching for the public Hotlines page (Stage 5) — a tourist
-        // who loses signal mid-trip can still reach provincial emergency
-        // numbers. Scoped to just that page/data rather than the whole app,
-        // since nothing else here has been asked to work offline yet.
+        // Installable app with an offline notice page. No iTOUR page, data or
+        // image is cached for offline use.
+        // The manifest is the hand-written public/manifest.webmanifest.
         VitePWA({
-            registerType: 'autoUpdate',
+            disable: blnRemoveServiceWorker,
+            // A new worker waits until every iTOUR tab is closed. There is no
+            // prompt handler, so an open page is never reloaded.
+            registerType: 'prompt',
             // Laravel/Blade has no single HTML entry for 'auto' injection to
             // hook into — resources/js/app.js registers the service worker
             // itself via the virtual:pwa-register module instead.
             injectRegister: false,
-            // Vite's own build output is public/build/ (hashed assets), but
-            // a service worker can only ever control pages under its own
-            // directory — writing it there would scope it to /build/* and
-            // it could never see /hotlines. public/ (the site root) is
-            // Laravel's actual document root, so sw.js lands at /sw.js and
-            // can control the whole origin.
+            // public/ is Laravel's document root, so the worker is /sw.js and
+            // its scope is the whole site, not Vite's /build/ output folder.
             outDir: 'public',
-            manifest: {
-                name: 'iTOUR — Davao Oriental Tourism',
-                short_name: 'iTOUR',
-                start_url: '/',
-                display: 'standalone',
-                background_color: '#faf6f0',
-                theme_color: '#0f6e63',
-                icons: [
-                    { src: '/favicon.ico', sizes: '48x48', type: 'image/x-icon' },
-                ],
-            },
+            buildBase: '/',
+            scope: '/',
+            manifest: false,
             workbox: {
                 navigateFallback: null,
-                globPatterns: [],
+                // Only two static public files are stored: the app icon and the
+                // offline page that shows it. Add no page or image caching here.
+                globPatterns: ['icons/icon-192.png', 'offline.html'],
+                // Page navigations (GET only) always go to the network and are
+                // never stored; offline.html is shown only when that fails.
+                // POST requests and everything else are left to the browser.
                 runtimeCaching: [
                     {
-                        urlPattern: ({ url, request }) => request.mode === 'navigate' && url.pathname === '/hotlines',
-                        handler: 'NetworkFirst',
+                        urlPattern: ({ request }) => request.mode === 'navigate',
+                        handler: 'NetworkOnly',
                         options: {
-                            cacheName: 'itour-hotlines-page',
-                            networkTimeoutSeconds: 3,
-                            expiration: { maxEntries: 1, maxAgeSeconds: 60 * 60 * 24 * 7 },
-                        },
-                    },
-                    // Storage & Cache Usage notice's own built JS — hashed/
-                    // immutable like every Vite asset, so CacheFirst is safe:
-                    // a content change always ships under a new filename.
-                    {
-                        urlPattern: ({ url }) => url.pathname.startsWith('/build/assets/storage_notice-'),
-                        handler: 'CacheFirst',
-                        options: {
-                            cacheName: 'itour-storage-notice-assets',
-                            expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                            precacheFallback: { fallbackURL: 'offline.html' },
                         },
                     },
                 ],
+                // Deletes the caches of earlier worker versions.
+                importScripts: ['sw-cleanup.js'],
             },
         }),
+        ...(blnRemoveServiceWorker ? [objRemovalWorkerPlugin] : []),
     ],
     server: {
         ...(strLanHost ? {

@@ -11,6 +11,10 @@
 @props(['listing', 'images', 'uploadRoute', 'replaceRouteName', 'removeRouteName', 'coverRouteName', 'creditRouteName', 'reorderRouteName', 'canUpload' => true, 'readOnly' => false, 'canChangePublished' => true])
 
 @php
+    // Archived (removed or replaced) photos keep their rows and files; they are only hidden here.
+    $images = $images->reject(fn ($objImage) => $objImage->img_status === \App\Enums\ImageStatus::Archived)->values();
+    // Published photos with a replacement still pending; a returned replacement no longer counts.
+    $arrAwaitingReplacementIds = $images->filter(fn ($objImage) => $objImage->isPending())->pluck('img_replaces_id')->filter()->all();
     $intLiveImageCount = $listing->liveImageCount();
     $intMaxLiveImages = $listing->maxLiveImages();
     $blnIsAtImageLimit = $listing->isAtOrOverImageLimit();
@@ -80,12 +84,15 @@
                             @if ($image->img_status->value === 'REJECTED' && $image->img_review_note)
                                 <p class="mt-1.5 text-xs text-sand-600">{{ $image->img_review_note }}</p>
                             @endif
-                            @if ($image->replacedBy)
+                            @if (in_array($image->img_id, $arrAwaitingReplacementIds, true))
                                 <p class="mt-1.5 text-xs font-semibold text-warning-strong">Replacement waiting for approval</p>
                             @endif
                             @if ($image->img_credit)
                                 <p class="mt-1.5 text-xs text-sand-500">Credit: {{ $image->img_credit }}</p>
                             @endif
+
+                            {{-- The policy is asked directly (not through the Gate), so hiding the control logs no denial. --}}
+                            @php($blnCanEditCredit = ! $readOnly && app(\App\Policies\ImagePolicy::class)->manage(auth()->user(), $image))
 
                             @if (! $readOnly && $image->img_status->value === 'PUBLISHED')
                                 <div class="mt-2 flex flex-wrap gap-1.5">
@@ -102,6 +109,10 @@
                                 </div>
                             @endif
 
+                            @if ($blnCanEditCredit)
+                                <button type="button" data-modal-open="credit-photo-{{ $image->img_id }}" class="mt-1.5 block text-[11px] font-semibold text-primary-700 hover:underline">Edit credit</button>
+                            @endif
+
                             @if (! $readOnly && in_array($image->img_status->value, $canChangePublished ? ['PUBLISHED', 'PENDING', 'REJECTED'] : ['PENDING', 'REJECTED'], true))
                                 <form method="POST" action="{{ route($removeRouteName, $image) }}" class="mt-1.5" onsubmit="return confirm('Remove this photo?')">
                                     @csrf
@@ -111,6 +122,27 @@
                             @endif
                         </div>
                     </div>
+
+                    @if ($blnCanEditCredit)
+                        <x-dashboard.modal id="credit-photo-{{ $image->img_id }}" title="Edit Photo Credit">
+                            <form id="credit-photo-form-{{ $image->img_id }}" method="POST" action="{{ route($creditRouteName, $image) }}" class="flex flex-col gap-3">
+                                @csrf
+                                @method('PATCH')
+                                @if (auth()->user()->isEstablishment())
+                                    <div>
+                                        <label for="credit-photo-input-{{ $image->img_id }}" class="mb-1 block text-xs font-semibold text-sand-700">Credit (optional)</label>
+                                        <input id="credit-photo-input-{{ $image->img_id }}" name="credit" type="text" maxlength="255" value="{{ $image->img_credit }}" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                                    </div>
+                                @else
+                                    <x-dashboard.photo-credit-fields prefix="credit-photo-field-{{ $image->img_id }}" :credit="$image->img_credit" :short="$image->img_photo_credit_short" :url="$image->img_photo_source_url" :status="$image->img_photo_status" />
+                                @endif
+                            </form>
+                            <x-slot:footer>
+                                <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
+                                <button type="submit" form="credit-photo-form-{{ $image->img_id }}" class="rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Save Credit</button>
+                            </x-slot:footer>
+                        </x-dashboard.modal>
+                    @endif
 
                     <x-dashboard.modal id="replace-photo-{{ $image->img_id }}" title="Replace Photo">
                         <form id="replace-photo-form-{{ $image->img_id }}" method="POST" action="{{ route($replaceRouteName, $image) }}" enctype="multipart/form-data" class="flex flex-col gap-3">

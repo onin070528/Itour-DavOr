@@ -10,6 +10,7 @@
 namespace App\Http\Controllers\Pto;
 
 use App\Enums\ImageStatus;
+use App\Models\EstablishmentImage;
 use App\Models\Listing;
 use App\Models\OperationLog;
 use Illuminate\Http\Request;
@@ -83,6 +84,7 @@ class DestinationReviewsController extends PtoController
             'pendingImageCount' => $listing->establishmentImages->where('img_status', ImageStatus::Pending)->count(),
             // Establishment photos the LGU verified: Approve & Publish publishes them with the listing (QA P2).
             'verifiedImages' => $listing->establishmentImages->filter(fn ($objImage) => $objImage->isVerifiedByLgu() && $objImage->isPending())->values(),
+            'intPhotosToApprove' => EstablishmentImage::query()->awaitingPtoDecision()->where('lst_id', $listing->lst_id)->count(),
             'lastSubmission' => $objHistory->firstWhere('opl_action', 'submit'),
             'history' => $objHistory,
             'blnIsAwaitingDecision' => $listing->isAwaitingPtoDecision(),

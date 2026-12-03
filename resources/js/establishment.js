@@ -1,4 +1,5 @@
 import Alpine from 'alpinejs';
+import { createSignImage } from './qr_sign_image';
 import { newSubmissionKey } from './submission_key';
 
 /**
@@ -31,20 +32,26 @@ function initQrActions() {
             card.classList.remove('qr-print-target');
         });
 
-        card.querySelector('[data-qr-card-download]')?.addEventListener('click', (e) => {
-            const svg = card.querySelector('svg');
-            if (!svg) return;
+        // Saves the whole sign as displayed, not only the QR code.
+        card.querySelector('[data-qr-card-download]')?.addEventListener('click', async (e) => {
+            const sign = card.querySelector('.qr-sign');
+            if (!sign) return;
 
-            const source = new XMLSerializer().serializeToString(svg);
-            const blob = new Blob([source], { type: 'image/svg+xml' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = e.currentTarget.dataset.qrFilename || 'qr-code.svg';
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            URL.revokeObjectURL(url);
+            const filename = e.currentTarget.dataset.qrFilename || 'qr-code.png';
+
+            try {
+                const url = URL.createObjectURL(await createSignImage(sign));
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+            } catch (error) {
+                console.error(error);
+                window.alert('The image could not be created. Please use Print QR Code instead.');
+            }
         });
     });
 }
@@ -225,6 +232,12 @@ function arrivalForm(config) {
             return [...new Set(problems)];
         },
 
+        /** Problems to show: an untouched, blank total is not reported as an error yet. */
+        get visibleProblems() {
+            const isTotalBlank = this.totalNumber === null;
+            return this.problems.filter((problem) => !(isTotalBlank && problem.startsWith('Enter Total Visitors')));
+        },
+
         payload() {
             const residence = {};
             RESIDENCE_KEYS.forEach((key) => {
@@ -279,7 +292,7 @@ function arrivalForm(config) {
         reset() {
             Object.assign(this, structuredClone(config.initial));
             this.openSections = { residence: false };
-            if (!config.isPublic) this.date = config.defaultDate;
+            if (!config.isPublic) this.date = config.resetDate ?? config.defaultDate;
             this.submissionKey = newSubmissionKey();
         },
 

@@ -31,6 +31,7 @@ use App\Models\User;
 use App\Notifications\MonthlyArrivalReportSubmittedToLgu;
 use App\Services\ArrivalRecorder;
 use App\Support\DtaOneReportBuilder;
+use App\Support\MonthlyReportReminder;
 use App\Support\OfficialReportBuilder;
 use App\Support\OperationLogger;
 use App\Support\SecurityLogger;
@@ -61,9 +62,12 @@ class ArrivalsController extends EstablishmentController
     public function record(Request $objRequest): View
     {
         $objListing = $this->ensureArrivalRecordsRequired($objRequest);
+        $dtPeriod = $this->_openPastPeriod($objListing, $objRequest->query('period'));
 
         return $this->renderEstablishment($objRequest, 'establishment.arrivals.record', 'arrivals.record', 'Record Arrival', [
             ...$this->_establishmentContext($objListing),
+            'period' => $dtPeriod,
+            'periodReport' => $dtPeriod ? $objListing->monthlyArrivalReports()->forPeriod($dtPeriod)->first() : null,
             'arrival' => null,
             'formAction' => route('establishment.arrivals.store'),
             'pendingTodayCount' => $objListing->arrivals()
@@ -653,14 +657,70 @@ class ArrivalsController extends EstablishmentController
             ])
             ->values();
 
-        return $this->renderEstablishment($objRequest, 'establishment.arrivals.monthly', 'arrivals.monthly', 'Monthly Reports', [
+        return $this->renderEstablishment($objRequest, 'establishment.arrivals.monthly', 'reports.monthly', 'Monthly Reports', [
             'year' => $intYear,
             'yearOptions' => $arrYearOptions,
             'activeTab' => $strTab,
             'months' => $objMonths,
+            ...$this->_attentionContext($objRequest, $objListing, $objReports),
             'overview' => $this->_reportingOverview($objListing->lst_id, $intYear, $objReports, $objRequest->boolean('compare')),
         ]);
     }
+
+    /**
+     * Read-only: last month's report (the one due on the 15th) and every
+     * report, of any year, the establishment still has to finish — returned
+     * first, then drafts, then last month when it isn't prepared yet.
+     *
+     * @param  Collection<int, MonthlyArrivalReport>  $objReports
+     * @return array<string, mixed>
+     */
+    private function _attentionContext(Request $objRequest, Listing $objListing, Collection $objReports): array
+    {
+        $dtToday = CarbonImmutable::now()->startOfDay();
+        $dtDueMonth = $dtToday->subMonthNoOverflow()->startOfMonth();
+        $objDueReport = $objReports->first(fn (MonthlyArrivalReport $objReport) => $objReport->mar_period_month->format('Y-m') === $dtDueMonth->format('Y-m'));
+
+        $objAttention = $objReports
+            ->filter(fn (MonthlyArrivalReport $objReport) => $objRequest->user()->can('editDraft', $objReport))
+            ->sortBy(fn (MonthlyArrivalReport $objReport) => ($objReport->mar_status === MonthlyReportStatus::ForCorrection ? '0' : '1').$objReport->mar_period_month->format('Y-m'))
+            ->map(fn (MonthlyArrivalReport $objReport) => ['month' => CarbonImmutable::parse($objReport->mar_period_month), 'report' => $objReport])
+            ->values();
+
+        if ($objDueReport === null) {
+            $objAttention->push(['month' => $dtDueMonth, 'report' => null]);
+        }
+
+        return [
+            'dueMonth' => $dtDueMonth,
+            'dueDate' => $dtToday->startOfMonth()->day(MonthlyReportReminder::DUE_DAY),
+            'dueReport' => $objDueReport,
+            'attention' => $objAttention->map(fn (array $arrRow) => [
+                ...$arrRow,
+                'pendingQrCount' => $this->_pendingQrCount($objListing, $arrRow['month']),
+            ]),
+        ];
+    } // end _attentionContext
+
+    /**
+     * The past month named by ?period=Y-m that can still take arrivals;
+     * NULL (record for today, as usual) for the current or a future month,
+     * a bad value, or a month whose report is already submitted.
+     */
+    private function _openPastPeriod(Listing $objListing, mixed $mixPeriod): ?CarbonImmutable
+    {
+        if (! is_string($mixPeriod) || preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $mixPeriod) !== 1) {
+            return null;
+        }
+
+        $dtPeriod = CarbonImmutable::createFromFormat('!Y-m', $mixPeriod);
+
+        if (! $dtPeriod->lessThan(CarbonImmutable::now()->startOfMonth())) {
+            return null;
+        }
+
+        return Arrival::isMonthLockedFor($objListing->lst_id, $dtPeriod) ? null : $dtPeriod;
+    } // end _openPastPeriod
 
     /**
      * The establishment's own yearly figures: report counts for the year
@@ -801,11 +861,15 @@ class ArrivalsController extends EstablishmentController
         // The guest arrivals this report was added up from, so the owner
         // can check them before submitting (and later, as a record).
         $objArrivals = $monthlyArrivalReport->arrivals()->orderBy('arr_date')->orderBy('arr_id')->get();
+        $dtMonth = CarbonImmutable::parse($monthlyArrivalReport->mar_period_month);
+        $blnCanSubmit = $objRequest->user()->can('submit', $monthlyArrivalReport);
 
-        return $this->renderEstablishment($objRequest, 'establishment.arrivals.monthly-show', 'arrivals.monthly', 'Monthly Report', [
+        return $this->renderEstablishment($objRequest, 'establishment.arrivals.monthly-show', 'reports.monthly', 'Monthly Report', [
             'report' => $monthlyArrivalReport,
             'arrivals' => $objArrivals,
-            'canSubmit' => $objRequest->user()->can('submit', $monthlyArrivalReport),
+            'canSubmit' => $blnCanSubmit,
+            'isOutOfDate' => $blnCanSubmit && $this->_isDraftOutOfDate($monthlyArrivalReport->listing, $monthlyArrivalReport, $dtMonth),
+            'returnedCount' => $blnCanSubmit ? $monthlyArrivalReport->listing->arrivals()->inMonth($dtMonth)->where('arr_status', ArrivalStatus::Returned->value)->count() : 0,
             'activeView' => $objRequest->query('view') === 'a4' ? 'a4' : 'details',
             'originBreakdown' => $monthlyArrivalReport->originBreakdown(),
             'pendingQrCount' => $this->_pendingQrCount($monthlyArrivalReport->listing, CarbonImmutable::parse($monthlyArrivalReport->mar_period_month)),
@@ -879,12 +943,15 @@ class ArrivalsController extends EstablishmentController
             ->keyBy(fn (MonthlyArrivalReport $objReport) => CarbonImmutable::parse($objReport->mar_period_month)->format('Y-m'));
 
         $strPeriod = (string) $objRequest->query('period');
-        $objReport = $objReports->get($strPeriod) ?? $objReports->first();
+        $objReport = $objReports->get($strPeriod)
+            ?? $objReports->get(CarbonImmutable::now()->subMonthNoOverflow()->format('Y-m'))
+            ?? $objReports->first();
 
-        return $this->renderEstablishment($objRequest, 'establishment.arrivals.official-reports', 'arrivals.monthly', 'Official DOT Reports', [
+        return $this->renderEstablishment($objRequest, 'establishment.arrivals.official-reports', 'reports.officialReports', 'Official DOT Reports', [
             'periodOptions' => $objReports->map(fn (MonthlyArrivalReport $objMonthReport) => CarbonImmutable::parse($objMonthReport->mar_period_month)->format('F Y'))->all(),
             'period' => $objReport === null ? null : CarbonImmutable::parse($objReport->mar_period_month)->format('Y-m'),
             'reportStatus' => $objReport === null ? null : $this->_dtaOneStatus($objReport),
+            'reportUrl' => $objReport === null ? null : route('establishment.arrivals.monthly.show', $objReport),
         ]);
     } // end officialReports
 
@@ -1007,22 +1074,7 @@ class ArrivalsController extends EstablishmentController
                 ->with('toast_tone', 'danger');
         }
 
-        // The draft must still match its counted arrivals: none added since
-        // it was saved, and none edited, approved or returned since.
-        $blnHasUnsavedArrivals = $objListing->arrivals()
-            ->counted()
-            ->inMonth($dtMonth)
-            ->whereNull('mar_id')
-            ->exists();
-        // Residence figures may be NULL (not recorded), which is not 0.
-        $blnFiguresChanged = collect($this->_monthFigures($objListing, $dtMonth))
-            ->contains(function (?int $intValue, string $strColumn) use ($objReport) {
-                $mixSaved = $objReport->getAttribute($strColumn);
-
-                return ($mixSaved === null ? null : (int) $mixSaved) !== $intValue;
-            });
-
-        if ($blnHasUnsavedArrivals || $blnFiguresChanged) {
+        if ($this->_isDraftOutOfDate($objListing, $objReport, $dtMonth)) {
             return redirect()->route('establishment.arrivals.monthly.show', $objReport)
                 ->with('toast', 'Arrivals were recorded or changed since this draft was saved. Save the draft again and review it before submitting.')
                 ->with('toast_tone', 'danger');
@@ -1067,6 +1119,29 @@ class ArrivalsController extends EstablishmentController
         return redirect()->route('establishment.arrivals.monthly', ['year' => $dtMonth->year, 'tab' => 'records'])
             ->with('toast', "{$dtMonth->format('F Y')} report submitted for LGU review.");
     }
+
+    /**
+     * Whether a saved draft no longer matches its month's counted arrivals:
+     * one was added since it was saved, or the totals changed (an edit,
+     * approval or return). Such a draft must be saved again before Submit.
+     */
+    private function _isDraftOutOfDate(Listing $objListing, MonthlyArrivalReport $objReport, CarbonImmutable $dtMonth): bool
+    {
+        $blnHasUnsavedArrivals = $objListing->arrivals()
+            ->counted()
+            ->inMonth($dtMonth)
+            ->whereNull('mar_id')
+            ->exists();
+        // Residence figures may be NULL (not recorded), which is not 0.
+        $blnFiguresChanged = collect($this->_monthFigures($objListing, $dtMonth))
+            ->contains(function (?int $intValue, string $strColumn) use ($objReport) {
+                $mixSaved = $objReport->getAttribute($strColumn);
+
+                return ($mixSaved === null ? null : (int) $mixSaved) !== $intValue;
+            });
+
+        return $blnHasUnsavedArrivals || $blnFiguresChanged;
+    } // end _isDraftOutOfDate
 
     /**
      * Tells the LGU users of the establishment's own municipality that its

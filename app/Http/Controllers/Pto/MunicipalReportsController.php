@@ -49,6 +49,14 @@ class MunicipalReportsController extends PtoController
      */
     private const ATTENTION_STATUSES = ['For Review', 'For Clarification', 'Not Submitted'];
 
+    /** The list's filters (?status=) => status label, in list order. */
+    private const STATUS_FILTERS = [
+        'for_review' => 'For Review',
+        'for_clarification' => 'For Clarification',
+        'not_submitted' => 'Not Submitted',
+        'verified' => 'Verified',
+    ];
+
     /**
      * LGU Submissions: one row per municipality (all 11, every time) for the
      * selected year/month — a municipality with no report row for that
@@ -56,10 +64,15 @@ class MunicipalReportsController extends PtoController
      */
     public function index(Request $objRequest): View
     {
-        $intYear = (int) ($objRequest->query('year') ?: CarbonImmutable::now()->year);
-        $intMonth = (int) ($objRequest->query('month') ?: CarbonImmutable::now()->month);
+        // Opens on last month, the one due.
+        $dtmDue = CarbonImmutable::now()->subMonthNoOverflow();
+        $intYear = (int) ($objRequest->query('year') ?: $dtmDue->year);
+        $intMonth = (int) ($objRequest->query('month') ?: $dtmDue->month);
+        $intMonth = $intMonth >= 1 && $intMonth <= 12 ? $intMonth : $dtmDue->month;
         $dtmPeriod = CarbonImmutable::create($intYear, $intMonth, 1);
-        $strStatusFilter = $objRequest->query('status');
+        $arrListQuery = $this->_listQuery($objRequest);
+        $strStatusFilter = $arrListQuery['status'] ?? null;
+        $strSearch = $arrListQuery['q'] ?? '';
 
         $objReportsByMunicipality = MunicipalReport::query()
             ->with('submitter')
@@ -80,19 +93,33 @@ class MunicipalReportsController extends PtoController
             ];
         });
 
+        $arrCounts = $objRows->countBy('status');
+        $arrOrder = array_flip(array_values(self::STATUS_FILTERS));
+
         // "Reports Requiring Attention" on the Dashboard links here with
         // status=attention, which stands for the three non-Verified statuses.
-        if ($strStatusFilter === 'attention') {
-            $objRows = $objRows->filter(fn (array $arrRow) => in_array($arrRow['status'], self::ATTENTION_STATUSES, true))->values();
-        }
+        $arrWanted = match (true) {
+            $strStatusFilter === 'attention' => self::ATTENTION_STATUSES,
+            $strStatusFilter !== null => [self::STATUS_FILTERS[$strStatusFilter]],
+            default => null,
+        };
+        $objListed = $objRows
+            ->filter(fn (array $arrRow) => $arrWanted === null || in_array($arrRow['status'], $arrWanted, true))
+            ->filter(fn (array $arrRow) => $strSearch === '' || str_contains(mb_strtolower($arrRow['municipality']->mun_name), mb_strtolower($strSearch)))
+            // Waiting for review first; municipalities stay in name order within a status.
+            ->sortBy(fn (array $arrRow) => $arrOrder[$arrRow['status']])
+            ->values();
 
         return $this->renderPto($objRequest, 'pto.municipal-reports.index', 'municipalReports', 'LGU Submissions', [
-            'rows' => $objRows,
+            'rows' => $objListed,
+            'municipalityCount' => $objRows->count(),
+            'counts' => $arrCounts,
+            'statusFilters' => self::STATUS_FILTERS,
             'year' => $intYear,
             'month' => $intMonth,
             'period' => $dtmPeriod,
-            'yearOptions' => TourismAnalytics::yearOptions(),
-            'statusFilter' => $strStatusFilter,
+            'yearOptions' => collect(TourismAnalytics::yearOptions())->push($intYear)->unique()->sortDesc()->values()->all(),
+            'listQuery' => $arrListQuery,
         ]);
     }
 
@@ -108,6 +135,17 @@ class MunicipalReportsController extends PtoController
         abort_unless($objRequest->user()->can('view', $municipalReport), 403);
 
         [$objBreakdown, $objMissingEstablishments] = $this->loadBreakdown($municipalReport);
+
+        // The document figures: the frozen copy once Verified (never rebuilt),
+        // otherwise the same calculation the Official Report preview uses.
+        $arrDocument = $municipalReport->isFrozen()
+            ? ($municipalReport->mrp_frozen_snapshot ?: null)
+            : $this->officialReportData($municipalReport);
+
+        // The check approve() runs, shown before the button is pressed.
+        $arrBalanceErrors = $municipalReport->isAwaitingPtoDecision()
+            ? OfficialReportBuilder::validateColumnSums($this->breakdownToRows($objBreakdown))
+            : [];
 
         $objPreviousReport = $municipalReport->mun_id
             ? MunicipalReport::query()
@@ -139,12 +177,98 @@ class MunicipalReportsController extends PtoController
 
         return $this->renderPto($objRequest, 'pto.municipal-reports.show', 'municipalReports', 'Municipal Report', [
             'report' => $municipalReport,
-            'breakdown' => $objBreakdown,
+            'establishmentReports' => $municipalReport->monthlyArrivalReports->sortBy(fn ($objMonthlyReport) => mb_strtolower((string) $objMonthlyReport->listing?->lst_name))->values(),
+            'documentIds' => $this->_documentReportIds($municipalReport, $objBreakdown, $arrDocument),
+            'documentTotal' => $arrDocument === null ? null : (int) $arrDocument['grand_total']['total'],
+            'hasDocumentRows' => $arrDocument !== null && collect($arrDocument['groups'])->isNotEmpty(),
+            'balanceErrors' => $arrBalanceErrors,
+            'newerRevision' => $municipalReport->supersededBy()->first(),
+            'nextReport' => $this->_nextReportForReview($municipalReport),
+            'listQuery' => $this->_listQuery($objRequest),
             'missingEstablishments' => $objMissingEstablishments,
             'comparison' => $arrComparison,
             'history' => $objHistory,
         ]);
     }
+
+    /**
+     * The list's filter and search, carried between it and a report.
+     *
+     * @return array{status?: string, q?: string}
+     */
+    private function _listQuery(Request $objRequest): array
+    {
+        $strStatus = $objRequest->query('status');
+        $strSearch = $objRequest->query('q');
+        $arrAllowed = [...array_keys(self::STATUS_FILTERS), 'attention'];
+
+        return array_filter([
+            'status' => in_array($strStatus, $arrAllowed, true) ? $strStatus : null,
+            'q' => is_string($strSearch) ? mb_substr(trim($strSearch), 0, 100) : null,
+        ], fn (?string $strValue) => $strValue !== null && $strValue !== '');
+    } // end _listQuery
+
+    /**
+     * Which linked establishment reports the documents include. Unverified:
+     * the existing breakdown. Verified: those named in the frozen copy (none
+     * known when no copy was saved).
+     *
+     * @param  ?array<string, mixed>  $arrDocument
+     * @return ?array<int, int>
+     */
+    private function _documentReportIds(MunicipalReport $objMunicipalReport, Collection $objBreakdown, ?array $arrDocument): ?array
+    {
+        if (! $objMunicipalReport->isFrozen()) {
+            return $objBreakdown->pluck('mar_id')->all();
+        }
+
+        if ($arrDocument === null) {
+            return null;
+        }
+
+        $arrCopyNames = collect($arrDocument['groups'])
+            ->flatMap(fn (array $arrGroup) => $arrGroup['rows'])
+            ->countBy('establishment')
+            ->all();
+
+        return $objMunicipalReport->monthlyArrivalReports
+            ->filter(function ($objMonthlyReport) use (&$arrCopyNames) {
+                $strName = (string) $objMonthlyReport->listing?->lst_name;
+
+                if (($arrCopyNames[$strName] ?? 0) < 1) {
+                    return false;
+                }
+
+                $arrCopyNames[$strName]--;
+
+                return true;
+            })
+            ->pluck('mar_id')
+            ->all();
+    } // end _documentReportIds
+
+    /**
+     * Read-only: the next municipality's report of the same month still For
+     * Review, by municipality name after the current one, wrapping round;
+     * NULL when no other one is waiting.
+     */
+    private function _nextReportForReview(MunicipalReport $objCurrent): ?MunicipalReport
+    {
+        $objWaiting = MunicipalReport::query()
+            ->whereIn('mrp_status', [MunicipalReport::STATUS_SUBMITTED, MunicipalReport::STATUS_REVIEWED])
+            ->whereNotNull('mun_id')
+            ->whereYear('mrp_period_start', $objCurrent->mrp_period_start->year)
+            ->whereMonth('mrp_period_start', $objCurrent->mrp_period_start->month)
+            ->whereDoesntHave('supersededBy')
+            ->whereKeyNot($objCurrent->mrp_id)
+            ->get()
+            ->sortBy(fn (MunicipalReport $objReport) => mb_strtolower((string) $objReport->mrp_municipality))
+            ->values();
+        $strCurrentName = mb_strtolower((string) $objCurrent->mrp_municipality);
+
+        return $objWaiting->first(fn (MunicipalReport $objReport) => mb_strtolower((string) $objReport->mrp_municipality) > $strCurrentName)
+            ?? $objWaiting->first();
+    } // end _nextReportForReview
 
     /**
      * Verify. Only a report currently pending review (SUBMITTED/REVIEWED)
@@ -190,7 +314,7 @@ class MunicipalReportsController extends PtoController
             $this->municipalityId($municipalReport),
             'municipal-report-verified',
             "The PTO verified your {$municipalReport->mrp_period_start->format('F Y')} report.",
-            route('lgu.monthlyReports.index', ['period' => $municipalReport->mrp_period_start->format('Y-m')]),
+            route('lgu.monthlyReports.municipal.show', $municipalReport->mrp_period_start->format('Y-m')),
             'ti-circle-check',
         );
 
@@ -330,7 +454,7 @@ class MunicipalReportsController extends PtoController
             $this->municipalityId($municipalReport),
             'municipal-report-returned',
             "The PTO returned your {$municipalReport->mrp_period_start->format('F Y')} report for clarification: {$arrData['remarks']}",
-            route('lgu.monthlyReports.index', ['period' => $municipalReport->mrp_period_start->format('Y-m')]),
+            route('lgu.monthlyReports.municipal.show', $municipalReport->mrp_period_start->format('Y-m')),
             'ti-arrow-back-up',
         );
 

@@ -79,6 +79,12 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(20)->by($objRequest->user()?->usr_id ?: $objRequest->ip());
         });
 
+        // Resending a welcome email (PTO and LGU) — per signed-in user, so
+        // the endpoint can't be used to flood a mailbox or guess a password.
+        RateLimiter::for('welcome-email-resend', function (Request $objRequest) {
+            return Limit::perMinute(5)->by($objRequest->user()?->usr_id ?: $objRequest->ip());
+        });
+
         // Public QR self check-in — no account behind it, so keyed by IP +
         // the scanned establishment to stop one flood from blocking
         // legitimate tourists at other establishments.
@@ -93,6 +99,11 @@ class AppServiceProvider extends ServiceProvider
         // often shares one Wi-Fi address; it only stops scripted floods.
         RateLimiter::for('public-directory', function (Request $objRequest) {
             return Limit::perMinute(300)->by($objRequest->ip());
+        });
+
+        // Offline directory snapshot — public and session-free, keyed by IP.
+        RateLimiter::for('offline-directory', function (Request $objRequest) {
+            return Limit::perMinute((int) config('tourism_directory.offline_snapshot.requests_per_minute'))->by($objRequest->ip());
         });
 
         // Ori chatbot — keyed by IP, with room for a group on shared Wi-Fi.

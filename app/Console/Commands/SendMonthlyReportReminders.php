@@ -42,7 +42,7 @@ class SendMonthlyReportReminders extends Command
 
                 $arrReminder = MonthlyReportReminder::forListing($objUser->establishment, $dtmToday);
 
-                if ($arrReminder && $this->_notifyOnce($objUser, $arrReminder, $dtmToday, 'your LGU', route('establishment.arrivals.monthly'))) {
+                if ($arrReminder && $this->_notifyOnce($objUser, $arrReminder, $dtmToday, 'your LGU', route('establishment.arrivals.monthly', ['year' => $arrReminder['period']->year, 'tab' => 'records']))) {
                     $intSent++;
                 }
             });

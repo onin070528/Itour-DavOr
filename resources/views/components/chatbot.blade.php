@@ -23,7 +23,8 @@
             <div class="flex items-center gap-2 text-sand-900">
                 <span class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-accent-500 bg-sand-0">
                     <img
-                        src="{{ asset('storage/itour-images/ori-chatbot-ai.png') }}"
+                        src="{{ asset('storage/itour-images/ori-chatbot-ai-128.webp') }}"
+                        loading="lazy"
                         alt="Ori"
                         class="h-full w-full object-cover"
                     >
@@ -58,7 +59,8 @@
             <div class="flex items-start gap-2">
                 <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-accent-300">
                     <img
-                        src="{{ asset('storage/itour-images/ori-chatbot-ai.png') }}"
+                        src="{{ asset('storage/itour-images/ori-chatbot-ai-128.webp') }}"
+                        loading="lazy"
                         alt="Ori"
                         class="h-full w-full object-cover"
                     >

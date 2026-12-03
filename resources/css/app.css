@@ -169,3 +169,104 @@
         display: none;
     }
 }
+
+/**
+ * Printing one QR sign (establishment QR Codes page). Every size is a share of
+ * the paper, so A4, A5, A6, Letter and custom sizes keep the same proportions.
+ * --qr-unit follows the width, or the height on short or landscape paper.
+ */
+@media print {
+    .qr-print-target {
+        --qr-unit: min(1vw, 0.68vh);
+        box-sizing: border-box;
+        gap: 0;
+        padding: calc(var(--qr-unit) * 3);
+    }
+
+    .qr-print-target .qr-sign {
+        padding: calc(var(--qr-unit) * 1);
+    }
+
+    .qr-print-target .qr-sign-inner {
+        justify-content: center;
+        padding: calc(var(--qr-unit) * 3);
+    }
+
+    .qr-print-target .qr-sign-logo {
+        height: calc(var(--qr-unit) * 9);
+    }
+
+    .qr-print-target .qr-sign-station {
+        margin-top: calc(var(--qr-unit) * 2);
+        padding: calc(var(--qr-unit) * 1) calc(var(--qr-unit) * 3);
+        font-size: calc(var(--qr-unit) * 2.6);
+        line-height: 1.3;
+    }
+
+    .qr-print-target .qr-sign-name {
+        margin-top: calc(var(--qr-unit) * 2);
+        font-size: calc(var(--qr-unit) * 5.8);
+        line-height: 1.15;
+    }
+
+    .qr-print-target .qr-sign-headline {
+        margin-top: calc(var(--qr-unit) * 2);
+        font-size: calc(var(--qr-unit) * 3.6);
+        line-height: 1.3;
+    }
+
+    .qr-print-target .qr-sign-subline {
+        margin-top: calc(var(--qr-unit) * 0.5);
+        font-size: calc(var(--qr-unit) * 2.3);
+        line-height: 1.35;
+    }
+
+    .qr-print-target .qr-sign-code {
+        flex-shrink: 0;
+        width: calc(var(--qr-unit) * 72);
+        height: calc(var(--qr-unit) * 72);
+        margin-top: calc(var(--qr-unit) * 3);
+        padding: calc(var(--qr-unit) * 1.5);
+        box-shadow: none;
+    }
+
+    .qr-print-target .qr-sign-url {
+        max-width: 100%;
+        margin-top: calc(var(--qr-unit) * 1.5);
+        font-size: calc(var(--qr-unit) * 2);
+        line-height: 1.35;
+    }
+
+    .qr-print-target .qr-sign-cta {
+        margin-top: calc(var(--qr-unit) * 2);
+        padding: calc(var(--qr-unit) * 1.2) calc(var(--qr-unit) * 3);
+        font-size: calc(var(--qr-unit) * 2.4);
+        line-height: 1.3;
+    }
+
+    .qr-print-target .qr-sign-cta i {
+        font-size: calc(var(--qr-unit) * 3);
+        line-height: 1;
+    }
+
+    .qr-print-target .qr-sign-footer {
+        margin-top: 0;
+        padding-top: calc(var(--qr-unit) * 2.5);
+    }
+
+    .qr-print-target .qr-sign-footer-text {
+        padding-top: calc(var(--qr-unit) * 1.5);
+        font-size: calc(var(--qr-unit) * 2);
+        line-height: 1.35;
+    }
+}
+
+/* One sheet only: the hidden page behind the sign must not add more pages. */
+@media print {
+    html:has(.qr-print-target),
+    html:has(.qr-print-target) body {
+        height: 100vh;
+        margin: 0;
+        overflow: hidden;
+    }
+}

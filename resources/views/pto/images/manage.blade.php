@@ -18,6 +18,22 @@
         </x-slot:actions>
     </x-dashboard.page-header>
 
+    @if ($photoReviewCard !== null)
+        <section id="photo-review" class="mt-6 scroll-mt-6">
+            <h2 class="font-display text-base font-bold text-sand-900">Photos awaiting your approval</h2>
+            <p class="mt-1 text-xs text-sand-500">Approving a photo publishes it. It is visible to the public only while the listing itself is public.</p>
+            <div class="mt-3">
+                <x-dashboard.photo-approval-card :card="$photoReviewCard" approve-all-route-name="pto.images.approveBatch" return-batch-route-name="pto.images.returnBatch" />
+            </div>
+        </section>
+    @endif
+
+    @if ($intAwaitingLguCount > 0)
+        <p class="mt-4 rounded-md border border-sand-200 bg-sand-50 px-4 py-3 text-sm text-sand-700" data-awaiting-lgu="{{ $intAwaitingLguCount }}">
+            {{ $intAwaitingLguCount }} {{ Str::plural('photo', $intAwaitingLguCount) }} from the establishment account {{ $intAwaitingLguCount === 1 ? 'has' : 'have' }} not been verified by the LGU yet, so there is nothing for you to decide on {{ $intAwaitingLguCount === 1 ? 'it' : 'them' }}.
+        </p>
+    @endif
+
     <div class="mt-6">
         <x-dashboard.photo-manager
             :listing="$listing"

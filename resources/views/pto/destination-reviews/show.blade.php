@@ -182,6 +182,9 @@
                 @if ($intOtherPendingImages > 0)
                     <p class="mt-3 text-xs text-sand-500">{{ $intOtherPendingImages }} more {{ \Illuminate\Support\Str::plural('photo', $intOtherPendingImages) }} waiting for photo approval.</p>
                 @endif
+                @if ($intPhotosToApprove > 0)
+                    <a href="{{ route('pto.images.manage', $listing) }}#photo-review" class="mt-3 block text-xs font-semibold text-warning-strong hover:underline">Decide on {{ $intPhotosToApprove }} {{ \Illuminate\Support\Str::plural('photo', $intPhotosToApprove) }} individually</a>
+                @endif
                 <a href="{{ route('pto.images.manage', $listing) }}" class="mt-3 inline-flex text-xs font-semibold text-primary-700 hover:text-primary-900">Manage photos</a>
             </section>
 

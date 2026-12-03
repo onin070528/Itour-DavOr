@@ -84,3 +84,15 @@ test('a non-PTO user gets a 403 on every PTO page', function (string $routeName)
     'pto.users',
     'pto.settings',
 ]);
+
+test('PTO Settings is in the account menu, not in the sidebar', function () {
+    $user = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+
+    $strHtml = $this->actingAs($user)->get(route('pto.dashboard'))->assertOk()->getContent();
+    $strSidebar = substr($strHtml, strpos($strHtml, '<aside'), strpos($strHtml, '</aside>') - strpos($strHtml, '<aside'));
+    $intMenu = strpos($strHtml, 'data-tour="profile-menu"');
+    $strMenu = substr($strHtml, $intMenu, strpos($strHtml, route('logout'), $intMenu) - $intMenu);
+
+    expect($strSidebar)->toContain('Audit Logs')->not->toContain('ti-settings')
+        ->and($strMenu)->toContain('href="'.route('pto.settings').'"')->toContain('Settings');
+});

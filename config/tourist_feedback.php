@@ -22,9 +22,16 @@ return [
     |
     */
 
-    'feedback_min_length' => 10,
+    // Optional 1-5 ratings on the form: stored key => label.
+    'rating_aspects' => [
+        'service' => 'Staff & service',
+        'cleanliness' => 'Cleanliness',
+        'value' => 'Value for money',
+        'facilities' => 'Facilities & accessibility',
+        'safety' => 'Safety & security',
+    ],
 
-    'feedback_max_length' => 1000,
+    'feedback_max_length' => 500,
 
     'tourist_name_max_length' => 100,
 

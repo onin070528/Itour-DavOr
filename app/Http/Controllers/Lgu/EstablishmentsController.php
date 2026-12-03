@@ -13,8 +13,10 @@ use App\Enums\ImageStatus;
 use App\Enums\ReportingMethod;
 use App\Http\Controllers\Concerns\AuthorizesOwnMunicipality;
 use App\Http\Controllers\Concerns\ManagesDestinationListings;
+use App\Http\Controllers\Concerns\ReviewsEstablishmentImageQueue;
 use App\Http\Requests\SaveEstablishmentRequest;
 use App\Models\Category;
+use App\Models\EstablishmentImage;
 use App\Models\Listing;
 use App\Policies\ImagePolicy;
 use App\Services\EstablishmentImageUploader;
@@ -40,7 +42,7 @@ use Illuminate\View\View;
  */
 class EstablishmentsController extends LguController
 {
-    use AuthorizesOwnMunicipality, ManagesDestinationListings;
+    use AuthorizesOwnMunicipality, ManagesDestinationListings, ReviewsEstablishmentImageQueue;
 
     /**
      * One page, two views (D1). Establishments: the municipality's
@@ -72,6 +74,7 @@ class EstablishmentsController extends LguController
             'blnIsAttractionsView' => $blnIsAttractionsView,
             'categories' => $this->_establishmentCategories(),
             'intPhotoReviewCount' => $this->imageApprovalCount($objUser),
+            'arrPendingPhotoCounts' => $this->pendingPhotoCounts($objUser),
         ]);
     }
 
@@ -170,6 +173,9 @@ class EstablishmentsController extends LguController
             'listing' => $listing,
             'blnCanUploadPhotos' => $objImagePolicy->uploadFor($request->user(), $listing),
             'blnCanManageQr' => $request->user()->can('manageQr', $listing),
+            'photoReviewCard' => $this->_queueCards(
+                EstablishmentImage::query()->with(['listing', 'uploadedBy', 'replaces'])->awaitingLguDecision($request->user())->where('lst_id', $listing->lst_id)->orderBy('img_created_at')->get()
+            )->first(),
         ]);
     }
 

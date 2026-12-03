@@ -14,36 +14,125 @@
 @php
     $isForCorrection = $report->mar_status === \App\Enums\MonthlyReportStatus::ForCorrection;
     $periodValue = $report->mar_period_month->format('Y-m');
+    $isVerified = $report->mar_status === \App\Enums\MonthlyReportStatus::Verified;
+    $isWithLgu = in_array($report->mar_status, \App\Enums\MonthlyReportStatus::awaitingReview(), true);
+    $monthName = $report->mar_period_month->format('F Y');
+    $stepStates = match (true) {
+        $isVerified => ['done', 'done', 'done', 'done'],
+        $isWithLgu => ['done', 'done', 'done', 'current'],
+        default => ['done', 'current', 'pending', 'pending'],
+    };
+    $steps = array_map(fn ($label, $state) => ['label' => $label, 'state' => $state], ['Prepare', 'Review', 'Send to LGU', 'LGU verification'], $stepStates);
+    $isBlocked = $isOutOfDate || $pendingQrCount > 0;
+    $monthHasEnded = $report->mar_period_month->endOfMonth()->isPast();
+    $secondaryButton = 'inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300';
 @endphp
 
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('establishment.settings')">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('establishment.settings')" :trail="[['Reports', null], ['Monthly Reports', route('establishment.arrivals.monthly', ['year' => $report->mar_period_month->year, 'tab' => 'records'])], [$report->mar_period_month->format('F Y'), null]]">
     <x-dashboard.page-header
-        :title="'Monthly Report — '.$report->mar_period_month->format('F Y')"
-        :description="$canSubmit ? 'Check the figures below. If they are right, press Submit to LGU at the bottom of the page.' : 'Your saved report record. It can no longer be changed from your side.'"
+        :title="'Monthly Report — '.$monthName"
+        :description="$canSubmit ? 'Check the figures below, then send the report to your LGU.' : 'Your saved report record. It can no longer be changed from your side.'"
     >
         <x-slot:actions>
-            <a href="{{ route('establishment.arrivals.monthly', ['year' => $report->mar_period_month->year, 'tab' => 'records']) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
-                <i class="ti ti-arrow-left" aria-hidden="true"></i>
-                Back to Monthly Records
-            </a>
+            <x-dashboard.status-badge :tone="$report->mar_status->badgeTone()">{{ $report->mar_status->label() }}</x-dashboard.status-badge>
         </x-slot:actions>
     </x-dashboard.page-header>
 
+    <div class="mt-6">
+        <x-dashboard.workflow-steps :steps="$steps" />
+    </div>
+
     @if ($isForCorrection)
-        <div id="correction-remarks" class="mt-6 rounded-md border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
-            <p class="flex items-center gap-2 font-semibold"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Returned by the LGU for correction</p>
-            <p class="mt-1">What to fix: {{ $report->mar_remarks ?: '—' }}</p>
-            <p class="mt-2 text-xs">To correct it: record any missing guests, press <span class="font-semibold">Update Totals</span>, check the report, then press <span class="font-semibold">Submit to LGU</span> again.</p>
-        </div>
+        <section id="correction-remarks" class="mt-4 rounded-md border-2 border-danger/40 bg-danger-bg px-5 py-4 text-sm text-danger" aria-labelledby="correction-heading">
+            <h2 id="correction-heading" class="flex items-center gap-2 font-display text-base font-bold"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Returned by the LGU for correction</h2>
+            <p class="mt-2 text-base">What to fix: {{ $report->mar_remarks ?: '—' }}</p>
+            <ol class="mt-3 list-decimal space-y-1 pl-5 text-sand-800">
+                <li>Correct your arrivals: add a missing guest group, or edit a record.</li>
+                <li>Press <span class="font-semibold">Update Totals</span> so the report uses the corrected arrivals.</li>
+                <li>Check the figures, then press <span class="font-semibold">Submit to LGU</span> again.</li>
+            </ol>
+        </section>
     @endif
 
-    {{-- D5: a month can't be submitted while QR Check-ins in it still wait
-         for staff verification — say so before Submit, not only after. --}}
-    @if ($canSubmit && $pendingQrCount > 0)
-        <div id="pending-qr-notice" class="mt-6 rounded-md border border-warning bg-warning-bg px-4 py-3 text-sm text-sand-900">
-            <p class="flex items-center gap-2 font-semibold"><i class="ti ti-qrcode text-warning" aria-hidden="true"></i> {{ $pendingQrCount }} QR {{ str('check-in')->plural($pendingQrCount) }} for {{ $report->mar_period_month->format('F Y') }} {{ $pendingQrCount === 1 ? 'is' : 'are' }} waiting for verification</p>
-            <p class="mt-1">{{ $pendingQrCount === 1 ? 'It is' : 'They are' }} not counted in these totals. Approve or return {{ $pendingQrCount === 1 ? 'it' : 'them' }} in Arrival Records, press <span class="font-semibold">Update Totals</span>, then submit.</p>
-            <a href="{{ route('establishment.arrivals.index', ['status' => 'Pending']) }}" class="mt-2 inline-flex font-semibold text-primary-700 hover:text-primary-900">Review QR check-ins</a>
+    {{-- What to do next, with the one main action. --}}
+    @if ($canSubmit)
+        <section class="mt-4 rounded-md border border-primary-300 bg-sand-0 p-5" aria-labelledby="next-step-heading">
+            <h2 id="next-step-heading" class="font-display text-base font-bold text-sand-900">
+                {{ $isBlocked ? 'Before you can submit' : ($isForCorrection ? 'Ready to resubmit?' : 'Ready to send?') }}
+            </h2>
+
+            {{-- D5: a month can't be submitted while QR Check-ins in it still
+                 wait for staff verification. --}}
+            @if ($pendingQrCount > 0)
+                <div id="pending-qr-notice" class="mt-3 rounded-md border border-warning bg-warning-bg px-4 py-3 text-sm text-sand-900">
+                    <p class="flex items-center gap-2 font-semibold"><i class="ti ti-qrcode text-warning" aria-hidden="true"></i> {{ $pendingQrCount }} QR {{ str('check-in')->plural($pendingQrCount) }} for {{ $monthName }} {{ $pendingQrCount === 1 ? 'is' : 'are' }} waiting for verification</p>
+                    <p class="mt-1">{{ $pendingQrCount === 1 ? 'It is' : 'They are' }} not counted in these totals. Approve or return {{ $pendingQrCount === 1 ? 'it' : 'them' }} in Arrival Records, press <span class="font-semibold">Update Totals</span>, then submit.</p>
+                    <a href="{{ route('establishment.arrivals.index', ['status' => 'Pending']) }}" class="mt-2 inline-flex font-semibold text-primary-700 hover:text-primary-900">Review QR check-ins</a>
+                </div>
+            @endif
+            @if ($isOutOfDate)
+                <p class="mt-3 flex items-start gap-2 rounded-md border border-warning bg-warning-bg px-4 py-3 text-sm text-sand-900">
+                    <i class="ti ti-refresh mt-0.5 text-warning" aria-hidden="true"></i>
+                    <span><span class="font-semibold">The totals are out of date.</span> Arrivals for {{ $monthName }} changed after this report was saved. Press <span class="font-semibold">Update Totals</span>, then check the figures.</span>
+                </p>
+            @endif
+            @if ($returnedCount > 0)
+                <p class="mt-3 text-sm text-sand-700">{{ $returnedCount }} QR {{ str('registration')->plural($returnedCount) }} returned for correction {{ $returnedCount === 1 ? 'is' : 'are' }} not counted.</p>
+            @endif
+            @unless ($monthHasEnded)
+                <p class="mt-3 text-sm font-semibold text-warning-strong">{{ $monthName }} has not ended. Guests who arrive after you submit cannot be added.</p>
+            @endunless
+
+            <p class="mt-3 text-sm text-sand-600">
+                <span class="font-semibold">Update Totals</span> adds up your recorded arrivals again and saves the draft. <span class="font-semibold">Submit to LGU</span> sends it; after that you cannot change it.
+            </p>
+
+            <div class="mt-4 flex flex-wrap items-center gap-3">
+                <form method="POST" action="{{ route('establishment.arrivals.monthly.submit') }}" data-submit-once>
+                    @csrf
+                    <input type="hidden" name="period_month" value="{{ $periodValue }}">
+                    <button
+                        type="button"
+                        data-confirm-trigger
+                        data-confirm-title="Submit the {{ $monthName }} report to the LGU?"
+                        data-confirm-message="It reports {{ number_format($report->mar_total_visitors) }} total visitors. Once submitted, you cannot edit it; the LGU will review and verify it."
+                        data-confirm-label="Submit to LGU"
+                        @disabled($isBlocked)
+                        class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-5 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        <i class="ti ti-send" aria-hidden="true"></i>
+                        Submit to LGU
+                    </button>
+                </form>
+
+                <form method="POST" action="{{ route('establishment.arrivals.monthly.draft') }}" data-submit-once>
+                    @csrf
+                    <input type="hidden" name="period_month" value="{{ $periodValue }}">
+                    <button type="submit" class="{{ $secondaryButton }}">
+                        <i class="ti ti-refresh" aria-hidden="true"></i>
+                        Update Totals
+                    </button>
+                </form>
+
+                <a href="{{ route('establishment.arrivals.record', ['period' => $periodValue]) }}" class="{{ $secondaryButton }}">
+                    <i class="ti ti-user-plus" aria-hidden="true"></i>
+                    Record Arrival
+                </a>
+                <a href="{{ route('establishment.arrivals.index', ['from' => $report->mar_period_month->startOfMonth()->toDateString(), 'to' => $report->mar_period_month->endOfMonth()->toDateString()]) }}" class="{{ $secondaryButton }}">
+                    <i class="ti ti-list-details" aria-hidden="true"></i>
+                    {{ $monthName }} arrivals
+                </a>
+            </div>
+        </section>
+    @elseif ($isVerified)
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-success/20 bg-success-bg px-4 py-3 text-sm font-semibold text-success">
+            <p class="flex items-center gap-2"><i class="ti ti-circle-check" aria-hidden="true"></i> Verified by {{ $report->verifier->usr_name ?? 'the LGU' }} on {{ $report->mar_verified_at?->format('F j, Y') }}. This report is final and part of your official record.</p>
+            <a href="{{ route('establishment.arrivals.officialReports', ['period' => $periodValue]) }}" class="rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Open Official DOT Report</a>
+        </div>
+    @elseif ($isWithLgu)
+        <div class="mt-4 flex items-center gap-2 rounded-md border border-sand-300 bg-sand-100 px-4 py-3 text-sm font-semibold text-sand-700">
+            <i class="ti ti-clock" aria-hidden="true"></i>
+            Sent to the LGU. They are checking it now — you don't need to do anything.
         </div>
     @endif
 
@@ -59,8 +148,8 @@
             <div>
                 <dt class="text-xs font-semibold text-sand-500 uppercase">Establishment</dt>
                 <dd class="mt-1 text-sm text-sand-800">
-                    {{ $report->listing->name ?? $establishmentName }}
-                    <span class="block text-xs text-sand-500">{{ $report->listing->categoryRecord?->cat_name ?? 'Uncategorized' }} · {{ trim(($report->listing->barangay ?? '').', '.($report->listing->municipality ?? ''), ', ') }}</span>
+                    {{ $report->listing->lst_name ?? $establishmentName }}
+                    <span class="block text-xs text-sand-500">{{ $report->listing->categoryRecord?->cat_name ?? 'Uncategorized' }} · {{ trim(($report->listing->lst_barangay ?? '').', '.($report->listing->lst_municipality ?? ''), ', ') }}</span>
                 </dd>
             </div>
             <div>
@@ -79,7 +168,7 @@
                 <dt class="text-xs font-semibold text-sand-500 uppercase">Submitted</dt>
                 <dd class="mt-1 text-sm text-sand-800">
                     @if ($report->mar_submitted_at)
-                        {{ $report->submitter->name ?? '—' }} · {{ $report->mar_submitted_at->format('M j, Y g:i A') }}
+                        {{ $report->submitter->usr_name ?? '—' }} · {{ $report->mar_submitted_at->format('M j, Y g:i A') }}
                     @else
                         Not yet submitted
                     @endif
@@ -88,7 +177,7 @@
             @if ($report->mar_verified_at)
                 <div>
                     <dt class="text-xs font-semibold text-sand-500 uppercase">Verified</dt>
-                    <dd class="mt-1 text-sm text-sand-800">{{ $report->verifier->name ?? '—' }} · {{ $report->mar_verified_at->format('M j, Y g:i A') }}</dd>
+                    <dd class="mt-1 text-sm text-sand-800">{{ $report->verifier->usr_name ?? '—' }} · {{ $report->mar_verified_at->format('M j, Y g:i A') }}</dd>
                 </div>
             @endif
             <div>
@@ -98,34 +187,35 @@
         </dl>
     </div>
 
-    <div class="mt-6 overflow-x-auto rounded-md border border-sand-200 bg-sand-0 shadow-sm">
-        <table class="w-full min-w-[640px] border-collapse text-sm">
-            <thead>
-                <tr class="border-b border-sand-200 bg-sand-50 text-right text-xs font-semibold tracking-wide text-sand-500 uppercase">
-                    <th class="px-4 py-3">Male</th>
-                    <th class="px-4 py-3">Female</th>
-                    <th class="px-4 py-3">Adults</th>
-                    <th class="px-4 py-3">Children</th>
-                    <th class="px-4 py-3">Seniors</th>
-                    <th class="px-4 py-3">Local</th>
-                    <th class="px-4 py-3">Foreign</th>
-                    <th class="px-4 py-3">Total</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr class="text-right text-sand-800">
-                    <td class="px-4 py-3">{{ number_format($report->mar_party_male) }}</td>
-                    <td class="px-4 py-3">{{ number_format($report->mar_party_female) }}</td>
-                    <td class="px-4 py-3">{{ number_format($report->mar_party_adults) }}</td>
-                    <td class="px-4 py-3">{{ number_format($report->mar_party_children) }}</td>
-                    <td class="px-4 py-3">{{ number_format($report->mar_party_seniors) }}</td>
-                    <td class="px-4 py-3">{{ number_format($report->mar_party_local) }}</td>
-                    <td class="px-4 py-3">{{ number_format($report->mar_party_foreign) }}</td>
-                    <td class="px-4 py-3 font-bold text-sand-900">{{ number_format($report->mar_total_visitors) }}</td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
+    <section class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5" aria-labelledby="totals-heading">
+        <h2 id="totals-heading" class="font-display text-base font-bold text-sand-900">Report Totals — {{ $monthName }}</h2>
+        <p class="mt-3 text-xs font-semibold text-sand-500 uppercase">Total Visitors</p>
+        <p class="font-display text-4xl font-extrabold text-sand-900">{{ number_format($report->mar_total_visitors) }}</p>
+        <p class="text-xs text-sand-500">Added up by iTOUR from the arrivals listed below. Nothing is typed in by hand.</p>
+
+        <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+            @foreach ([
+                'Sex' => ['Male' => $report->mar_party_male, 'Female' => $report->mar_party_female],
+                'Origin' => ['Local' => $report->mar_party_local, 'Foreign' => $report->mar_party_foreign],
+                'Age group' => ['Adults' => $report->mar_party_adults, 'Children' => $report->mar_party_children, 'Seniors' => $report->mar_party_seniors],
+            ] as $groupLabel => $groupValues)
+                <div class="rounded-md border border-sand-200 p-4">
+                    <h3 class="text-xs font-semibold text-sand-500 uppercase">{{ $groupLabel }}</h3>
+                    <dl class="mt-2 space-y-1 text-sm">
+                        @foreach ($groupValues as $label => $value)
+                            <div class="flex justify-between gap-3">
+                                <dt class="text-sand-700">{{ $label }}</dt>
+                                <dd class="font-semibold text-sand-900">{{ number_format($value) }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
+                </div>
+            @endforeach
+        </div>
+        <p class="mt-3 text-xs text-sand-500">A group can add up to less than the total when those details were not recorded for some guests. Age groups are no longer asked on the arrival form, so they may be 0.</p>
+
+        <x-dashboard.residence-breakdown :report="$report" />
+    </section>
 
     @if ($originBreakdown['withinProvince'] > 0 || $originBreakdown['outsideProvince'] > 0 || $originBreakdown['topForeignCountries']->isNotEmpty())
         <div class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5">
@@ -152,18 +242,6 @@
                     </div>
                 @endif
             </dl>
-        </div>
-    @endif
-
-    @if ($report->mar_status === \App\Enums\MonthlyReportStatus::Verified)
-        <div class="mt-6 flex items-center gap-2 rounded-md border border-success/20 bg-success-bg px-4 py-3 text-sm font-semibold text-success">
-            <i class="ti ti-circle-check" aria-hidden="true"></i>
-            Verified by {{ $report->verifier->name ?? 'the LGU' }} on {{ $report->mar_verified_at?->format('F j, Y') }}. This report is final and part of your official record.
-        </div>
-    @elseif (in_array($report->mar_status, \App\Enums\MonthlyReportStatus::awaitingReview(), true))
-        <div class="mt-6 flex items-center gap-2 rounded-md border border-sand-300 bg-sand-100 px-4 py-3 text-sm font-semibold text-sand-700">
-            <i class="ti ti-clock" aria-hidden="true"></i>
-            Sent to the LGU. They are checking it now — you don't need to do anything.
         </div>
     @endif
 
@@ -213,43 +291,4 @@
     </div>
     </div>
 
-    @if ($canSubmit)
-        <div class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5">
-            <h2 class="font-display text-base font-bold text-sand-900">Ready to send?</h2>
-            <p class="mt-1 text-sm text-sand-600">
-                Check the totals and the Report Preview. Missing a guest? Press Record Arrival, then Update Totals. When everything is right, press <span class="font-semibold">Submit to LGU</span>. After that, the report can no longer be changed from your side.
-            </p>
-            <div class="mt-4 flex flex-wrap items-center gap-3">
-                <a href="{{ route('establishment.arrivals.record') }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
-                    <i class="ti ti-user-plus" aria-hidden="true"></i>
-                    Record Arrival
-                </a>
-
-                <form method="POST" action="{{ route('establishment.arrivals.monthly.draft') }}">
-                    @csrf
-                    <input type="hidden" name="period_month" value="{{ $periodValue }}">
-                    <button type="submit" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
-                        <i class="ti ti-refresh" aria-hidden="true"></i>
-                        Update Totals
-                    </button>
-                </form>
-
-                <form method="POST" action="{{ route('establishment.arrivals.monthly.submit') }}">
-                    @csrf
-                    <input type="hidden" name="period_month" value="{{ $periodValue }}">
-                    <button
-                        type="button"
-                        data-confirm-trigger
-                        data-confirm-title="Submit this report to the LGU?"
-                        data-confirm-message="Once submitted, this report can no longer be edited from your side. The LGU will review and verify it."
-                        data-confirm-label="Submit to LGU"
-                        class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900"
-                    >
-                        <i class="ti ti-send" aria-hidden="true"></i>
-                        Submit to LGU
-                    </button>
-                </form>
-            </div>
-        </div>
-    @endif
 </x-layouts.dashboard>

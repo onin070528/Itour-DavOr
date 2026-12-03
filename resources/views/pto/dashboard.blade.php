@@ -162,7 +162,9 @@
             @else
                 <div class="mt-4 flex flex-col gap-3">
                     @foreach ($municipalityComparison as $row)
-                        <a href="{{ route('pto.monthlyReports.index', ['municipality_id' => $row['municipality']->mun_id, 'period' => $filters['month'] ? \Carbon\CarbonImmutable::create($filters['year'], $filters['month'], 1)->format('Y-m') : null]) }}" class="block">
+                        <a href="{{ route('pto.monthlyReports.index', $filters['month']
+                            ? ['period' => sprintf('%04d-%02d', $filters['year'], $filters['month']), 'municipality_id' => $row['municipality']->mun_id]
+                            : ['year' => $filters['year'], 'tab' => 'records']) }}" class="block">
                             <div class="flex items-center justify-between text-sm">
                                 <span class="font-medium text-sand-900">{{ $row['municipality']->mun_name }}</span>
                                 <span class="font-semibold text-sand-800">{{ number_format($row['total']) }}</span>

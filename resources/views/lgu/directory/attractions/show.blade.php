@@ -43,6 +43,8 @@
         </x-slot:actions>
     </x-dashboard.page-header>
 
+    @include('lgu.directory.establishments.partials.photo-review')
+
     <div class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div class="flex flex-col gap-5 lg:col-span-2">
             <section class="dashboard-panel">

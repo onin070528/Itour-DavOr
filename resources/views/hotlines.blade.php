@@ -9,7 +9,7 @@
     <div class="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
         <h1 class="text-2xl sm:text-3xl">Province-Wide Hotlines</h1>
         <p class="mt-2 text-sm text-sand-600">
-            Emergency and assistance numbers maintained by the Provincial Tourism Office, grouped by agency type. Keep this page saved — it still opens even without a signal.
+            Emergency and assistance numbers maintained by the Provincial Tourism Office, grouped by agency type.
         </p>
 
         @if ($hotlines->isEmpty())

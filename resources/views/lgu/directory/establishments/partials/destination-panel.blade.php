@@ -56,7 +56,7 @@
                     </ul>
                 @endif
                 @if ($intPhotosToVerify > 0)
-                    <p class="mt-2">{{ $intPhotosToVerify }} new {{ \Illuminate\Support\Str::plural('photo', $intPhotosToVerify) }} to verify in <a href="{{ route('lgu.images.index', ['tab' => 'approval']) }}" class="font-semibold text-primary-700 hover:text-primary-900">Photos</a>. A photo is published only after you verify it and the PTO approves it.</p>
+                    <p class="mt-2">{{ $intPhotosToVerify }} new {{ \Illuminate\Support\Str::plural('photo', $intPhotosToVerify) }} to verify in <a href="#photo-review" class="font-semibold text-primary-700 hover:text-primary-900">Photos to verify</a>. A photo is published only after you verify it and the PTO approves it.</p>
                 @endif
                 <p class="mt-2 text-sand-500">The published profile stays as it is until the PTO approves these changes.</p>
             </div>

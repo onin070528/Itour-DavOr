@@ -127,7 +127,8 @@
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-sand-700">Contact Number <span class="text-danger" aria-hidden="true">*</span></label>
-                    <input name="hot_contact_number" type="text" required class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                    <input name="hot_contact_number" type="text" required inputmode="numeric" autocomplete="tel" maxlength="16" data-contact-number placeholder="e.g. 0998 598 7121" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                    <p class="mt-1 text-[11px] text-sand-500">Numbers only, up to 11 digits.</p>
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-3">

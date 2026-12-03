@@ -94,6 +94,25 @@ final class ManualReportForm
         return array_merge(...array_values(self::groups()));
     } // end fields
 
+    /**
+     * The names validation messages use for the total and each box, e.g.
+     * "This Province – Male". Wording only; no rule depends on them.
+     *
+     * @return array<string, string>
+     */
+    public static function attributeNames(): array
+    {
+        $arrNames = [self::TOTAL_FIELD => 'Total Visitors'];
+
+        foreach (self::groups() as $strGroup => $arrFields) {
+            foreach ($arrFields as $strField => $strLabel) {
+                $arrNames[$strField] = "{$strGroup} – {$strLabel}";
+            } // end foreach field
+        } // end foreach group
+
+        return $arrNames;
+    } // end attributeNames
+
     public static function residenceField(ArrivalResidence $objResidence, string $strPart): string
     {
         return "res_{$objResidence->value}_{$strPart}";

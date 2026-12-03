@@ -15,12 +15,14 @@ use App\Models\EstablishmentImage;
 use App\Models\Feedback;
 use App\Models\Listing;
 use App\Models\MonthlyArrivalReport;
+use App\Models\QrFeedback;
 use App\Models\User;
 use App\Notifications\SystemNotice;
 use App\Support\MonthlyReportReminder;
 use App\Support\TourismCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 
 // makeEstablishmentListing()/makeEstablishmentUser() and makeLguUser() come from
@@ -48,30 +50,49 @@ test('an unpublished listing refuses feedback', function () {
     expect(Feedback::query()->count())->toBe(0);
 });
 
-test('submitting the form stores the structured answers and notifies the establishment and LGU', function () {
+test('both entry points save one rated feedback that the establishment sees, and notify only for a new valid one', function () {
+    Http::fake(['*' => Http::response(['success' => true])]);
     $objListing = makeEstablishmentListing('City of Mati', 'MATI', 'Botanika Resort');
     $objEstablishment = makeEstablishmentUser($objListing);
     $objLgu = makeLguUser($objListing->municipalityRecord);
-
-    test()->post(route('feedback.submit', $objListing->lst_uuid), [
+    $arrPayload = [
+        'listing' => $objListing->lst_slug,
+        'feedback' => 'Friendly staff and clean rooms.',
         'rating' => 4,
-        'comment' => 'Friendly staff and clean rooms.',
-        'visit_date' => '2026-10-01',
-        'visit_purpose' => 'Leisure',
-        'visitor_origin' => 'Local',
-        'aspects' => ['service' => 5, 'cleanliness' => 4],
+        'aspects' => ['service' => 5, 'cleanliness' => '', 'value' => 3],
         'would_recommend' => '1',
-        'email' => 'guest@example.com',
-    ])->assertRedirect(route('feedback.form', $objListing->lst_uuid));
+        'consent' => '1',
+        'cf-turnstile-response' => 'token',
+    ];
+    $strFormUrl = route('feedback.create', ['listing' => $objListing->lst_slug]);
 
-    $objFeedback = Feedback::query()->sole();
-    expect($objFeedback->lst_id)->toBe($objListing->lst_id);
-    expect($objFeedback->fbk_aspect_ratings)->toBe(['service' => 5, 'cleanliness' => 4]);
-    expect($objFeedback->fbk_would_recommend)->toBeTrue();
-    expect($objFeedback->fbk_visit_purpose)->toBe('Leisure');
+    // Entry points: the listing page button and the feedback QR address.
+    test()->get(route('listings.show', $objListing))->assertSee($strFormUrl, false);
+    test()->get(route('feedback.form', $objListing->lst_uuid))->assertRedirect($strFormUrl);
 
-    expect($objEstablishment->unreadNotifications)->toHaveCount(1);
-    expect($objLgu->unreadNotifications)->toHaveCount(1);
+    // Refused or spam submissions notify nobody.
+    test()->post(route('feedback.store'), [...$arrPayload, 'rating' => ''])->assertSessionHasErrors('rating');
+    test()->post(route('feedback.store'), [...$arrPayload, 'feedback' => 'Buy cheap things now', 'website' => 'spam'])->assertRedirect(route('feedback.thankYou'));
+    expect($objEstablishment->notifications()->count())->toBe(0)
+        ->and($objLgu->notifications()->count())->toBe(0);
+
+    // A valid one, then the same text again (duplicate).
+    test()->post(route('feedback.store'), $arrPayload)->assertRedirect(route('feedback.thankYou'));
+    test()->post(route('feedback.store'), $arrPayload)->assertRedirect(route('feedback.thankYou'));
+
+    $objFeedback = Feedback::query()->where('fbk_original_text', $arrPayload['feedback'])->sole();
+    expect($objFeedback->fbk_rating)->toBe(4)
+        ->and($objFeedback->fbk_aspect_ratings)->toBe(['service' => 5, 'value' => 3])
+        ->and($objFeedback->fbk_would_recommend)->toBeTrue()
+        ->and(QrFeedback::query()->count())->toBe(0)
+        ->and($objEstablishment->notifications()->count())->toBe(1)
+        ->and($objLgu->notifications()->count())->toBe(1);
+
+    test()->actingAs($objEstablishment)->get(route('establishment.feedback.index'))
+        ->assertOk()
+        ->assertSee('Friendly staff and clean rooms.')
+        ->assertSee('4 out of 5 stars')
+        ->assertSee('Would recommend');
 });
 
 test('the establishment QR page shows both the arrival and feedback codes', function () {
@@ -270,6 +291,8 @@ test('a destination account can upload photos that go to its LGU for approval', 
     ]);
     $objMaintainer = User::query()->where('usr_email', 'maria@example.com')->sole();
     $objListing = Listing::query()->where('lst_name', 'Dahican Beach')->sole();
+    // A new account must change its temporary password first; treat that as done.
+    $objMaintainer->forceFill(['usr_must_change_password' => false])->save();
 
     test()->actingAs($objMaintainer)->get(route('establishment.photos'))->assertOk()->assertSee('Add Photo');
     test()->actingAs($objMaintainer)->get(route('establishment.dashboard'))->assertSee('Photos');

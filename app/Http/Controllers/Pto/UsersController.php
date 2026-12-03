@@ -155,14 +155,18 @@ class UsersController extends PtoController
      * request it travels through, same-origin and CSRF-protected, to
      * reach Mail once more.
      */
-    public function resendWelcomeEmail(Request $objRequest): JsonResponse
+    public function resendWelcomeEmail(Request $objRequest, UserAccountProvisioner $objProvisioner): JsonResponse
     {
         $arrData = $objRequest->validate([
             'user_id' => ['required', 'integer', 'exists:tbl_users,usr_id'],
-            'passphrase' => ['required', 'string'],
+            'passphrase' => ['required', 'string', 'max:255'],
         ]);
 
         $objUser = User::query()->findOrFail($arrData['user_id']);
+
+        if (! $objProvisioner->isWelcomeEmailResendable($objUser, $arrData['passphrase'])) {
+            return response()->json(['sent' => false, 'message' => 'This welcome email can no longer be sent.'], 422);
+        }
 
         try {
             Mail::to($objUser->usr_email)->send(new WelcomeAccountCreated($objUser, $arrData['passphrase']));

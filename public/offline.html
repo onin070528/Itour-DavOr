@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<!--
+    iTOUR — Davao Oriental Tourism Information System
+
+    Purpose: Shown by the service worker (vite.config.js) when a page cannot be
+    reached. Static and self-contained, because it is the only page stored on
+    the device: styles and script are inline. When the browser holds a valid
+    copy of the public directory (resources/js/offline_snapshot.js) it is
+    listed here for reading; nothing is fetched and every value is written as
+    plain text. Colours follow the tokens in resources/css/app.css.
+    Programmer/s: iTOUR Development Team
+    Copyright (c) 2026 iTOUR Development Team. All rights reserved.
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#125d5a">
+    <title>You're offline · iTOUR</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        [hidden] { display: none !important; }
+        body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; align-items: center; justify-content: center; gap: 1rem; padding: 1.25rem; background: #f8f6ef; color: #211f1a; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.55; overflow-wrap: anywhere; }
+        body.has-directory { justify-content: flex-start; }
+        main, #directory { width: 100%; max-width: 26rem; }
+        body.has-directory main, body.has-directory #directory { max-width: 42rem; }
+        main, #directory { padding: 1.5rem; border: 1px solid #e4e0d2; border-radius: 16px; background: #ffffff; }
+        main { text-align: center; }
+        img { display: block; width: 6rem; height: 6rem; margin: 0 auto 0.5rem; border-radius: 10px; }
+        body.has-directory img { width: 3rem; height: 3rem; margin-bottom: 0; }
+        h1 { font-size: 1.35rem; color: #0a3e3b; }
+        h2 { font-size: 1.15rem; color: #0a3e3b; }
+        h3 { font-size: 1rem; color: #0a3e3b; }
+        h2:focus, h3:focus { outline: none; }
+        p { margin-top: 0.75rem; font-size: 0.95rem; color: #615c4d; }
+        button, .back { min-height: 2.75rem; border: 0; border-radius: 6px; background: #125d5a; color: #ffffff; font: inherit; font-weight: 600; cursor: pointer; }
+        main button { margin-top: 1.5rem; width: 100%; }
+        button:hover { background: #0a3e3b; }
+        a { color: #125d5a; }
+        button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #cb6e30; outline-offset: 2px; }
+        #status { min-height: 1.5rem; font-size: 0.85rem; }
+        /* With a saved directory below, the basic message stays complete but compact. */
+        body.has-directory main { padding: 1rem; }
+        body.has-directory main p { margin-top: 0.4rem; font-size: 0.85rem; line-height: 1.4; }
+        body.has-directory main button { margin-top: 0.75rem; }
+        body.has-directory #status { margin-top: 0; min-height: 0; }
+        .notice { margin-top: 0.75rem; padding: 0.75rem 1rem; border: 1px solid #b8871e; border-radius: 10px; background: #f7efdc; color: #211f1a; font-size: 0.875rem; }
+        .filters { display: grid; gap: 0.75rem; margin-top: 1rem; }
+        label { display: block; font-size: 0.8rem; font-weight: 600; color: #211f1a; }
+        input, select { width: 100%; min-height: 2.75rem; margin-top: 0.25rem; padding: 0.5rem 0.75rem; border: 1px solid #8a8470; border-radius: 6px; background: #ffffff; color: #211f1a; font: inherit; }
+        #count { font-size: 0.85rem; }
+        ul { list-style: none; margin-top: 0.75rem; }
+        li { border-top: 1px solid #e4e0d2; }
+        li a { display: block; padding: 0.75rem 0.25rem; text-decoration: none; }
+        li a:hover { background: #f8f6ef; }
+        li strong { display: block; color: #0a3e3b; }
+        li span { display: block; font-size: 0.85rem; color: #615c4d; }
+        .back { display: inline-block; padding: 0.6rem 1rem; text-decoration: none; margin-bottom: 1rem; }
+        dl { margin-top: 0.75rem; display: grid; gap: 0.5rem; }
+        dt { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #615c4d; }
+        #detail-description { white-space: pre-line; color: #211f1a; }
+        @media (min-width: 36rem) { .filters { grid-template-columns: 2fr 1fr 1fr; } }
+    </style>
+</head>
+<body>
+    <main>
+        <img src="/icons/icon-192.png" alt="iTOUR" width="96" height="96">
+        <h1>You're offline</h1>
+        <p>iTOUR can't be reached right now. An internet connection is required to continue using the system.</p>
+        <p>Check your connection, then try again. Anything you were sending may not have been received, so check it once you are back online.</p>
+        <button type="button" id="retry">Retry</button>
+        <p id="status" role="status" aria-live="polite"></p>
+    </main>
+
+    <section id="directory" aria-labelledby="directory-heading" hidden>
+        <h2 id="directory-heading" tabindex="-1">Saved tourism directory</h2>
+        <p class="notice">Saved on this device on <strong id="saved-at"></strong>. Listing information may have changed since then.</p>
+        <p>Maps, directions, photos, the chatbot, feedback and QR check-in need a connection. Contact numbers and opening hours are not saved.</p>
+
+        <div id="list-view">
+            <div class="filters" role="search">
+                <label>Search saved listings<input type="search" id="search" maxlength="100" autocomplete="off"></label>
+                <label>Category<select id="category"><option value="">All categories</option></select></label>
+                <label>Municipality<select id="municipality"><option value="">All municipalities</option></select></label>
+            </div>
+            <p id="count" role="status" aria-live="polite"></p>
+            <ul id="results"></ul>
+        </div>
+
+        <article id="detail-view" aria-labelledby="detail-name" hidden>
+            <p><a class="back" href="#list">All saved listings</a></p>
+            <p id="detail-missing" hidden>This listing is not in the saved copy.</p>
+            <div id="detail-body">
+                <h3 id="detail-name" tabindex="-1"></h3>
+                <dl id="detail-facts"></dl>
+                <p id="detail-description"></p>
+            </div>
+        </article>
+    </section>
+
+    <script>
+        (function () {
+            var objStatus = document.getElementById('status');
+
+            // The browser keeps the requested address while this page shows,
+            // so reloading it asks for the page the visitor wanted.
+            document.getElementById('retry').addEventListener('click', function () {
+                objStatus.textContent = 'Trying again…';
+
+                if (window.location.pathname === '/offline.html') {
+                    window.location.assign('/');
+                } else {
+                    window.location.reload();
+                }
+            });
+
+            window.addEventListener('online', function () {
+                objStatus.textContent = 'Your connection is back. Select Retry to continue.';
+            });
+            window.addEventListener('offline', function () {
+                objStatus.textContent = 'Still no connection.';
+            });
+        })();
+
+        // Saved directory. The limits and fields match
+        // resources/js/offline_snapshot.js: keep the two in step.
+        (function () {
+            var CACHE_PREFIX = 'itour-offline-directory';
+            var CACHE_NAME = CACHE_PREFIX + '-v1';
+            var SNAPSHOT_URL = '/offline-directory.json';
+            var STORED_AT_HEADER = 'X-Itour-Stored-At';
+            var SNAPSHOT_VERSION = 1;
+            var LISTING_FIELDS = ['slug', 'name', 'category', 'type', 'municipality', 'barangay', 'description'];
+            var MAX_AGE_MS = 24 * 60 * 60 * 1000;
+            var MAX_BYTES = 1048576;
+
+            var arrListings = [];
+            var intExpiresAt = 0;
+            var strRequestedSlug = null;
+
+            function element(id) {
+                return document.getElementById(id);
+            }
+
+            function isListing(objListing) {
+                return objListing !== null
+                    && typeof objListing === 'object'
+                    && typeof objListing.slug === 'string'
+                    && typeof objListing.name === 'string'
+                    && Object.keys(objListing).every(function (strKey) {
+                        return LISTING_FIELDS.indexOf(strKey) !== -1
+                            && (objListing[strKey] === null || typeof objListing[strKey] === 'string');
+                    });
+            }
+
+            function deleteSnapshot() {
+                return caches.keys().then(function (arrNames) {
+                    return Promise.all(arrNames.filter(function (strName) {
+                        return strName.indexOf(CACHE_PREFIX) === 0;
+                    }).map(function (strName) {
+                        return caches.delete(strName);
+                    }));
+                });
+            }
+
+            // Resolves with the checked snapshot, or null. An expired or
+            // unacceptable copy is deleted, as the online pages would do.
+            async function readSnapshot() {
+                if (!('caches' in window) || !(await caches.has(CACHE_NAME))) {
+                    return null;
+                }
+
+                var objCopy = await (await caches.open(CACHE_NAME)).match(SNAPSHOT_URL);
+
+                if (!objCopy) {
+                    return null;
+                }
+
+                try {
+                    var intStoredAt = Number(objCopy.headers.get(STORED_AT_HEADER));
+                    var objBytes = await objCopy.arrayBuffer();
+
+                    if (objBytes.byteLength <= MAX_BYTES) {
+                        var objSnapshot = JSON.parse(new TextDecoder().decode(objBytes));
+                        var intAge = Date.now() - intStoredAt;
+                        var intMaxAge = Math.min(MAX_AGE_MS, objSnapshot.maxAgeHours * 60 * 60 * 1000);
+
+                        if (intStoredAt > 0 && intAge >= 0 && intAge < intMaxAge
+                            && objSnapshot.version === SNAPSHOT_VERSION
+                            && Array.isArray(objSnapshot.listings)
+                            && objSnapshot.listings.every(isListing)) {
+                            return { listings: objSnapshot.listings, storedAt: intStoredAt, expiresAt: intStoredAt + intMaxAge };
+                        }
+                    }
+                } catch (error) {
+                    // Unreadable: treated like any other invalid copy.
+                }
+
+                await deleteSnapshot();
+
+                return null;
+            }
+
+            // Removes everything shown once the copy reaches its age limit,
+            // including on a page that has stayed open.
+            function isStillCurrent() {
+                var intNow = Date.now();
+
+                if (intExpiresAt && intNow < intExpiresAt && intNow >= intExpiresAt - MAX_AGE_MS) {
+                    return true;
+                }
+
+                if (intExpiresAt) {
+                    intExpiresAt = 0;
+                    arrListings = [];
+                    ['results', 'detail-facts', 'detail-name', 'detail-description', 'saved-at', 'count'].forEach(function (id) {
+                        element(id).textContent = '';
+                    });
+                    element('directory').hidden = true;
+                    document.body.classList.remove('has-directory');
+                    deleteSnapshot();
+                }
+
+                return false;
+            }
+
+            // Case and accent insensitive, so "pina" finds "Piña".
+            function fold(strValue) {
+                return (strValue || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+            }
+
+            function place(objListing) {
+                return [objListing.barangay, objListing.municipality].filter(Boolean).join(', ');
+            }
+
+            function addText(objParent, strTag, strText) {
+                var objChild = document.createElement(strTag);
+                objChild.textContent = strText;
+                objParent.appendChild(objChild);
+
+                return objChild;
+            }
+
+            function fillOptions(strId, strField) {
+                var arrValues = arrListings.map(function (objListing) {
+                    return objListing[strField];
+                }).filter(Boolean);
+
+                Array.from(new Set(arrValues)).sort().forEach(function (strValue) {
+                    addText(element(strId), 'option', strValue).value = strValue;
+                });
+            }
+
+            function renderList() {
+                if (!isStillCurrent()) {
+                    return;
+                }
+
+                var strSearch = fold(element('search').value.trim());
+                var strCategory = element('category').value;
+                var strMunicipality = element('municipality').value;
+                var arrMatches = arrListings.filter(function (objListing) {
+                    return (!strCategory || objListing.category === strCategory)
+                        && (!strMunicipality || objListing.municipality === strMunicipality)
+                        && (!strSearch || fold([objListing.name, objListing.category, objListing.type, objListing.municipality, objListing.barangay, objListing.description].join(' ')).indexOf(strSearch) !== -1);
+                });
+                var objResults = element('results');
+
+                objResults.textContent = '';
+                arrMatches.forEach(function (objListing) {
+                    var objItem = document.createElement('li');
+                    var objLink = document.createElement('a');
+                    objLink.href = '#listing/' + encodeURIComponent(objListing.slug);
+                    addText(objLink, 'strong', objListing.name);
+                    addText(objLink, 'span', [objListing.category, objListing.type].filter(Boolean).join(' · '));
+                    addText(objLink, 'span', place(objListing));
+                    objItem.appendChild(objLink);
+                    objResults.appendChild(objItem);
+                });
+
+                element('count').textContent = arrMatches.length === 0
+                    ? 'No saved listings match.'
+                    : 'Showing ' + arrMatches.length + ' of ' + arrListings.length + ' saved listings.';
+            }
+
+            function renderDetail(strSlug) {
+                var objListing = arrListings.find(function (objItem) {
+                    return objItem.slug === strSlug;
+                });
+
+                element('detail-missing').hidden = Boolean(objListing);
+                element('detail-body').hidden = !objListing;
+                element('detail-facts').textContent = '';
+
+                if (!objListing) {
+                    return;
+                }
+
+                element('detail-name').textContent = objListing.name;
+                element('detail-description').textContent = objListing.description || '';
+
+                [['Category', objListing.category], ['Type', objListing.type], ['Municipality', objListing.municipality], ['Barangay', objListing.barangay]].forEach(function (arrFact) {
+                    if (!arrFact[1]) {
+                        return;
+                    }
+
+                    var objGroup = document.createElement('div');
+                    addText(objGroup, 'dt', arrFact[0]);
+                    addText(objGroup, 'dd', arrFact[1]);
+                    element('detail-facts').appendChild(objGroup);
+                });
+            }
+
+            function slugFromHash() {
+                var arrMatch = window.location.hash.match(/^#listing\/(.+)$/);
+
+                try {
+                    return arrMatch ? decodeURIComponent(arrMatch[1]) : null;
+                } catch (error) {
+                    return arrMatch[1];
+                }
+            }
+
+            // "#listing/<slug>" opens a listing and "#list" the list; with no
+            // hash, an offline visit to /listings/<slug> opens that listing.
+            function route(blnMoveFocus) {
+                if (!isStillCurrent()) {
+                    return;
+                }
+
+                var strSlug = window.location.hash ? slugFromHash() : strRequestedSlug;
+
+                element('list-view').hidden = strSlug !== null;
+                element('detail-view').hidden = strSlug === null;
+
+                if (strSlug === null) {
+                    renderList();
+                } else {
+                    renderDetail(strSlug);
+                }
+
+                if (blnMoveFocus) {
+                    element(strSlug === null ? 'directory-heading' : 'detail-name').focus();
+                }
+            }
+
+            readSnapshot().then(function (objSnapshot) {
+                if (!objSnapshot) {
+                    return;
+                }
+
+                var arrPath = window.location.pathname.match(/^\/listings\/([^/]+)/);
+
+                strRequestedSlug = arrPath ? decodeURIComponent(arrPath[1]) : null;
+                arrListings = objSnapshot.listings;
+                intExpiresAt = objSnapshot.expiresAt;
+
+                element('saved-at').textContent = new Date(objSnapshot.storedAt).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' });
+                fillOptions('category', 'category');
+                fillOptions('municipality', 'municipality');
+
+                document.body.classList.add('has-directory');
+                element('directory').hidden = false;
+
+                element('search').addEventListener('input', renderList);
+                element('category').addEventListener('change', renderList);
+                element('municipality').addEventListener('change', renderList);
+                window.addEventListener('hashchange', function () {
+                    route(true);
+                });
+                document.addEventListener('visibilitychange', isStillCurrent);
+                window.setInterval(isStillCurrent, 30000);
+                // A visit to /listings/<slug> goes straight to that listing.
+                route(strRequestedSlug !== null);
+            }).catch(function () {
+                // Storage blocked or unavailable: the basic message stays.
+            });
+        })();
+    </script>
+</body>
+</html>

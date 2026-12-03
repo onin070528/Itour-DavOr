@@ -11,6 +11,8 @@
 
 namespace App\Http\Controllers\Pto;
 
+use App\Enums\ImageSourceRole;
+use App\Enums\ImageStatus;
 use App\Http\Controllers\Concerns\ManagesEstablishmentImages;
 use App\Http\Controllers\Concerns\ManagesListingPhotoCredit;
 use App\Http\Controllers\Concerns\ReviewsEstablishmentImageQueue;
@@ -71,10 +73,20 @@ class ImagesController extends PtoController
      */
     public function manage(Request $objRequest, Listing $listing, ImagePolicy $objPolicy): View
     {
-        return $this->renderPto($objRequest, 'pto.images.manage', 'images.index', 'Photos', [
+        return $this->renderPto($objRequest, 'pto.images.manage', 'directory', 'Photos', [
             'listing' => $listing,
             'images' => $listing->establishmentImages,
             'canUpload' => $objPolicy->uploadFor($objRequest->user(), $listing),
+            // This listing's photos waiting for the PTO, for the shared approval card.
+            'photoReviewCard' => $this->_queueCards(
+                EstablishmentImage::query()->with(['listing', 'uploadedBy', 'replaces'])->awaitingPtoDecision()->where('lst_id', $listing->lst_id)->orderBy('img_created_at')->get()
+            )->first(),
+            'intAwaitingLguCount' => EstablishmentImage::query()
+                ->where('lst_id', $listing->lst_id)
+                ->where('img_status', ImageStatus::Pending->value)
+                ->where('img_source_role', ImageSourceRole::Establishment->value)
+                ->whereNull('img_lgu_verified_at')
+                ->count(),
         ]);
     }
 

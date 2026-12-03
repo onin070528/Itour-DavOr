@@ -23,7 +23,7 @@
     $percentOf = fn (int $value, int $total) => $total > 0 ? round($value / $total * 100, 1) : 0;
 @endphp
 
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('pto.settings')" :show-breadcrumb="false">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('pto.settings')" :show-breadcrumb="false" :trail="$selectedMonth ? [['Reports', null], ['Provincial Reports', route('pto.monthlyReports.index', ['year' => $year, 'tab' => 'records'])], [$selectedMonth->format('F Y'), null]] : null">
     <x-dashboard.page-header
         title="Provincial Reports"
         description="The province's consolidated tourism reporting records, built from LGU reports. Only reports verified by the PTO count in the official totals."
@@ -105,7 +105,7 @@
                     </thead>
                     <tbody class="divide-y divide-sand-100">
                         @forelse ($months as $monthRow)
-                            <tr class="hover:bg-sand-50">
+                            <tr @class(['hover:bg-sand-50', 'bg-primary-50' => $selectedMonth?->month === $monthRow['month']->month])>
                                 <td class="px-4 py-3 font-medium text-sand-900">{{ $monthRow['month']->format('F Y') }}</td>
                                 <td class="px-4 py-3 text-right font-semibold text-sand-900">{{ $monthRow['approvedCount'] > 0 ? number_format($monthRow['record']['total']) : '—' }}</td>
                                 <td class="px-4 py-3 text-right text-sand-700">{{ $monthRow['reportedCount'] }}/{{ $municipalityCount }}</td>

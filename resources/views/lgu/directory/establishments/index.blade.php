@@ -37,6 +37,12 @@
         </x-slot:actions>
     </x-dashboard.page-header>
 
+    {{-- Listings with photos waiting for this LGU's verification, per view. --}}
+    @php
+        $intEstablishmentsToVerify = $establishments->filter(fn ($objListing) => isset($arrPendingPhotoCounts[$objListing->lst_id]))->count();
+        $intAttractionsToVerify = $attractions->filter(fn ($objListing) => isset($arrPendingPhotoCounts[$objListing->lst_id]))->count();
+    @endphp
+
     @if ($intPhotoReviewCount > 0)
         @include('lgu.directory.establishments.partials.photo-review-notice')
     @endif
@@ -45,9 +51,15 @@
     <nav class="mt-6 flex gap-1 border-b border-sand-200" aria-label="Record type">
         <a href="{{ route('lgu.directory.establishments') }}" @class(['-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold', 'border-primary-700 text-primary-700' => ! $blnIsAttractionsView, 'border-transparent text-sand-500 hover:text-sand-800' => $blnIsAttractionsView]) @if (! $blnIsAttractionsView) aria-current="page" @endif>
             Establishments <span class="ml-1 text-xs font-normal">{{ $establishments->count() }}</span>
+            @if ($intEstablishmentsToVerify > 0)
+                <span class="ml-1 rounded-sm bg-warning-bg px-1.5 py-0.5 text-[11px] font-semibold text-warning-strong" data-tab-to-verify="establishments">{{ $intEstablishmentsToVerify }} with photos to verify</span>
+            @endif
         </a>
         <a href="{{ route('lgu.directory.establishments', ['view' => 'attractions']) }}" @class(['-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold', 'border-primary-700 text-primary-700' => $blnIsAttractionsView, 'border-transparent text-sand-500 hover:text-sand-800' => ! $blnIsAttractionsView]) @if ($blnIsAttractionsView) aria-current="page" @endif>
             Attractions <span class="ml-1 text-xs font-normal">{{ $attractions->count() }}</span>
+            @if ($intAttractionsToVerify > 0)
+                <span class="ml-1 rounded-sm bg-warning-bg px-1.5 py-0.5 text-[11px] font-semibold text-warning-strong" data-tab-to-verify="attractions">{{ $intAttractionsToVerify }} with photos to verify</span>
+            @endif
         </a>
     </nav>
 

@@ -204,8 +204,8 @@ test('an establishment edit to its own live listing is held for review, never ap
 
     $listing->refresh();
     expect($listing->lst_barangay)->not->toBe('Updated Barangay')
-        ->and($listing->lst_contact_phone)->not->toBe('09170000000')
-        ->and($listing->lst_pending_changes)->toMatchArray(['lst_barangay' => 'Updated Barangay', 'lst_contact_phone' => '09170000000', 'lst_hours' => '9am-5pm'])
+        ->and($listing->lst_contact_phone)->not->toBe('0917 000 0000')
+        ->and($listing->lst_pending_changes)->toMatchArray(['lst_barangay' => 'Updated Barangay', 'lst_contact_phone' => '0917 000 0000', 'lst_hours' => '9am-5pm'])
         ->and($listing->lst_pending_stage)->toBe('ESTABLISHMENT');
     test()->get(route('explore'))->assertSee($listing->lst_name);
 });

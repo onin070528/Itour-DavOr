@@ -222,8 +222,9 @@ return [
         ],
         [
             'id' => 'install_app',
-            'keywords' => ['install', 'install the app', 'add to home screen', 'offline', 'pwa'],
-            'answer' => "iTOUR can be installed like an app. In your browser's menu, choose Install or Add to Home Screen. Pages you have already opened may keep working with a weak connection.",
+            // The multi-word phrases outrank the single word "itour" of the about entry.
+            'keywords' => ['install', 'install the app', 'install itour', 'add to home screen', 'offline', 'itour offline', 'work offline', 'browse offline', 'without internet', 'no internet', 'pwa'],
+            'answer' => "iTOUR can be installed like an app: in your browser's menu, choose Install or Add to Home Screen. Without a connection, you may be able to browse a copy of the published tourism directory saved on your device during an earlier visit. It is kept for up to 24 hours and may be out of date. Live chatbot answers, maps, directions, photos, feedback, QR check-in and other features need a connection.",
         ],
     ],
 ];

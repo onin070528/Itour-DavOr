@@ -21,11 +21,13 @@
                     data-category-id="{{ $establishment->cat_id }}"
                     data-type="{{ $establishment->lst_type }}"
                     data-reporting="{{ $objReportingMethod->value }}"
+                    data-photos="{{ isset($arrPendingPhotoCounts[$establishment->lst_id]) ? 'pending' : 'clear' }}"
                     data-search-text="{{ Str::lower($establishment->lst_name.' '.$establishment->lst_barangay) }}"
                     class="hover:bg-sand-50"
                 >
                     <td class="px-4 py-3">
                         <a href="{{ route('lgu.directory.establishments.show', $establishment) }}" class="font-medium text-sand-900 hover:text-primary-700">{{ $establishment->lst_name }}</a>
+                        @include('lgu.directory.establishments.partials.photo-count', ['strDetailsUrl' => route('lgu.directory.establishments.show', $establishment), 'intPhotoCount' => $arrPendingPhotoCounts[$establishment->lst_id] ?? 0])
                     </td>
                     <td class="px-4 py-3 text-sand-700">
                         {{ $establishment->categoryName() }}

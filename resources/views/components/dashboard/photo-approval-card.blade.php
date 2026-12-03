@@ -6,7 +6,7 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-@props(['card', 'approveAllRouteName', 'returnBatchRouteName'])
+@props(['card', 'approveAllRouteName', 'returnBatchRouteName', 'approveAllLabel' => 'Approve all'])
 
 @php
     $listing = $card['listing'];
@@ -33,7 +33,7 @@
                     <input type="hidden" name="image_ids[]" value="{{ $imageId }}">
                 @endforeach
                 <button type="submit" class="rounded-sm bg-primary-700 px-3 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">
-                    Approve all
+                    {{ $approveAllLabel }}
                 </button>
             </form>
             <button type="button" data-modal-open="return-all-{{ $listing->lst_id }}" class="btn-warning px-3 py-2.5 text-sm">

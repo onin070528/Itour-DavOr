@@ -583,9 +583,8 @@ test('Record Arrival puts Total Visitors first and keeps the optional details co
 
     $objResponse = test()->actingAs($objUser)->get(route('establishment.arrivals.record'))
         ->assertOk()
-        ->assertSeeInOrder(['Total Visitors', 'This is the only number you must enter.', 'Visit Details', 'Optional details', 'Where the visitors live, by sex'])
-        ->assertSee('a blank box is recorded as', false)
-        ->assertSee('never as zero')
+        ->assertSeeInOrder(['Total Visitors', 'This is the only number you must enter.', 'Visit Details', 'Where the visitors live, by sex'])
+        ->assertDontSee('a blank box is recorded as', false)
         ->assertSee('aria-controls="residence-panel"', false)
         // Age groups are no longer asked for.
         ->assertDontSee('aria-controls="age-panel"', false)

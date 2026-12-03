@@ -17,7 +17,9 @@ use App\Jobs\ProcessFeedbackAnalysis;
 use App\Models\Feedback;
 use App\Models\Listing;
 use App\Support\FeedbackTextTokenizer;
+use App\Support\Notifier;
 use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 /**
  * Every outcome looks the same to the tourist (the thank-you page), so a
@@ -75,6 +77,7 @@ class FeedbackSubmissionService
         }
 
         ProcessFeedbackAnalysis::dispatchAfterResponse($objFeedback->fbk_id);
+        $this->_notify($objListing, $objFeedback);
 
         return self::OUTCOME_STORED;
     }
@@ -102,6 +105,22 @@ class FeedbackSubmissionService
     }
 
     /**
+     * Bell notices for the establishment and its LGU. The feedback is already
+     * saved, so a failed notice is reported and does not fail the submission.
+     */
+    private function _notify(Listing $objListing, Feedback $objFeedback): void
+    {
+        $strMessage = "New {$objFeedback->fbk_rating}-star feedback received for {$objListing->lst_name}.";
+
+        try {
+            Notifier::toEstablishment($objListing, 'feedback', $strMessage, route('establishment.feedback.index'), 'ti-message-2');
+            Notifier::toLgu($objListing->mun_id, 'feedback', $strMessage, route('lgu.feedback.index'), 'ti-message-2');
+        } catch (Throwable $errNotice) {
+            report($errNotice);
+        }
+    }
+
+    /**
      * Tourist input through the fillable fields; consent time, hash, and
      * (for a honeypot hit) the rejected status are set by the system.
      *
@@ -115,7 +134,14 @@ class FeedbackSubmissionService
             'fbk_tourist_name' => $strTouristName !== '' ? $strTouristName : null,
             'fbk_visit_date' => $arrValidated['visit_date'] ?? null,
         ]);
-        $arrSystemFields = ['fbk_consent_at' => now(), 'fbk_content_hash' => $strHash];
+        $arrAspects = collect($arrValidated['aspects'] ?? [])->filter()->map(fn ($mixRating) => (int) $mixRating)->all();
+        $arrSystemFields = [
+            'fbk_consent_at' => now(),
+            'fbk_content_hash' => $strHash,
+            'fbk_rating' => (int) $arrValidated['rating'],
+            'fbk_aspect_ratings' => $arrAspects ?: null,
+            'fbk_would_recommend' => isset($arrValidated['would_recommend']) ? (bool) $arrValidated['would_recommend'] : null,
+        ];
 
         if ($blnIsHoneypot) {
             $arrSystemFields['fbk_status'] = FeedbackAnalysisStatus::Rejected;

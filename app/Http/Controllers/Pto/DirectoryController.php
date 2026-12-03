@@ -15,9 +15,12 @@ use App\Enums\ManagingLevel;
 use App\Http\Requests\SaveAttractionRequest;
 use App\Http\Requests\SaveEstablishmentRequest;
 use App\Models\Category;
+use App\Models\EstablishmentImage;
 use App\Models\Listing;
 use App\Models\Municipality;
+use App\Rules\ContactNumber;
 use App\Services\ListingPublishWorkflow;
+use App\Support\ContactNumber as ContactNumberFormat;
 use App\Support\OperationLogger;
 use App\Support\TourismCatalog;
 use Illuminate\Database\Eloquent\Builder;
@@ -60,7 +63,18 @@ class DirectoryController extends PtoController
             return redirect()->to($objListings->url($objListings->lastPage()));
         }
 
+        // Photos waiting for the PTO's decision, per listing (lst_id => count),
+        // by the same rule as the photo queue. Separate from listing status.
+        $arrPendingPhotoCounts = EstablishmentImage::query()
+            ->awaitingPtoDecision()
+            ->toBase()
+            ->selectRaw('lst_id, COUNT(*) AS photo_count')
+            ->groupBy('lst_id')
+            ->pluck('photo_count', 'lst_id')
+            ->all();
+
         return $this->renderPto($objRequest, 'pto.directory.index', 'directory', 'Tourism Directory', [
+            'arrPendingPhotoCounts' => $arrPendingPhotoCounts,
             'listings' => $objListings,
             'filters' => $arrFilters,
             'blnIsFiltered' => array_filter($arrFilters) !== [],
@@ -101,7 +115,7 @@ class DirectoryController extends PtoController
      * a stale or hand-edited value is ignored (treated as "All") rather
      * than failing the page.
      *
-     * @return array{q: ?string, municipality: ?int, status: ?string, category: ?int}
+     * @return array{q: ?string, municipality: ?int, status: ?string, category: ?int, photos: ?string}
      */
     private function _directoryFilters(Request $objRequest): array
     {
@@ -110,6 +124,7 @@ class DirectoryController extends PtoController
             'municipality' => ['nullable', 'integer', Rule::exists('tbl_municipalities', 'mun_id')],
             'status' => ['nullable', 'string', Rule::in(array_keys(self::DIRECTORY_STATUS_FILTERS))],
             'category' => ['nullable', 'integer', Rule::exists('tbl_categories', 'cat_id')],
+            'photos' => ['nullable', 'string', Rule::in(['pending'])],
         ])->valid();
 
         $strKeyword = trim((string) ($arrValid['q'] ?? ''));
@@ -119,13 +134,14 @@ class DirectoryController extends PtoController
             'municipality' => isset($arrValid['municipality']) ? (int) $arrValid['municipality'] : null,
             'status' => $arrValid['status'] ?? null,
             'category' => isset($arrValid['category']) ? (int) $arrValid['category'] : null,
+            'photos' => $arrValid['photos'] ?? null,
         ];
     }
 
     /**
      * Every listing matching the filters (the PTO sees the whole province).
      *
-     * @param  array{q: ?string, municipality: ?int, status: ?string, category: ?int}  $arrFilters
+     * @param  array{q: ?string, municipality: ?int, status: ?string, category: ?int, photos: ?string}  $arrFilters
      */
     private function _filteredListings(array $arrFilters): Builder
     {
@@ -133,7 +149,8 @@ class DirectoryController extends PtoController
             ->when($arrFilters['q'], fn (Builder $objQuery, string $strKeyword) => $objQuery->matchingDirectorySearch($strKeyword))
             ->when($arrFilters['municipality'], fn (Builder $objQuery, int $intMunicipalityId) => $objQuery->where('mun_id', $intMunicipalityId))
             ->when($arrFilters['status'], fn (Builder $objQuery, string $strStatus) => $objQuery->where('lst_status', $strStatus))
-            ->when($arrFilters['category'], fn (Builder $objQuery, int $intCategoryId) => $objQuery->where('cat_id', $intCategoryId));
+            ->when($arrFilters['category'], fn (Builder $objQuery, int $intCategoryId) => $objQuery->where('cat_id', $intCategoryId))
+            ->when($arrFilters['photos'], fn (Builder $objQuery) => $objQuery->whereIn('lst_id', EstablishmentImage::query()->awaitingPtoDecision()->select('lst_id')));
     }
 
     /**
@@ -385,6 +402,9 @@ class DirectoryController extends PtoController
         // Summary comment: the establishment detail rules (including R13's
         // Category -> Type check) are shared with the LGU form; PTO adds the
         // unrestricted category and its municipality picker.
+        $objSaved = $objRequest->route('listing');
+        $objRequest->merge(['contact_phone' => ContactNumberFormat::normalizeAgainst($objRequest->input('contact_phone'), $objSaved instanceof Listing ? $objSaved->lst_contact_phone : null)]);
+
         $arrData = $objRequest->validate([
             ...SaveEstablishmentRequest::listingFieldRules($objCategory, $blnIsGuide),
             ...$arrDestinationRules,
@@ -393,7 +413,7 @@ class DirectoryController extends PtoController
             // PTO form: these contact fields are required (a tour guide has no owner, email or hours fields).
             'description' => ['required', 'string'],
             'contact_office' => ['required', 'string', 'max:255'],
-            'contact_phone' => ['required', 'string', 'max:255'],
+            'contact_phone' => ['required', 'string', new ContactNumber],
             'owner_name' => [$blnIsGuide ? 'nullable' : 'required', 'string', 'max:255'],
             'email' => [$blnIsGuide ? 'nullable' : 'required', 'email', 'max:255'],
             'opening_time' => [$blnIsGuide ? 'nullable' : 'required', 'date_format:H:i'],
@@ -426,7 +446,6 @@ class DirectoryController extends PtoController
             'lst_website' => $arrData['website'] ?? null,
             'lst_hours' => $arrData['hours'] ?? null,
             'lst_license_number' => $arrData['license_number'] ?? null,
-            'lst_accreditation_status' => $arrData['accreditation_status'] ?? null,
             'lst_category_note' => $arrData['category_note'] ?? null,
         ];
     }

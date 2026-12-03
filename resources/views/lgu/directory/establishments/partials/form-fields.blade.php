@@ -71,12 +71,6 @@
             @error('owner_name') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
-        <div>
-            <label for="establishment-accreditation" class="form-label">Accreditation status</label>
-            <input id="establishment-accreditation" name="accreditation_status" type="text" maxlength="255" placeholder="e.g. DOT-accredited" value="{{ old('accreditation_status', $listing?->lst_accreditation_status) }}" class="form-input">
-            @error('accreditation_status') <p class="form-error">{{ $message }}</p> @enderror
-        </div>
-
         <div data-show-when="guide" class="hidden sm:col-span-2">
             <label for="establishment-license" class="form-label">License number <span class="text-danger" aria-hidden="true">*</span></label>
             <input id="establishment-license" name="license_number" type="text" maxlength="255" value="{{ old('license_number', $listing?->lst_license_number) }}" class="form-input">
@@ -84,7 +78,7 @@
         </div>
 
         <div class="sm:col-span-2">
-            <label for="establishment-description" class="form-label">Description <span class="text-danger" aria-hidden="true">*</span></label>
+            <label for="establishment-description" class="form-label">Description <span class="font-normal text-sand-500">(optional)</span></label>
             <textarea id="establishment-description" name="description" rows="4" @disabled($fnLockedAttribute('description')) class="form-input">{{ old('description', $listing?->lst_description) }}</textarea>
             @error('description') <p class="form-error">{{ $message }}</p> @enderror
         </div>
@@ -150,7 +144,8 @@
 
         <div>
             <label for="establishment-contact-phone" class="form-label">Contact number <span class="text-danger" aria-hidden="true">*</span></label>
-            <input id="establishment-contact-phone" name="contact_phone" type="tel" maxlength="255" value="{{ old('contact_phone', $listing?->lst_contact_phone) }}" class="form-input">
+            <input id="establishment-contact-phone" name="contact_phone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="16" data-contact-number placeholder="e.g. 0998 598 7121" value="{{ old('contact_phone', $listing?->lst_contact_phone) }}" class="form-input">
+            <p class="form-hint">Numbers only, up to 11 digits.</p>
             @error('contact_phone') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 

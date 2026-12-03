@@ -105,7 +105,7 @@
 
             <div data-field>
                 <label class="mb-1 block text-xs font-semibold text-sand-700">Contact Number</label>
-                <input name="phone" type="text" value="{{ $formListing->lst_contact_phone }}" @disabled($blnIsReadOnly) class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                <input name="phone" type="text" inputmode="numeric" autocomplete="tel" maxlength="16" data-contact-number placeholder="e.g. 0998 598 7121" value="{{ $formListing->lst_contact_phone }}" @disabled($blnIsReadOnly) class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
             </div>
 
             <div data-field>

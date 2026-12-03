@@ -5,7 +5,7 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('pto.settings')">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('pto.settings')" :trail="[['Reports', null], ['Provincial Reports', route('pto.monthlyReports.index', ['period' => $report->mar_period_month->format('Y-m'), 'municipality_id' => $report->mun_id])], [$report->listing->lst_name.' — '.$report->mar_period_month->format('F Y'), null]]">
     <x-dashboard.page-header
         :title="$report->listing->lst_name.' — '.$report->mar_period_month->format('F Y')"
         description="Monthly tourist-arrival report (read-only)."

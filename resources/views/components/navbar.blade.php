@@ -53,7 +53,7 @@
                  neutral border token) stands in for the slate-300 divider
                  originally specified — this codebase has no slate token. --}}
             <img
-                src="{{ asset('storage/itour-images/davor-tourism.jpg') }}"
+                src="{{ asset('storage/itour-images/davor-tourism-128.webp') }}"
                 alt="Provincial Government of Davao Oriental — Tourism Office seal"
                 class="h-9 w-9 shrink-0 rounded-full"
             >

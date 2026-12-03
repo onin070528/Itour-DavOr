@@ -41,10 +41,12 @@
         'isEdit' => $isEdit,
         'reasonRequired' => $isQrEdit,
         'defaultDate' => now()->toDateString(),
+        // Recording for a past reporting month keeps that month after each save.
+        'resetDate' => ! $isEdit && ($period ?? null) ? $period->toDateString() : null,
         'openSections' => ['residence' => $hasResidenceValues],
         'residenceLabels' => collect($residenceCategories)->mapWithKeys(fn ($category) => [$category->value => $category->label($municipalityName)])->all(),
         'initial' => [
-            'date' => $isEdit ? $arrival->arr_date->toDateString() : now()->toDateString(),
+            'date' => $isEdit ? $arrival->arr_date->toDateString() : (($period ?? null)?->toDateString() ?? now()->toDateString()),
             'leadVisitorName' => $isEdit ? (string) $arrival->arr_visitor_name : '',
             'visitorContact' => $isEdit ? (string) $arrival->arr_visitor_contact : '',
             'remarks' => $isEdit ? (string) $arrival->arr_remarks : '',
@@ -83,6 +85,15 @@
                     {{ $pendingTodayCount }} QR {{ str('check-in')->plural($pendingTodayCount) }} from today {{ $pendingTodayCount === 1 ? 'is' : 'are' }} waiting for verification. If this group already checked in by QR, approve that registration instead of recording it again.
                 </p>
                 <a href="{{ route('establishment.arrivals.index', ['status' => 'Pending']) }}" class="shrink-0 font-semibold text-primary-700 hover:text-primary-900">Review QR check-ins</a>
+            </div>
+        @endif
+
+        @if (! $isEdit && ($period ?? null))
+            <div class="mb-4 flex flex-col gap-2 rounded-md border border-warning bg-warning-bg px-4 py-3 text-sm text-sand-900 sm:flex-row sm:items-center sm:justify-between">
+                <p><span class="font-semibold">Recording for {{ $period->format('F Y') }}.</span> The visit date starts at {{ $period->format('F j') }}: change it to the day the group actually arrived.</p>
+                @if ($periodReport)
+                    <a href="{{ route('establishment.arrivals.monthly.show', $periodReport) }}" class="shrink-0 font-semibold text-primary-700 hover:text-primary-900">Back to the {{ $period->format('F') }} report to update totals</a>
+                @endif
             </div>
         @endif
 
@@ -181,7 +192,7 @@
                     </div>
                 </section>
 
-                @include('establishment.arrivals.partials.residence-fields')
+                @include('establishment.arrivals.partials.residence-fields', ['hideOptionalNote' => true])
 
                 @if ($isEdit)
                     <section class="rounded-md border border-sand-200 bg-sand-0 p-5 shadow-sm">
@@ -243,8 +254,8 @@
                         </template>
                     </div>
 
-                    <ul x-show="problems.length" x-cloak class="flex flex-col gap-1 rounded-sm bg-danger-bg px-3 py-2 text-xs text-danger" role="alert">
-                        <template x-for="problem in problems" :key="problem">
+                    <ul x-show="visibleProblems.length" x-cloak class="flex flex-col gap-1 rounded-sm bg-danger-bg px-3 py-2 text-xs text-danger" role="alert">
+                        <template x-for="problem in visibleProblems" :key="problem">
                             <li x-text="problem"></li>
                         </template>
                     </ul>

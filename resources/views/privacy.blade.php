@@ -44,6 +44,26 @@
             </section>
 
             <section>
+                <h2 class="font-display text-lg font-bold text-sand-900">Saved tourism directory (offline browsing)</h2>
+                <p class="mt-2">
+                    So you can still browse when you have no connection, iTOUR may save a copy of its published
+                    tourism directory on your device, in your browser's Cache Storage. This happens when you visit
+                    the public pages in a browser that supports it. It is public tourism information, the same for
+                    every visitor, not private account information, and your browser downloads it without sending
+                    your iTOUR cookies.
+                </p>
+                <ul class="mt-2 list-disc space-y-1.5 pl-5">
+                    <li><strong>What is saved</strong> — for each published listing: name, slug (the name used in its web address), category, type, municipality, barangay, and description, as published. The copy also records when it was saved.</li>
+                    <li><strong>How long</strong> — at most 24 hours. It is not shown once it is that old, and it is deleted the next time iTOUR checks it in your browser. Until you reconnect, it may show listings that have since changed or been withdrawn.</li>
+                    <li><strong>Replacing and removing</strong> — while you are online on a public page, an older copy is replaced as a whole. It is also deleted when your browser finds that the feature has been turned off. You can delete it at any time by clearing this site's data in your browser.</li>
+                </ul>
+                <p class="mt-3">
+                    This offline directory does not save forms or anything you submit, signed-in pages, or personal
+                    account information.
+                </p>
+            </section>
+
+            <section>
                 <h2 class="font-display text-lg font-bold text-sand-900">Why we collect it</h2>
                 <p class="mt-2">
                     Arrival and feedback data is used to produce tourism statistics and reports for the
@@ -74,7 +94,7 @@
                 <h2 class="font-display text-lg font-bold text-sand-900">Third parties</h2>
                 <p class="mt-2">We don't sell your data. A few third-party services help run the site and do receive some data:</p>
                 <ul class="mt-2 list-disc space-y-1.5 pl-5">
-                    <li><strong>Mapbox</strong> — powers the maps; receives your IP address and the map area you view. If you choose "Show route from my location", your browser also sends your current position to Mapbox for that one request to draw the route; iTOUR does not receive, store, or log it.</li>
+                    <li><strong>Mapbox</strong> — powers the maps; receives your IP address and the map area you view. If you choose "Show route from my location", your browser also sends your current position to Mapbox for that one request to draw the route; iTOUR does not receive, store, or log it. When you view a map, the Mapbox map library may also save map tiles (small pieces of the map image and map data) on your device, in your browser's Cache Storage. The library manages that storage: iTOUR does not set how long the tiles are kept and does not delete them. You can remove them by clearing this site's data in your browser. When you view a map, the Mapbox library also stores an identifier in your browser's local storage and sends Mapbox map-loading, style-loading, and performance information to its servers.</li>
                     <li><strong>OpenAI (translation service)</strong> — receives only the text of feedback that is not in English, so it can be translated into English for tourism analysis. Your name, visit date, and IP address are not sent with it. Please don't include personal details in your feedback.</li>
                     <li><strong>Our hosting provider</strong> — stores the application and its database, and sees standard web traffic logs (IP address, pages requested) like any hosted web application.</li>
                 </ul>

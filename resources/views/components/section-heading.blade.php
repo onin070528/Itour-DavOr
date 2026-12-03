@@ -5,16 +5,16 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-@props(['eyebrow' => null, 'description' => null, 'actionLabel' => null, 'actionHref' => null, 'actionId' => null])
+@props(['eyebrow' => null, 'description' => null, 'actionLabel' => null, 'actionHref' => null, 'actionId' => null, 'textWidth' => 'max-w-xl', 'headingClass' => 'text-2xl sm:text-3xl', 'descriptionClass' => ''])
 
 <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-    <div class="max-w-xl">
+    <div class="{{ $textWidth }}">
         @if ($eyebrow)
             <p class="text-xs font-bold tracking-widest text-accent-700 uppercase">{{ $eyebrow }}</p>
         @endif
-        <h2 class="mt-2 text-2xl sm:text-3xl">{{ $slot }}</h2>
+        <h2 class="mt-2 {{ $headingClass }}">{{ $slot }}</h2>
         @if ($description)
-            <p class="mt-3 text-sm leading-relaxed text-sand-600 sm:text-base">{{ $description }}</p>
+            <p class="mt-3 text-sm leading-relaxed text-sand-600 sm:text-base {{ $descriptionClass }}">{{ $description }}</p>
         @endif
     </div>
 

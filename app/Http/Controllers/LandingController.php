@@ -17,6 +17,7 @@ use App\Models\Feedback;
 use App\Models\Listing;
 use App\Models\QrFeedback;
 use App\Models\SiteSetting;
+use App\Support\ProvinceMap;
 use App\Support\TourismCatalog;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -65,6 +66,7 @@ class LandingController extends Controller
             'categoryCards' => $this->_categoryCards(),
             'announcements' => Announcement::query()->currentlyVisible()->where('ann_type', '!=', Announcement::TYPE_ADVISORY)->limit(5)->get(),
             'about' => SiteSetting::valuesOf(SiteSetting::ABOUT_KEYS),
+            'provinceMap' => ProvinceMap::forPage(),
             'touristFeedback' => $this->_touristFeedback(),
         ]);
     }
@@ -160,7 +162,7 @@ class LandingController extends Controller
                 ->get()
                 ->map(fn (Feedback $objFeedback) => [
                     'text' => Str::limit(trim($objFeedback->fbk_translated_text ?: $objFeedback->fbk_original_text), $intTextLength),
-                    'rating' => null,
+                    'rating' => $objFeedback->fbk_rating,
                     'listing' => $objFeedback->listing->lst_name,
                     'visited' => $objFeedback->fbk_visit_date?->format('F Y'),
                     'at' => $objFeedback->fbk_created_at->getTimestamp(),

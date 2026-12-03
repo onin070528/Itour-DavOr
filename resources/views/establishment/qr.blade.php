@@ -10,14 +10,28 @@
         $checkinUrl ? [
             'title' => 'Tourist Arrival QR',
             'url' => $checkinUrl,
+            'svg' => $qrSvg,
             'hint' => 'Ask guests to scan this code on arrival to fill out the tourist arrival form themselves.',
             'file' => 'checkin',
+            'station' => 'Official Check-in Station',
+            'badge' => 'bg-accent-300 text-sand-900',
+            'headline' => 'Scan to register your visit',
+            'subline' => 'Please check in upon arrival • Fast, contactless registration',
+            'cta' => 'Open your phone camera to scan and check in',
+            'footer' => 'Welcome to '.$establishmentName,
         ] : null,
         $feedbackUrl ? [
             'title' => 'Feedback QR',
             'url' => $feedbackUrl,
+            'svg' => $feedbackQrSvg,
             'hint' => 'Display this code where guests can scan it after their stay or visit to answer the feedback form.',
             'file' => 'feedback',
+            'station' => 'Guest Feedback Station',
+            'badge' => 'bg-primary-300 text-primary-900',
+            'headline' => 'Scan to leave your feedback',
+            'subline' => 'Your thoughts help us make your stay exceptional',
+            'cta' => 'Open your phone camera to scan and rate your visit',
+            'footer' => 'Thank you for sharing your experience!',
         ] : null,
     ]);
 @endphp
@@ -28,33 +42,60 @@
     />
 
     @if ($arrCards)
-        <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div class="mx-auto mt-6 grid max-w-2xl grid-cols-1 gap-6 xl:max-w-7xl xl:grid-cols-2">
             @foreach ($arrCards as $arrCard)
-                {{-- Rendered server-side as a real, scannable SVG QR code (see
-                     simplesoftwareio/simple-qrcode's QrCode facade). Download/print
+                {{-- Branded, scannable SVG from App\Services\QrCodeService. Download/print
                      are wired per card in initQrActions() (resources/js/establishment.js). --}}
-                <div class="flex flex-col items-center gap-5 rounded-md border border-sand-200 bg-sand-0 p-8 text-center" data-qr-card>
-                    <x-dashboard.status-badge tone="success">Active</x-dashboard.status-badge>
-
-                    <p class="font-display text-lg font-bold text-sand-900">{{ $arrCard['title'] }}</p>
-                    <p class="-mt-3 text-sm text-sand-600">{{ $establishmentName }}</p>
-
-                    <div
-                        class="flex h-56 w-56 items-center justify-center rounded-md border border-sand-200 bg-sand-0 p-2 [&>svg]:h-full [&>svg]:w-full sm:h-64 sm:w-64"
-                        aria-label="{{ $arrCard['title'] }} for {{ $establishmentName }}"
-                    >
-                        {!! \SimpleSoftwareIO\QrCode\Facades\QrCode::format('svg')->size(256)->margin(1)->generate($arrCard['url']) !!}
+                <div class="flex flex-col gap-4 rounded-md border border-sand-200 bg-sand-0 p-4 text-center sm:p-5" data-qr-card>
+                    <div class="qr-screen-only flex items-center justify-between gap-3">
+                        <p class="font-display text-base font-bold text-sand-900">{{ $arrCard['title'] }}</p>
+                        <x-dashboard.status-badge tone="success">Active</x-dashboard.status-badge>
                     </div>
 
-                    <p class="max-w-xs break-all font-mono text-[11px] text-sand-400">{{ $arrCard['url'] }}</p>
+                    {{-- The sign itself: double frame (primary outside, accent inside). --}}
+                    <div class="qr-sign flex flex-1 flex-col rounded-md border-2 border-primary-700 bg-sand-50 p-1.5">
+                        <div class="qr-sign-inner flex flex-1 flex-col items-center rounded-sm border border-accent-300 px-4 py-6 sm:px-6">
+                            <img src="{{ asset('storage/itour-images/itour.jpg') }}" alt="iTOUR" class="qr-sign-logo h-14 w-auto">
 
-                    <div class="max-w-sm rounded-md bg-primary-100 px-4 py-3 text-sm text-primary-900">
+                            <p class="qr-sign-station mt-4 rounded-full px-4 py-1.5 text-xs font-bold tracking-wide uppercase {{ $arrCard['badge'] }}">{{ $arrCard['station'] }}</p>
+
+                            <p class="qr-sign-name mt-4 font-display text-2xl leading-tight font-extrabold text-balance wrap-anywhere text-primary-900 uppercase sm:text-3xl">{{ $establishmentName }}</p>
+
+                            <p class="qr-sign-headline mt-4 font-display text-base font-extrabold text-sand-900 uppercase">{{ $arrCard['headline'] }}</p>
+                            <p class="qr-sign-subline mt-1 text-xs text-sand-700">{{ $arrCard['subline'] }}</p>
+
+                            <div
+                                class="qr-sign-code mt-5 flex h-56 w-56 items-center justify-center rounded-lg border border-sand-200 bg-sand-0 p-3 shadow-sm [&>svg]:h-full [&>svg]:w-full sm:h-72 sm:w-72"
+                                aria-label="{{ $arrCard['title'] }} for {{ $establishmentName }}"
+                            >
+                                @if ($arrCard['svg'])
+                                    {!! $arrCard['svg'] !!}
+                                @else
+                                    <p class="text-xs text-sand-600">The QR code could not be generated. Please reload the page.</p>
+                                @endif
+                            </div>
+
+                            <p class="qr-sign-url mt-3 max-w-xs break-all font-mono text-[11px] text-sand-500">{{ $arrCard['url'] }}</p>
+
+                            <p class="qr-sign-cta mt-4 inline-flex items-center gap-2 rounded-full bg-primary-100 px-4 py-2 text-xs font-medium text-primary-900">
+                                <i class="ti ti-camera text-base" aria-hidden="true"></i>
+                                {{ $arrCard['cta'] }}
+                            </p>
+
+                            <p class="qr-sign-footer mt-auto w-full pt-5">
+                                <span class="qr-sign-footer-text block border-t border-sand-200 pt-3 text-[11px] text-sand-600">{{ $arrCard['footer'] }} • Powered by iTOUR</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    {{-- Staff note and actions: outside the sign. --}}
+                    <p class="qr-screen-only text-sm text-sand-600">
                         <i class="ti ti-info-circle" aria-hidden="true"></i>
                         {{ $arrCard['hint'] }}
-                    </div>
+                    </p>
 
-                    <div class="flex flex-wrap items-center justify-center gap-2">
-                        <button type="button" data-qr-card-download data-qr-filename="{{ str($establishmentName ?? 'itour')->slug() }}-{{ $arrCard['file'] }}-qr-code.svg" class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">
+                    <div class="qr-screen-only flex flex-wrap items-center justify-center gap-2">
+                        <button type="button" data-qr-card-download data-qr-filename="{{ str($establishmentName ?? 'itour')->slug() }}-{{ $arrCard['file'] }}-qr-sign.png" class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">
                             <i class="ti ti-download" aria-hidden="true"></i>
                             Download QR Code
                         </button>
@@ -69,7 +110,7 @@
 
         {{-- On/off switch (QrCodeController::updateStatus) — outside #qr-card so it never prints. --}}
         @if ($canManageQr)
-            <form method="POST" action="{{ $qrStatusUrl }}" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-sand-200 bg-sand-0 px-5 py-4">
+            <form method="POST" action="{{ $qrStatusUrl }}" class="mx-auto mt-4 flex max-w-2xl flex-wrap items-center justify-between gap-3 xl:max-w-7xl rounded-md border border-sand-200 bg-sand-0 px-5 py-4">
                 @csrf
                 @method('PATCH')
                 <input type="hidden" name="is_enabled" value="0">
@@ -96,6 +137,9 @@
             body * { visibility: hidden; }
             .qr-print-target, .qr-print-target * { visibility: visible; }
             .qr-print-target { position: fixed; inset: 0; border: none; }
+            /* Print only the sign, with its colors. */
+            .qr-print-target .qr-screen-only { display: none !important; }
+            .qr-print-target, .qr-print-target * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         </style>
     @elseif ($isQrSwitchedOff)
         <x-dashboard.empty-state

@@ -70,11 +70,19 @@
             </div>
         </div>
 
-        @if (filled($strAttribution))
-            <p class="mt-12 text-xs text-sand-500" data-photo-attribution>{!! $strAttributionHtml !!}</p>
+        @php($strMapCredit = \App\Support\ProvinceMap::isAvailable() ? (string) config('tourism_directory.province_map.attribution') : '')
+        @if (filled($strAttribution) || $strMapCredit !== '')
+            <div class="mt-12 flex flex-col gap-1">
+                @if (filled($strAttribution))
+                    <p class="text-xs text-sand-500" data-photo-attribution>{!! $strAttributionHtml !!}</p>
+                @endif
+                @if ($strMapCredit !== '')
+                    <p class="text-xs text-sand-500" data-map-attribution>{{ $strMapCredit }}</p>
+                @endif
+            </div>
         @endif
 
-        <div class="{{ filled($strAttribution) ? 'mt-3' : 'mt-12' }} flex flex-col gap-3 border-t border-sand-200 pt-6 text-xs text-sand-500 sm:flex-row sm:items-center sm:justify-between">
+        <div class="{{ filled($strAttribution) || $strMapCredit !== '' ? 'mt-3' : 'mt-12' }} flex flex-col gap-3 border-t border-sand-200 pt-6 text-xs text-sand-500 sm:flex-row sm:items-center sm:justify-between">
             <p>&copy; {{ now()->year }} Provincial Tourism Office of Davao Oriental. All rights reserved.</p>
             <p>
                 An official platform of the Provincial Government of Davao Oriental, Republic of the Philippines.

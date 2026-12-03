@@ -13,11 +13,6 @@
     $arrBounds = config('tourism_directory.coordinate_bounds');
 @endphp
 
-@pushOnce('head', 'mapbox-gl')
-    <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.css">
-    <script src="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.js"></script>
-@endPushOnce
-
 <div
     data-location-picker
     data-latitude-input="{{ $latitudeInput }}"

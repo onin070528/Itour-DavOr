@@ -8,6 +8,13 @@
             <i class="ti ti-search text-sand-500" aria-hidden="true"></i>
             <input data-filter-input type="search" placeholder="Search attractions by name or barangay..." aria-label="Search attractions" class="w-full border-0 bg-transparent text-sm text-sand-900 placeholder:text-sand-500 focus:outline-none">
         </div>
+        <label>
+            <span class="sr-only">Photos</span>
+            <select data-filter-select data-filter-key="photos" class="form-input bg-sand-50 py-2.5 text-sand-700 sm:w-44">
+                <option value="">Any photo state</option>
+                <option value="pending" @selected(request('photos') === 'pending')>Photos to verify</option>
+            </select>
+        </label>
         <button type="button" data-filter-reset class="btn-secondary">Reset</button>
     </div>
 
@@ -27,9 +34,10 @@
                 </thead>
                 <tbody class="divide-y divide-sand-100">
                     @foreach ($attractions as $attraction)
-                        <tr data-row data-search-text="{{ Str::lower($attraction->lst_name.' '.$attraction->lst_barangay) }}" class="hover:bg-sand-50">
+                        <tr data-row data-photos="{{ isset($arrPendingPhotoCounts[$attraction->lst_id]) ? 'pending' : 'clear' }}" data-search-text="{{ Str::lower($attraction->lst_name.' '.$attraction->lst_barangay) }}" class="hover:bg-sand-50">
                             <td class="px-4 py-3">
                                 <a href="{{ route('lgu.directory.attractions.show', $attraction) }}" class="font-medium text-sand-900 hover:text-primary-700">{{ $attraction->lst_name }}</a>
+                                @include('lgu.directory.establishments.partials.photo-count', ['strDetailsUrl' => route('lgu.directory.attractions.show', $attraction), 'intPhotoCount' => $arrPendingPhotoCounts[$attraction->lst_id] ?? 0])
                                 <span class="block text-xs text-sand-500">Tourist attraction{{ $attraction->isManagedByPto() ? ' · Managed by PTO' : '' }}</span>
                             </td>
                             <td class="px-4 py-3 text-sand-700">{{ $attraction->lst_barangay ?: '—' }}</td>

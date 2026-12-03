@@ -22,6 +22,7 @@
             credit-route-name="establishment.images.credit"
             reorder-route-name="establishment.images.reorder"
             :read-only="$blnIsReadOnly"
+            :can-change-published="$blnCanChangePublished"
         />
     </section>
 </x-layouts.dashboard>

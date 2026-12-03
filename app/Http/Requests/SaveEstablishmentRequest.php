@@ -11,8 +11,10 @@ namespace App\Http\Requests;
 
 use App\Models\Category;
 use App\Models\Listing;
+use App\Rules\ContactNumber;
 use App\Rules\EstablishmentTypeBelongsToCategory;
 use App\Rules\WithinDavaoOrientalBounds;
+use App\Support\ContactNumber as ContactNumberFormat;
 use App\Support\SecurityLogger;
 use App\Support\TourismCatalog;
 use Illuminate\Foundation\Http\FormRequest;
@@ -67,6 +69,16 @@ class SaveEstablishmentRequest extends FormRequest
     }
 
     /**
+     * The contact number is validated and saved in its formatted form.
+     */
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('contact_phone')) {
+            $this->merge(['contact_phone' => ContactNumberFormat::normalizeAgainst($this->input('contact_phone'), $this->_routeListing()?->lst_contact_phone)]);
+        }
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function rules(): array
@@ -83,11 +95,10 @@ class SaveEstablishmentRequest extends FormRequest
                     ->whereNot('cat_name', Category::DESTINATION_CATEGORY_NAME),
             ],
             ...self::listingFieldRules($objCategory, $blnIsTourGuide),
-            // LGU form: these contact fields are required; website, latitude and longitude stay optional.
-            'description' => ['required', 'string'],
+            // LGU form: these contact fields are required; description, website, latitude and longitude stay optional.
             'owner_name' => ['required', 'string', 'max:255'],
             'contact_office' => ['required', 'string', 'max:255'],
-            'contact_phone' => ['required', 'string', 'max:255'],
+            'contact_phone' => ['required', 'string', new ContactNumber],
             'email' => ['required', 'email', 'max:255'],
             // Opening and closing times replace the free-text hours; establishmentFields() joins them into lst_hours.
             'opening_time' => ['required', 'date_format:H:i'],
@@ -148,12 +159,11 @@ class SaveEstablishmentRequest extends FormRequest
             'lng' => $blnIsTourGuide ? ['prohibited'] : WithinDavaoOrientalBounds::longitudeRules(),
             'description' => ['nullable', 'string'],
             'contact_office' => ['nullable', 'string', 'max:255'],
-            'contact_phone' => ['nullable', 'string', 'max:255'],
+            'contact_phone' => ['nullable', 'string', new ContactNumber],
             'email' => ['nullable', 'email', 'max:255'],
             'website' => ['nullable', 'string', 'max:255'],
             'hours' => ['nullable', 'string', 'max:255'],
             'license_number' => [$blnIsTourGuide ? 'required' : 'nullable', 'string', 'max:255'],
-            'accreditation_status' => ['nullable', 'string', 'max:255'],
             'category_note' => [$objCategory?->isOthers() ? 'required' : 'nullable', 'string', 'max:255'],
         ];
     }

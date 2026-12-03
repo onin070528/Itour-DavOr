@@ -104,8 +104,6 @@ class SaveAttractionRequest extends FormRequest
             'contact_phone' => ['nullable', 'string', 'max:255'],
             'hours' => ['nullable', 'string', 'max:255'],
             'website' => ['nullable', 'string', 'max:255'],
-            // The existing lst_accreditation_status free-text field, with the establishment rule.
-            'accreditation_status' => ['nullable', 'string', 'max:255'],
         ];
 
         $objListing = $this->_routeListing();

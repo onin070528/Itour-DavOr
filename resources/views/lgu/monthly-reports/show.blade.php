@@ -13,39 +13,177 @@
     $isSubmitted = $report->mar_status === \App\Enums\MonthlyReportStatus::Submitted;
     $isSubmittedOrVerified = ! $isDraft && ! $isForCorrection;
     $period = $report->mar_period_month->format('Y-m');
+    // A paper draft whose establishment has since switched to Online iTOUR.
+    $isStranded = $isManualPaper && $isDraft && $report->listing->reportingMethod()->isOnline();
+
+    [$stepLabels, $stepStates] = match (true) {
+        $isDraft => [['Encode', 'Preview', 'Send for review', 'Verification'], ['done', 'current', 'pending', 'pending']],
+        $isForCorrection => [['With the establishment', 'Review', 'Verification'], ['current', 'pending', 'pending']],
+        $isSubmitted => [['Received', 'Open for review', 'Verification'], ['done', 'current', 'pending']],
+        $isVerified => [['Received', 'Open for review', 'Verification'], ['done', 'done', 'done']],
+        default => [['Received', 'Open for review', 'Verification'], ['done', 'done', 'current']],
+    };
+    $steps = array_map(fn ($label, $state) => ['label' => $label, 'state' => $state], $stepLabels, $stepStates);
+    $description = match (true) {
+        $isDraft => 'A paper report your office is encoding. Check it against the paper, then submit it.',
+        $isForCorrection => 'Returned to the establishment. It comes back to you when it is resubmitted.',
+        $isSubmitted => 'Newly received. Looking at it changes nothing; Start Review begins your review.',
+        $isVerified => 'Verified establishment report.',
+        default => 'Under your review. Check the figures, then decide.',
+    };
 @endphp
 
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], $report->mar_submission_source === \App\Enums\ReportSubmissionSource::ManualPaper && $report->mar_status === \App\Enums\MonthlyReportStatus::Draft ? ['Manual Entry', route('lgu.monthlyReports.manualEntry.index', ['period' => $report->mar_period_month->format('Y-m'), ...$listQuery])] : ['Establishment Submissions', route('lgu.monthlyReports.index', ['period' => $report->mar_period_month->format('Y-m'), 'show' => $show])], [$report->listing->lst_name.' — '.$report->mar_period_month->format('F Y'), null]]">
     <x-dashboard.page-header
         :title="$report->listing->lst_name.' — '.$report->mar_period_month->format('F Y')"
-        description="Establishment monthly tourist-arrival report — review it, then verify or return it for correction."
+        :description="$description"
     >
         <x-slot:actions>
+            <x-dashboard.status-badge :tone="$report->mar_status->badgeTone()">{{ $report->mar_status->label() }}</x-dashboard.status-badge>
             @unless ($locked)
-                <a href="{{ route('lgu.monthlyReports.edit', $report) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
+                <a href="{{ route('lgu.monthlyReports.edit', ['monthlyArrivalReport' => $report, 'show' => $show]) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
                     <i class="ti ti-edit" aria-hidden="true"></i>
                     Edit / Correct
                 </a>
             @endunless
-            @can('editDraft', $report)
-                <a href="{{ route('lgu.monthlyReports.manualEntry', ['listing' => $report->listing, 'period' => $report->mar_period_month->format('Y-m')]) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
+            @if (! $isStranded && auth()->user()->can('editDraft', $report))
+                <a href="{{ route('lgu.monthlyReports.manualEntry', ['listing' => $report->listing, 'period' => $report->mar_period_month->format('Y-m'), ...$listQuery]) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
                     <i class="ti ti-edit" aria-hidden="true"></i>
                     Edit Draft
-                </a>
-            @endcan
-            @if ($isManualPaper && $isDraft)
-                <a href="{{ route('lgu.monthlyReports.manualEntry.index', ['period' => $period]) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
-                    <i class="ti ti-arrow-left" aria-hidden="true"></i>
-                    Back to Manual Entry
-                </a>
-            @else
-                <a href="{{ route('lgu.monthlyReports.index', ['period' => $period]) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
-                    <i class="ti ti-arrow-left" aria-hidden="true"></i>
-                    Back to Establishment Reports
                 </a>
             @endif
         </x-slot:actions>
     </x-dashboard.page-header>
+
+    <div class="mt-6">
+        <x-dashboard.workflow-steps :steps="$steps" />
+    </div>
+
+    @if ($isForCorrection)
+        <div class="mt-4 rounded-md border-2 border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
+            <p class="flex items-center gap-2 font-semibold"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> Returned to the establishment for correction. Waiting for it to resubmit.</p>
+            <p class="mt-1 text-base">Remarks: {{ $report->mar_remarks ?: '—' }}</p>
+        </div>
+    @elseif ($isVerified)
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-success/20 bg-success-bg px-4 py-3 text-sm font-semibold text-success">
+            <span class="flex items-center gap-2"><i class="ti ti-circle-check" aria-hidden="true"></i> This report has been verified and counts toward the municipal report.</span>
+            <a href="{{ route('lgu.monthlyReports.municipal.show', $period) }}" class="text-xs font-semibold text-primary-700 hover:text-primary-900">View {{ $report->mar_period_month->format('F Y') }} Municipal Report</a>
+        </div>
+    @endif
+
+    {{-- What to do next. --}}
+    @if ($isSubmitted)
+        @can('startReview', $report)
+            <section class="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-primary-300 bg-sand-0 p-4" aria-label="Next action">
+                <form method="POST" action="{{ route('lgu.monthlyReports.review', ['monthlyArrivalReport' => $report, 'show' => $show]) }}" data-submit-once>
+                    @csrf
+                    @method('PATCH')
+                    <button type="submit" class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-5 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">
+                        <i class="ti ti-eye-check" aria-hidden="true"></i>
+                        Start Review
+                    </button>
+                </form>
+                <p class="text-sm text-sand-600">Marks the report as being checked. You decide on it in the next step.</p>
+            </section>
+        @endcan
+    @elseif ($isStranded)
+        <section class="mt-4 rounded-md border border-warning bg-warning-bg px-4 py-3 text-sm text-sand-900" aria-label="Next action">
+            <p class="font-semibold">This paper draft can't be edited or submitted: the establishment now reports through Online iTOUR.</p>
+            <p class="mt-1">It still counts as unfinished, so the {{ $report->mar_period_month->format('F Y') }} municipal report can't be sent to PTO. To finish it, switch the establishment back to Manual/Paper reporting, then submit and verify the draft.</p>
+            <a href="{{ route('lgu.directory.establishments.show', $report->listing) }}" class="mt-2 inline-flex font-semibold text-primary-700 hover:underline">Open {{ $report->listing->lst_name }} in Tourism Directory</a>
+        </section>
+    @elseif ($isDraft)
+        @can('submit', $report)
+            <section class="mt-4 rounded-md border border-primary-300 bg-sand-0 p-4" aria-label="Next action">
+                <p class="text-sm text-sand-600">This paper report is a draft. Check the Report Preview against the paper report, then submit it for review and verification.</p>
+                <form method="POST" action="{{ route('lgu.monthlyReports.submit', ['monthlyArrivalReport' => $report, 'show' => $show, ...$listQuery]) }}" class="mt-3" data-submit-once>
+                    @csrf
+                    @method('PATCH')
+                    <button
+                        type="button"
+                        data-confirm-trigger
+                        data-confirm-title="Submit this encoded report?"
+                        data-confirm-message="Confirm the encoded numbers match the physical report. After submitting, the draft can no longer be edited and the report still needs to be verified."
+                        data-confirm-label="Submit"
+                        class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-5 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900"
+                    >
+                        <i class="ti ti-send" aria-hidden="true"></i>
+                        Submit
+                    </button>
+                </form>
+            </section>
+        @endcan
+    @elseif (! $isVerified && ! $isForCorrection)
+        <section class="mt-4 rounded-md border border-primary-300 bg-sand-0 p-4" aria-label="Next action">
+            <div class="flex flex-wrap items-center gap-3">
+                @can('verify', $report)
+                    <form method="POST" action="{{ route('lgu.monthlyReports.verify', $report) }}" data-submit-once>
+                        @csrf
+                        @method('PATCH')
+                        <button
+                            type="button"
+                            data-confirm-trigger
+                            data-confirm-title="Verify this report?"
+                            data-confirm-message="Confirm the encoded numbers match {{ $isManualPaper ? 'the physical report' : 'the recorded arrivals below' }} before verifying."
+                            data-confirm-label="Verify Report"
+                            data-confirm-tone="success"
+                            class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-5 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900"
+                        >
+                            <i class="ti ti-check" aria-hidden="true"></i>
+                            Verify Report
+                        </button>
+                    </form>
+                @endcan
+
+                @can('returnForCorrection', $report)
+                    <button type="button" data-modal-open="return-report-modal" class="btn-warning px-4 py-2.5 text-sm">
+                        <i class="ti ti-arrow-back-up" aria-hidden="true"></i>
+                        Return for Correction
+                    </button>
+                @endcan
+            </div>
+            @if ($isManualPaper)
+                <p class="mt-2 text-sm text-sand-600">Your office encoded this paper report, so if a figure is wrong, fix it with Edit / Correct, then verify.</p>
+            @endif
+        </section>
+
+        @can('returnForCorrection', $report)
+            <x-dashboard.modal id="return-report-modal" title="Return for Correction" :open="$errors->has('remarks')">
+                <form id="return-report-form" method="POST" action="{{ route('lgu.monthlyReports.return', ['monthlyArrivalReport' => $report, 'show' => $show]) }}" class="flex flex-col gap-3" data-submit-once>
+                    @csrf
+                    @method('PATCH')
+                    <p class="text-sm text-sand-700">The establishment will see these remarks, fix its arrival records, and resubmit the report.</p>
+                    <label for="return-remarks" class="text-xs font-semibold text-sand-700">Remarks <span class="text-danger" aria-hidden="true">*</span></label>
+                    <textarea id="return-remarks" name="remarks" rows="3" required maxlength="2000" placeholder="What needs to be corrected?" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">{{ old('remarks') }}</textarea>
+                    @error('remarks')
+                        <p class="text-xs text-danger">{{ $message }}</p>
+                    @enderror
+                </form>
+                <x-slot:footer>
+                    <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
+                    <button type="submit" form="return-report-form" class="btn-warning bg-warning-bg px-4 py-2 text-sm">Return</button>
+                </x-slot:footer>
+            </x-dashboard.modal>
+        @endcan
+    @endif
+
+    @if ($nextReport)
+        <p class="mt-4 text-sm">
+            <a href="{{ route('lgu.monthlyReports.show', ['monthlyArrivalReport' => $nextReport, 'show' => $show]) }}" class="inline-flex items-center gap-1.5 font-semibold text-primary-700 hover:text-primary-900">
+                Next report to review: {{ $nextReport->listing?->lst_name }}
+                <i class="ti ti-arrow-right" aria-hidden="true"></i>
+            </a>
+        </p>
+    @endif
+
+    @if ($isManualPaper)
+        <p class="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+            @if ($nextListing)
+                <a href="{{ route('lgu.monthlyReports.manualEntry', ['listing' => $nextListing, 'period' => $period, ...$listQuery]) }}" class="font-semibold text-primary-700 hover:underline">Next paper report to encode: {{ $nextListing->lst_name }}</a>
+            @endif
+            <a href="{{ route('lgu.monthlyReports.manualEntry.index', ['period' => $period, ...$listQuery]) }}" class="font-semibold text-primary-700 hover:underline">Manual Entry for {{ $report->mar_period_month->format('F Y') }}</a>
+        </p>
+    @endif
 
     @if ($locked && $isSubmittedOrVerified)
         <div class="mt-6 flex items-center gap-2 rounded-md border border-sand-300 bg-sand-100 px-4 py-3 text-sm font-semibold text-sand-700">
@@ -72,12 +210,8 @@
         </div>
     @endif
 
-    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <x-dashboard.kpi-card label="Total Visitors" :value="number_format($report->mar_total_visitors)" tone="neutral" />
-        <div class="rounded-md border border-sand-200 bg-sand-0 p-4">
-            <p class="text-xs font-medium text-sand-500">Status</p>
-            <p class="mt-1.5"><x-dashboard.status-badge :tone="$report->mar_status->badgeTone()">{{ $report->mar_status->label() }}</x-dashboard.status-badge></p>
-        </div>
         <div class="rounded-md border border-sand-200 bg-sand-0 p-4">
             <p class="text-xs font-medium text-sand-500">Source</p>
             <p class="mt-1.5"><x-dashboard.status-badge :tone="$report->mar_submission_source->badgeTone()">{{ $report->mar_submission_source->label() }}</x-dashboard.status-badge></p>
@@ -86,22 +220,25 @@
 
     <div class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5">
         <h2 class="font-display text-base font-bold text-sand-900">Visitor Breakdown</h2>
-        <dl class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
             @foreach ([
-                'Male' => $report->mar_party_male,
-                'Female' => $report->mar_party_female,
-                'Adults' => $report->mar_party_adults,
-                'Children' => $report->mar_party_children,
-                'Seniors' => $report->mar_party_seniors,
-                'Local' => $report->mar_party_local,
-                'Foreign' => $report->mar_party_foreign,
-            ] as $label => $value)
-                <div>
-                    <dt class="text-xs font-semibold text-sand-500 uppercase">{{ $label }}</dt>
-                    <dd class="mt-1 text-sm text-sand-800">{{ number_format($value) }}</dd>
+                'Sex' => ['Male' => $report->mar_party_male, 'Female' => $report->mar_party_female],
+                'Origin' => ['Local' => $report->mar_party_local, 'Foreign' => $report->mar_party_foreign],
+                'Age group' => ['Adults' => $report->mar_party_adults, 'Children' => $report->mar_party_children, 'Seniors' => $report->mar_party_seniors],
+            ] as $groupLabel => $groupValues)
+                <div class="rounded-md border border-sand-200 p-4">
+                    <h3 class="text-xs font-semibold text-sand-500 uppercase">{{ $groupLabel }}</h3>
+                    <dl class="mt-2 space-y-1 text-sm">
+                        @foreach ($groupValues as $label => $value)
+                            <div class="flex justify-between gap-3">
+                                <dt class="text-sand-700">{{ $label }}</dt>
+                                <dd class="font-semibold text-sand-900">{{ number_format($value) }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
                 </div>
             @endforeach
-        </dl>
+        </div>
 
         <x-dashboard.residence-breakdown :report="$report" />
 
@@ -206,99 +343,6 @@
         />
     </div>
     </div>
-
-    @if ($isVerified)
-        <div class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-success/20 bg-success-bg px-4 py-3 text-sm font-semibold text-success">
-            <span class="flex items-center gap-2"><i class="ti ti-circle-check" aria-hidden="true"></i> This report has been verified and counts toward the municipal report.</span>
-            <a href="{{ route('lgu.monthlyReports.municipal.show', $period) }}" class="text-xs font-semibold text-primary-700 hover:text-primary-900">View {{ $report->mar_period_month->format('F Y') }} Municipal Report</a>
-        </div>
-    @elseif ($isForCorrection)
-        <div class="mt-6 rounded-md border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
-            <p class="flex items-center gap-2 font-semibold"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> Returned to the establishment for correction. Waiting for it to resubmit.</p>
-            <p class="mt-1">Remarks: {{ $report->mar_remarks ?: '—' }}</p>
-        </div>
-    @elseif ($isSubmitted)
-        @can('startReview', $report)
-            <div class="mt-6">
-                <form method="POST" action="{{ route('lgu.monthlyReports.review', $report) }}">
-                    @csrf
-                    @method('PATCH')
-                    <button type="submit" class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">
-                        <i class="ti ti-eye-check" aria-hidden="true"></i>
-                        Start Review
-                    </button>
-                </form>
-            </div>
-        @endcan
-    @elseif ($isDraft)
-        @can('submit', $report)
-            <div class="mt-6 flex flex-wrap items-center gap-3">
-                <p class="w-full text-sm text-sand-600">This paper report is a draft. Check the Report Preview against the paper report, then submit it for review and verification.</p>
-                <form method="POST" action="{{ route('lgu.monthlyReports.submit', $report) }}">
-                    @csrf
-                    @method('PATCH')
-                    <button
-                        type="button"
-                        data-confirm-trigger
-                        data-confirm-title="Submit this encoded report?"
-                        data-confirm-message="Confirm the encoded numbers match the physical report. After submitting, the draft can no longer be edited and the report still needs to be verified."
-                        data-confirm-label="Submit"
-                        class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900"
-                    >
-                        <i class="ti ti-send" aria-hidden="true"></i>
-                        Submit
-                    </button>
-                </form>
-            </div>
-        @endcan
-    @else
-        <div class="mt-6 flex flex-wrap items-center gap-3">
-            @can('verify', $report)
-            <form method="POST" action="{{ route('lgu.monthlyReports.verify', $report) }}">
-                @csrf
-                @method('PATCH')
-                <button
-                    type="button"
-                    data-confirm-trigger
-                    data-confirm-title="Verify this report?"
-                    data-confirm-message="Confirm the encoded numbers match {{ $isManualPaper ? 'the physical report' : 'the recorded arrivals above' }} before verifying."
-                    data-confirm-label="Verify Report"
-                    data-confirm-tone="success"
-                    class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900"
-                >
-                    <i class="ti ti-check" aria-hidden="true"></i>
-                    Verify Report
-                </button>
-            </form>
-            @endcan
-
-            @can('returnForCorrection', $report)
-                <button type="button" data-modal-open="return-report-modal" class="btn-warning px-4 py-2.5 text-sm">
-                    <i class="ti ti-arrow-back-up" aria-hidden="true"></i>
-                    Return for Correction
-                </button>
-            @endcan
-        </div>
-
-        @can('returnForCorrection', $report)
-            <x-dashboard.modal id="return-report-modal" title="Return for Correction">
-                <form id="return-report-form" method="POST" action="{{ route('lgu.monthlyReports.return', $report) }}" class="flex flex-col gap-3">
-                    @csrf
-                    @method('PATCH')
-                    <p class="text-sm text-sand-700">The establishment will see these remarks, fix its arrival records, and resubmit the report.</p>
-                    <label for="return-remarks" class="text-xs font-semibold text-sand-700">Remarks <span class="text-danger" aria-hidden="true">*</span></label>
-                    <textarea id="return-remarks" name="remarks" rows="3" required maxlength="2000" placeholder="What needs to be corrected?" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">{{ old('remarks') }}</textarea>
-                    @error('remarks')
-                        <p class="text-xs text-danger">{{ $message }}</p>
-                    @enderror
-                </form>
-                <x-slot:footer>
-                    <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
-                    <button type="submit" form="return-report-form" class="btn-warning bg-warning-bg px-4 py-2 text-sm">Return</button>
-                </x-slot:footer>
-            </x-dashboard.modal>
-        @endcan
-    @endif
 
     @if ($history->isNotEmpty())
         <div class="mt-6 overflow-x-auto rounded-md border border-sand-200 bg-sand-0 shadow-sm">

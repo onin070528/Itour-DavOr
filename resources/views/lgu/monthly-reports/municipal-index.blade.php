@@ -22,13 +22,14 @@
     };
     $sectionUrl = fn (string $section) => route('lgu.monthlyReports.municipal', ['year' => $year, 'section' => $section]);
     $percentOf = fn (int $value, int $total) => $total > 0 ? round($value / $total * 100, 1) : 0;
-    $readyMonths = $months->where('canSubmit', true);
+    // Returned months have their own notice, so they are not repeated here.
+    $readyMonths = $months->filter(fn ($entry) => $entry['canSubmit'] && $entry['municipalReport']?->mrp_status !== \App\Models\MunicipalReport::STATUS_RETURNED);
 @endphp
 
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], ['Municipal Reports', null], [(string) $year, null]]">
     <x-dashboard.page-header
         title="Municipal Reports"
-        description="{{ $municipality }}'s official tourism records, built automatically from the establishment reports you verified."
+        description="{{ $municipality }}'s monthly tourism reports, built from the establishment reports you verified. Open a month to check it and send it to PTO."
     >
         <x-slot:actions>
             <a href="{{ route('lgu.monthlyReports.officialReports') }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
@@ -51,7 +52,18 @@
         <p class="pb-2.5 text-xs text-sand-500">Only <span class="font-semibold">verified</span> establishment reports are counted. Establishments that did not report are never counted as zero.</p>
     </form>
 
-    {{-- Next step first: a month ready to send to PTO. --}}
+    {{-- PTO returns come first, whatever else is still open. --}}
+    @foreach ($returnedReports as $returned)
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border-2 border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
+            <div class="min-w-0">
+                <p class="flex items-center gap-2 font-semibold"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> PTO returned the {{ $returned->mrp_period_start->format('F Y') }} municipal report.</p>
+                <p class="mt-1">Remarks: {{ $returned->mrp_remarks ?: '—' }}</p>
+            </div>
+            <a href="{{ route('lgu.monthlyReports.municipal.show', $returned->mrp_period_start->format('Y-m')) }}" class="rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Correct &amp; Resubmit</a>
+        </div>
+    @endforeach
+
+    {{-- Then months ready to send to PTO. --}}
     @foreach ($readyMonths as $ready)
         <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-success/20 bg-success-bg px-4 py-3 text-sm text-success">
             <p class="flex items-center gap-2 font-semibold"><i class="ti ti-send" aria-hidden="true"></i> The {{ $ready['month']->format('F Y') }} municipal report is ready to send to PTO.</p>
@@ -60,8 +72,8 @@
     @endforeach
 
     <x-dashboard.tabs :tabs="[
-        ['label' => 'Overview', 'href' => $sectionUrl('overview'), 'active' => $section === 'overview', 'icon' => 'ti-chart-bar'],
         ['label' => 'Monthly Records', 'href' => $sectionUrl('records'), 'active' => $section === 'records', 'icon' => 'ti-calendar-event'],
+        ['label' => 'Overview', 'href' => $sectionUrl('overview'), 'active' => $section === 'overview', 'icon' => 'ti-chart-bar'],
         ['label' => 'Statistics', 'href' => $sectionUrl('statistics'), 'active' => $section === 'statistics', 'icon' => 'ti-chart-pie'],
     ]" />
 
@@ -79,7 +91,7 @@
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h2 class="font-display text-base font-bold text-sand-900">Monthly Tourist Arrivals — {{ $year }}</h2>
-                    <p class="text-xs text-sand-500">"No report" means no verified establishment report for that month yet.</p>
+                    <p class="text-xs text-sand-500">Live totals from verified establishment reports, including months not yet sent to or verified by PTO. "No report" means no verified report for that month yet.</p>
                 </div>
                 @if ($hasPrevious)
                     <a href="{{ route('lgu.monthlyReports.municipal', ['year' => $year, 'section' => 'overview', 'compare' => $compare ? 0 : 1]) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-3 py-2 text-xs font-semibold text-sand-800 hover:border-primary-300">
@@ -92,7 +104,7 @@
             </div>
 
             @if ($summary['monthsWithData'] === 0)
-                <x-dashboard.empty-state class="mt-4" icon="ti-chart-bar" title="No verified reports for {{ $year }} yet" description="Verify establishment reports under Monthly Reports and they will appear here." />
+                <x-dashboard.empty-state class="mt-4" icon="ti-chart-bar" title="No verified reports for {{ $year }} yet" description="Verify establishment reports under Establishment Submissions and they will appear here." />
             @else
                 <x-dashboard.month-bar-chart
                     class="mt-4"
@@ -144,17 +156,17 @@
         <div class="mt-6 overflow-x-auto rounded-md border border-sand-200 bg-sand-0 shadow-sm">
             <div class="border-b border-sand-200 px-5 py-4">
                 <h2 class="font-display text-base font-bold text-sand-900">Monthly Municipal Records — {{ $year }}</h2>
-                <p class="text-xs text-sand-500">One official consolidated report per month. Press View for a quick look, or Report Preview to see the printable copy.</p>
+                <p class="text-xs text-sand-500">One municipal report per month. Open a month to see how its total is built and what to do next.</p>
             </div>
             <table class="w-full min-w-[1040px] border-collapse text-sm">
                 <thead>
                     <tr class="border-b border-sand-200 bg-sand-50 text-left text-xs font-semibold tracking-wide text-sand-500 uppercase">
                         <th class="px-4 py-3">Month</th>
-                        <th class="px-4 py-3 text-right">Total Arrivals</th>
+                        <th class="px-4 py-3 text-right">Live Total</th>
                         <th class="px-4 py-3">vs Previous Month</th>
                         <th class="px-4 py-3 text-right">Establishments Verified</th>
-                        <th class="px-4 py-3 text-right">Waiting for Review</th>
-                        <th class="px-4 py-3">Status</th>
+                        <th class="px-4 py-3 text-right">Not Yet Verified</th>
+                        <th class="px-4 py-3">Report Status</th>
                         <th class="px-4 py-3 text-right">Action</th>
                     </tr>
                 </thead>
@@ -176,11 +188,10 @@
                             <td class="px-4 py-3"><x-dashboard.status-badge :tone="$entry['statusTone']">{{ $entry['status'] }}</x-dashboard.status-badge></td>
                             <td class="px-4 py-3">
                                 <div class="flex items-center justify-end gap-2">
-                                    @if ($entry['canSubmit'])
-                                        <a href="{{ route('lgu.monthlyReports.municipal.show', $period) }}" class="rounded-sm bg-primary-700 px-3 py-1.5 text-xs font-semibold text-sand-0 hover:bg-primary-900">Review &amp; Submit</a>
-                                    @else
-                                        <button type="button" data-modal-open="municipal-modal-{{ $period }}" class="rounded-sm border border-sand-300 px-3 py-1.5 text-xs font-semibold text-sand-800 hover:border-primary-300">View</button>
-                                    @endif
+                                    @php($isReturned = $entry['municipalReport']?->mrp_status === \App\Models\MunicipalReport::STATUS_RETURNED)
+                                    <a href="{{ route('lgu.monthlyReports.municipal.show', $period) }}" @class(['rounded-sm px-3 py-1.5 text-xs font-semibold', 'bg-primary-700 text-sand-0 hover:bg-primary-900' => $isReturned || $entry['canSubmit'], 'border border-sand-300 text-sand-800 hover:border-primary-300' => ! $isReturned && ! $entry['canSubmit']])>
+                                        {{ $isReturned ? 'Correct & Resubmit' : ($entry['canSubmit'] ? 'Review & Submit' : 'Open Report') }}
+                                    </a>
                                     @if ($entry['verifiedCount'] > 0 || $entry['municipalReport'])
                                         <a href="{{ route('lgu.monthlyReports.municipal.preview', $period) }}" class="text-xs font-semibold text-sand-700 hover:text-primary-700">Report Preview</a>
                                     @endif
@@ -264,7 +275,7 @@
             <div class="mt-6 overflow-x-auto rounded-md border border-sand-200 bg-sand-0 shadow-sm">
                 <div class="border-b border-sand-200 px-5 py-4">
                     <h2 class="font-display text-base font-bold text-sand-900">By Category — {{ $year }}</h2>
-                    <p class="text-xs text-sand-500">Arrivals by type of establishment. Destinations do not report arrivals yet, so they are not included.</p>
+                    <p class="text-xs text-sand-500">Arrivals by type, from verified reports.</p>
                 </div>
                 <table class="w-full min-w-[520px] border-collapse text-sm">
                     <thead>
@@ -316,8 +327,4 @@
         @endif
     @endif
 
-    {{-- Quick-view modals for View — the page and section stay put. --}}
-    @foreach ($months->where('canSubmit', false) as $entry)
-        @include('lgu.monthly-reports.partials.municipal-modal', ['entry' => $entry])
-    @endforeach
 </x-layouts.dashboard>

@@ -8,7 +8,7 @@
 <x-layouts.public>
     <x-hero-section />
 
-    <x-about-section :about="$about" />
+    <x-about-section :about="$about" :map="$provinceMap" />
 
     {{-- Find tourism services by category: the Explore hub's categories
          (LandingController::_categoryCards()); each card opens the directory

@@ -54,13 +54,6 @@
         </div>
 
         <div>
-            <label for="attraction-accreditation" class="form-label">Accreditation status</label>
-            <input id="attraction-accreditation" name="accreditation_status" type="text" maxlength="255" placeholder="e.g. DOT Accredited" value="{{ old('accreditation_status', $listing?->lst_accreditation_status) }}" class="form-input">
-            <p class="form-hint">Enter "DOT Accredited" only if the Department of Tourism has accredited this attraction. The public listing then shows a DOT Accredited badge.</p>
-            @error('accreditation_status') <p class="form-error">{{ $message }}</p> @enderror
-        </div>
-
-        <div>
             <label for="attraction-description" class="form-label">Description</label>
             <textarea id="attraction-description" name="description" rows="5" maxlength="5000" placeholder="What visitors can see and do here." @disabled($fnIsLocked('description')) class="form-input">{{ old('description', $listing?->lst_description) }}</textarea>
             @error('description') <p class="form-error">{{ $message }}</p> @enderror

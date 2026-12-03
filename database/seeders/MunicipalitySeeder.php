@@ -26,21 +26,24 @@ class MunicipalitySeeder extends Seeder
     public function run(): void
     {
         $arrRows = [
-            ['Boston', 'BOS'],
-            ['Cateel', 'CAT'],
-            ['Baganga', 'BAG'],
-            ['Caraga', 'CAR'],
-            ['Manay', 'MAN'],
-            ['City of Mati', 'MATI'],
-            ['Tarragona', 'TAR'],
-            ['San Isidro', 'SAN'],
-            ['Governor Generoso', 'GOV'],
-            ['Lupon', 'LUP'],
-            ['Banaybanay', 'BNB'],
+            // [name, code, HDX P-code (OCHA/HDX cod-ab-phl v03)]
+            ['Boston', 'BOS', 'PH1102503'],
+            ['Cateel', 'CAT', 'PH1102505'],
+            ['Baganga', 'BAG', 'PH1102501'],
+            ['Caraga', 'CAR', 'PH1102504'],
+            ['Manay', 'MAN', 'PH1102508'],
+            ['City of Mati', 'MATI', 'PH1102509'],
+            ['Tarragona', 'TAR', 'PH1102511'],
+            ['San Isidro', 'SAN', 'PH1102510'],
+            ['Governor Generoso', 'GOV', 'PH1102506'],
+            ['Lupon', 'LUP', 'PH1102507'],
+            ['Banaybanay', 'BNB', 'PH1102502'],
         ];
 
-        foreach ($arrRows as [$strName, $code]) {
-            Municipality::query()->updateOrCreate(['mun_code' => $code], ['mun_name' => $strName]);
+        foreach ($arrRows as [$strName, $code, $strPcode]) {
+            Municipality::query()->updateOrCreate(['mun_code' => $code], ['mun_name' => $strName])
+                ->forceFill(['mun_pcode' => $strPcode])
+                ->save();
         }
     }
 }

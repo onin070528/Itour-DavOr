@@ -12,6 +12,8 @@
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
 
+import { ensureMapbox } from './mapbox_loader';
+
 /** Pin color — the destination color of the public maps. */
 const PICKER_PIN_COLOR = '#125d5a';
 
@@ -57,23 +59,43 @@ function initLocationPicker(root) {
     longitudeInput.addEventListener('input', () => syncFromInputs(false));
     clearButton?.addEventListener('click', clearLocation);
 
-    if (!window.mapboxgl || !token || !mapboxgl.supported()) {
-        console.error('[location-picker] mapbox-gl unavailable, no public token, or no WebGL — coordinates can still be typed.');
+    if (!token) {
+        console.error('[location-picker] no public Mapbox token — coordinates can still be typed.');
         showFallback();
         return;
     }
 
+    let isLoading = false;
+
     // Summary comment: build the map only once it is visible (a map made in a
     // hidden modal measures 0x0), and re-read the inputs every time it is
     // shown again — the PTO modal fills them without input events.
-    const observer = new IntersectionObserver((entries) => {
+    // Mapbox itself is also loaded only then; after a failed load, showing
+    // the picker again tries once more.
+    const observer = new IntersectionObserver(async (entries) => {
         const isVisible = entries.some((entry) => entry.isIntersecting);
 
-        if (!isVisible) {
+        if (!isVisible || isLoading) {
             return;
         }
 
         if (!map) {
+            isLoading = true;
+            const isReady = await ensureMapbox(token);
+            isLoading = false;
+
+            if (!isReady) {
+                console.error('[location-picker] mapbox-gl unavailable or no WebGL — coordinates can still be typed.');
+                showFallback();
+                return;
+            }
+
+            // Closed while loading: build it the next time it is shown.
+            if (mapElement.offsetWidth === 0) {
+                return;
+            }
+
+            hideFallback();
             createMap();
         } else {
             map.resize();
@@ -194,6 +216,14 @@ function initLocationPicker(root) {
             && longitude >= bounds.minLongitude && longitude <= bounds.maxLongitude;
 
         warning.hidden = !hasPoint || isInside;
+    }
+
+    function hideFallback() {
+        const fallback = root.querySelector('[data-map-fallback]');
+
+        if (fallback) {
+            fallback.hidden = true;
+        }
     }
 
     function showFallback() {

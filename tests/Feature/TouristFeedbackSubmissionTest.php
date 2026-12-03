@@ -107,6 +107,7 @@ function submissionPayload(Listing $objListing, array $arrOverrides = []): array
         'tourist_name' => '',
         'visit_date' => '',
         'consent' => '1',
+        'rating' => 4,
         'website' => '',
         'cf-turnstile-response' => 'turnstile-token',
     ], $arrOverrides);
@@ -159,7 +160,8 @@ test('a listing slug in the URL preselects it; an ineligible one shows a notice 
     $this->get(route('feedback.create', ['listing' => $objListing->lst_slug]))
         ->assertOk()
         ->assertSee('Tell us about your visit to')
-        ->assertSee('value="'.$objListing->lst_slug.'" selected', false);
+        ->assertSee('<input type="hidden" name="listing" value="'.$objListing->lst_slug.'">', false)
+        ->assertDontSee('id="feedback-listing"', false);
 
     $this->get(route('feedback.create', ['listing' => $objDraft->lst_slug]))
         ->assertOk()
@@ -298,8 +300,8 @@ test('feedback, name, and visit date are validated on the server', function (arr
     expect(Feedback::query()->count())->toBe(0);
 })->with([
     'missing feedback' => [['feedback' => ''], 'feedback'],
-    'too short' => [['feedback' => 'Nice'], 'feedback'],
-    'too long' => [['feedback' => str_repeat('a', 1001)], 'feedback'],
+    'only spaces' => [['feedback' => '   '], 'feedback'],
+    'too long (501 characters)' => [['feedback' => str_repeat('a', 501)], 'feedback'],
     'name too long' => [['tourist_name' => str_repeat('n', 101)], 'tourist_name'],
     // A closure so "tomorrow" is computed when the test runs, after Laravel
     // has set the Asia/Manila timezone — not at file load time in the PHP
@@ -308,6 +310,26 @@ test('feedback, name, and visit date are validated on the server', function (arr
     'invalid visit date' => [['visit_date' => '2026-02-30'], 'visit_date'],
     'missing listing' => [['listing' => ''], 'listing'],
 ]);
+
+test('feedback has no minimum length and a maximum of 500 characters', function (string $strFeedback) {
+    $this->post(route('feedback.store'), submissionPayload(submissionListing(), ['feedback' => $strFeedback]))
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('feedback.thankYou'));
+
+    expect(Feedback::query()->sole()->fbk_original_text)->toBe($strFeedback);
+})->with([
+    'short' => ['Nice'],
+    'exactly 500 characters' => [str_repeat('Good place. ', 41).'Good pla'],
+]);
+
+test('the form shows the new helper text and a counter out of 500', function () {
+    $this->get(route('feedback.create'))
+        ->assertOk()
+        ->assertSee('Please share your feedback. Avoid including personal information such as phone numbers, email addresses, or home addresses.')
+        ->assertSee('<span data-feedback-count>0</span> / 500', false)
+        ->assertSee('maxlength="500"', false)
+        ->assertDontSee('minlength=', false);
+});
 
 test('the name and visit date are optional', function () {
     $this->post(route('feedback.store'), submissionPayload(submissionListing()))->assertRedirect(route('feedback.thankYou'));

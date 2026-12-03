@@ -4,7 +4,7 @@
  * Purpose: LGU Manual Entry and Correct Report forms
  * (`form[data-manual-entry-form]`): a live "breakdown versus total" check,
  * focus on the server's error summary, and protection against a double
- * submit. Display only — the server (App\Support\ManualReportForm) is the
+ * submit, an accidental mouse-wheel change, and leaving unsaved figures. Display only — the server (App\Support\ManualReportForm) is the
  * one that validates and stores; nothing here changes a value, a field, or
  * a rule. A blank box stays "not reported", never 0.
  * Programmer/s: iTOUR Development Team
@@ -197,11 +197,42 @@ function guardDoubleSubmit(form) {
     });
 }
 
+/**
+ * Scrolling over a focused number box would change its figure: leave the box
+ * instead, so the wheel only scrolls the page.
+ */
+function guardWheel(form) {
+    form.addEventListener('wheel', (e) => {
+        if (e.target.type === 'number' && e.target === document.activeElement) e.target.blur();
+    }, { passive: true });
+}
+
+/**
+ * Warn before leaving with typed figures that were not saved. A form sent
+ * back with errors counts as unsaved; sending the form does not warn.
+ */
+function guardUnsavedChanges(form) {
+    let blnIsDirty = form.querySelector('[data-error-summary]') !== null;
+
+    form.addEventListener('input', () => {
+        blnIsDirty = true;
+    });
+
+    window.addEventListener('beforeunload', (e) => {
+        if (!blnIsDirty || form.dataset.submitting === 'true') return;
+
+        e.preventDefault();
+        e.returnValue = '';
+    });
+}
+
 export function initManualEntryForms() {
     document.querySelectorAll('form[data-manual-entry-form]').forEach((form) => {
         renderCheck(form);
         form.addEventListener('input', () => renderCheck(form));
         guardDoubleSubmit(form);
+        guardWheel(form);
+        guardUnsavedChanges(form);
 
         const summary = form.querySelector('[data-error-summary]');
         if (summary) summary.focus();

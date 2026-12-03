@@ -14,15 +14,17 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-@props(['reportName', 'action', 'periodOptions', 'period' => null, 'reportStatus' => null, 'emptyTitle', 'emptyDescription'])
+@props(['reportName', 'action', 'periodOptions', 'period' => null, 'reportStatus' => null, 'emptyTitle', 'emptyDescription', 'showReportChoice' => true])
 
 <form method="GET" action="{{ $action }}" class="mt-6 flex flex-wrap items-end gap-3 rounded-md border border-sand-200 bg-sand-0 p-4">
-    <div>
-        <label for="official-report" class="mb-1 block text-sm font-semibold text-sand-700">Report</label>
-        <select id="official-report" name="report" class="rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 text-sm text-sand-900">
-            <option value="tourist-arrival" selected>{{ $reportName }}</option>
-        </select>
-    </div>
+    @if ($showReportChoice)
+        <div>
+            <label for="official-report" class="mb-1 block text-sm font-semibold text-sand-700">Report</label>
+            <select id="official-report" name="report" class="rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 text-sm text-sand-900">
+                <option value="tourist-arrival" selected>{{ $reportName }}</option>
+            </select>
+        </div>
+    @endif
     @if ($periodOptions !== [])
         <div>
             <label for="official-report-period" class="mb-1 block text-sm font-semibold text-sand-700">Reporting Month</label>

@@ -18,6 +18,7 @@
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         <title>Visitor Feedback Form · iTOUR Davao Oriental</title>
+        <x-pwa-head />
 
         @fonts
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.46.0/tabler-icons.min.css">

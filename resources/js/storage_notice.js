@@ -11,7 +11,7 @@
  */
 
 const STR_STORAGE_KEY = 'itour_storage_notice';
-const NOTICE_VERSION = 1;
+const NOTICE_VERSION = 2;
 
 document.addEventListener('DOMContentLoaded', initStorageNotice);
 

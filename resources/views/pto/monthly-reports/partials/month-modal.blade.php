@@ -24,7 +24,7 @@
     $coverage = $municipalityCount > 0 ? round($monthRow['approvedCount'] / $municipalityCount * 100, 1) : 0;
 @endphp
 
-<x-dashboard.modal :id="'province-month-'.$monthRow['month']->month" :title="($isReview ? 'Review — ' : '').$monthRow['month']->format('F Y').' Provincial Report'" max-width="max-w-4xl">
+<x-dashboard.modal :open="$selectedMonth?->month === $monthRow['month']->month" :id="'province-month-'.$monthRow['month']->month" :title="($isReview ? 'Review — ' : '').$monthRow['month']->format('F Y').' Provincial Report'" max-width="max-w-4xl">
     <dl class="grid grid-cols-2 gap-4 rounded-md border border-sand-200 bg-sand-50 p-4 text-sm sm:grid-cols-4">
         <div>
             <dt class="text-xs font-semibold text-sand-500 uppercase">Status</dt>
@@ -72,10 +72,16 @@
     <ul class="mt-2 flex flex-col gap-2">
         @foreach ($monthRow['lgus'] as $lgu)
             @php($report = $lgu['report'])
-            <li @class(['rounded-md border p-3', 'border-warning/40 bg-warning-bg/40' => $lgu['isPendingPto'], 'border-sand-200' => ! $lgu['isPendingPto']])>
+            <li @if ($selectedMunicipalityId === $lgu['municipality']->mun_id) aria-current="true" @endif @class(['rounded-md border p-3', 'ring-2 ring-primary-500' => $selectedMunicipalityId === $lgu['municipality']->mun_id, 'border-warning/40 bg-warning-bg/40' => $lgu['isPendingPto'], 'border-sand-200' => ! $lgu['isPendingPto']])>
                 <div class="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                        <p class="font-semibold text-sand-900">{{ $lgu['municipality']->mun_name }}</p>
+                        <p class="font-semibold text-sand-900">
+                            @if ($report)
+                                <a href="{{ route('pto.municipalReports.show', $report) }}" class="text-primary-700 hover:underline">{{ $lgu['municipality']->mun_name }}</a>
+                            @else
+                                {{ $lgu['municipality']->mun_name }}
+                            @endif
+                        </p>
                         @if ($report)
                             <p class="text-xs text-sand-600">
                                 {{ number_format($report->mrp_total_arrivals) }} arrivals ·
@@ -144,7 +150,13 @@
                             <tbody class="divide-y divide-sand-100">
                                 @foreach ($lgu['establishments'] as $establishment)
                                     <tr>
-                                        <td class="py-1.5 pr-2 text-sand-800">{{ $establishment['name'] }}</td>
+                                        <td class="py-1.5 pr-2 text-sand-800">
+                                            @if ($establishment['report'])
+                                                <a href="{{ route('pto.monthlyReports.show', $establishment['report']) }}" class="text-primary-700 hover:underline">{{ $establishment['name'] }}</a>
+                                            @else
+                                                {{ $establishment['name'] }}
+                                            @endif
+                                        </td>
                                         <td class="py-1.5 pr-2">
                                             <x-dashboard.status-badge :tone="$establishment['report']?->mar_status->badgeTone() ?? 'danger'">{{ $establishment['report']?->mar_status->label() ?? 'Not Submitted' }}</x-dashboard.status-badge>
                                         </td>
@@ -160,6 +172,7 @@
     </ul>
 
     <x-slot:footer>
+        <a href="{{ route('pto.municipalReports.index', ['year' => $monthRow['month']->year, 'month' => $monthRow['month']->month]) }}" class="mr-auto text-sm font-semibold text-primary-700 hover:text-primary-900">Open {{ $monthRow['month']->format('F Y') }} in LGU Submissions</a>
         <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Close</button>
     </x-slot:footer>
 </x-dashboard.modal>

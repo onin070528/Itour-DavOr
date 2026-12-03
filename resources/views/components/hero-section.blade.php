@@ -5,18 +5,19 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-<section class="relative h-screen min-h-screen w-full overflow-hidden flex flex-col" data-hero-carousel>
+<section class="relative h-screen min-h-screen w-full overflow-hidden flex flex-col bg-primary-900" data-hero-carousel>
     @php
         // object-position tuned per photo after actually looking at each
         // one. Reuses existing itour-images assets only — no new/duplicate
-        // images. hero-dahican-sunrise.jpg leads the carousel (always the
+        // images. The files are 1920px WebP copies of the original JPEGs.
+        // hero-dahican-sunrise leads the carousel (always the
         // first/initially-visible slide) by request.
         $heroSlides = [
-            ['file' => 'hero-dahican-sunrise.jpg', 'alt' => "Aerial view of Dahican Beach's coastline at sunrise, Davao Oriental", 'position' => '50% 50%'],
-            ['file' => 'slide1.jpg', 'alt' => 'A white sandbar and turquoise reef off the Davao Oriental coast', 'position' => '50% 55%'],
-            ['file' => 'slide3.jpg', 'alt' => 'A marine skeleton exhibit at a Davao Oriental museum', 'position' => '50% 55%'],
-            ['file' => 'slide4.jpg', 'alt' => 'Aerial view of a forested island ringed by white sand and reef, Davao Oriental', 'position' => '50% 50%'],
-            ['file' => 'slide5.jpg', 'alt' => 'A spiral staircase viewpoint overlooking the sea, Davao Oriental', 'position' => '60% 40%'],
+            ['file' => 'hero-dahican-sunrise-1920.webp', 'alt' => "Aerial view of Dahican Beach's coastline at sunrise, Davao Oriental", 'position' => '50% 50%'],
+            ['file' => 'slide1-1920.webp', 'alt' => 'A white sandbar and turquoise reef off the Davao Oriental coast', 'position' => '50% 55%'],
+            ['file' => 'slide3-1920.webp', 'alt' => 'A marine skeleton exhibit at a Davao Oriental museum', 'position' => '50% 55%'],
+            ['file' => 'slide4-1920.webp', 'alt' => 'Aerial view of a forested island ringed by white sand and reef, Davao Oriental', 'position' => '50% 50%'],
+            ['file' => 'slide5-1920.webp', 'alt' => 'A spiral staircase viewpoint overlooking the sea, Davao Oriental', 'position' => '60% 40%'],
         ];
     @endphp
 
@@ -26,10 +27,18 @@
          before resources/js/app.js's initHeroCarousel() runs. z-0 keeps
          every slide behind the gradient overlay and the centered content
          below. --}}
+    {{-- Only the first slide has a src. The others carry data-src, which
+         initHeroCarousel() loads shortly before each one is shown. --}}
     @foreach ($heroSlides as $index => $slide)
         <img
             data-hero-slide="{{ $index }}"
-            src="{{ asset('storage/itour-images/'.$slide['file']) }}"
+            @if ($index === 0)
+                src="{{ asset('storage/itour-images/'.$slide['file']) }}"
+                data-fallback="{{ asset('storage/itour-images/hero-dahican-sunrise.jpg') }}"
+                fetchpriority="high"
+            @else
+                data-src="{{ asset('storage/itour-images/'.$slide['file']) }}"
+            @endif
             alt="{{ $slide['alt'] }}"
             style="object-position: {{ $slide['position'] }}"
             @class(['absolute inset-0 z-0 h-full w-full object-cover transition-opacity duration-1000', 'opacity-100' => $index === 0, 'opacity-0' => $index !== 0])

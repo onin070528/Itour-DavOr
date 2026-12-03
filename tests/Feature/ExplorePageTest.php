@@ -289,30 +289,6 @@ test('a DOT-accredited listing shows the DOT Accredited badge; others show none,
     expect(dotBadgeCount($this->get(route('explore', ['view' => 'table']))))->toBe(2);
 });
 
-test('the badge comes from the existing accreditation field captured by the LGU establishment form', function () {
-    test()->seed(CategorySeeder::class);
-    $objMati = Municipality::query()->create(['mun_name' => 'City of Mati', 'mun_code' => 'MATI']);
-    $objLgu = User::factory()->create(['usr_role' => UserRole::Lgu, 'usr_organization_subtitle' => 'City of Mati', 'mun_id' => $objMati->mun_id]);
-
-    $this->actingAs($objLgu)->post(route('lgu.directory.establishments.store'), [
-        'name' => 'Form Accredited Inn',
-        'cat_id' => Category::query()->where('cat_name', 'Accommodation')->value('cat_id'),
-        'type' => 'Resort',
-        'barangay' => 'Dahican',
-        'accreditation_status' => 'DOT-accredited',
-    ])->assertSessionHasNoErrors();
-
-    $objListing = Listing::query()->where('lst_name', 'Form Accredited Inn')->firstOrFail();
-    expect($objListing->lst_accreditation_status)->toBe('DOT-accredited');
-    expect($objListing->isDotAccredited())->toBeTrue();
-
-    // Summary comment: public once published through the existing workflow (set directly here for the test).
-    $objListing->forceFill(['lst_status' => 'PUBLISHED'])->save();
-    auth()->logout();
-    expect(dotBadgeCount($this->get(route('explore', ['q' => 'Form Accredited Inn']))))->toBe(1);
-    expect(dotBadgeCount($this->get(route('listings.show', $objListing))))->toBe(1);
-});
-
 /** An LGU account for the City of Mati, with its municipality. */
 function accreditationLgu(): User
 {
@@ -322,97 +298,44 @@ function accreditationLgu(): User
     return User::factory()->create(['usr_role' => UserRole::Lgu, 'usr_organization_subtitle' => 'City of Mati', 'mun_id' => $objMati->mun_id]);
 }
 
-test('an LGU tourist attraction captures the existing accreditation field, and the public badge follows it', function () {
+test('no directory form offers an accreditation input', function () {
     $objLgu = accreditationLgu();
-
-    $this->actingAs($objLgu)->get(route('lgu.directory.attractions.create'))->assertOk()->assertSee('name="accreditation_status"', false);
-
-    $arrValues = ['Accredited Falls' => 'DOT Accredited', 'Pending Cove' => 'Pending', 'Blank Point' => ''];
-
-    foreach ($arrValues as $strName => $strValue) {
-        $this->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), [
-            'name' => $strName,
-            'barangay' => 'Dahican',
-            'type' => 'Beach',
-            'accreditation_status' => $strValue,
-        ])->assertSessionHasNoErrors();
-    } // end foreach submitted value
-
-    $colListings = Listing::query()->whereIn('lst_name', array_keys($arrValues))->get()->keyBy('lst_name');
-    expect($colListings['Accredited Falls']->lst_accreditation_status)->toBe('DOT Accredited');
-    expect($colListings['Pending Cove']->lst_accreditation_status)->toBe('Pending');
-    expect($colListings['Blank Point']->lst_accreditation_status)->toBeNull();
-    expect($colListings->every(fn (Listing $objListing) => $objListing->lst_status === 'DRAFT'))->toBeTrue();
-
-    // Summary comment: a Draft is never public, so no badge until it is published.
-    auth()->logout();
-    expect(dotBadgeCount($this->get(route('explore'))))->toBe(0);
-
-    // Summary comment: public once published through the existing workflow (set directly here for the test).
-    Listing::query()->whereIn('lst_name', array_keys($arrValues))->update(['lst_status' => 'Active']);
-
-    expect(dotBadgeCount($this->get(route('explore'))))->toBe(1);
-    expect(dotBadgeCount($this->get(route('explore', ['view' => 'table']))))->toBe(1);
-    expect(dotBadgeCount($this->get(route('explore', ['q' => 'Accredited Falls']))))->toBe(1);
-
-    foreach ($arrValues as $strName => $strValue) {
-        $intExpected = $strName === 'Accredited Falls' ? 1 : 0;
-        expect(dotBadgeCount($this->get(route('listings.show', $colListings[$strName]))))->toBe($intExpected);
-    } // end foreach listing
-});
-
-test('an LGU edit sets or clears a destination accreditation directly, and the older destinations page leaves it alone', function () {
-    $objLgu = accreditationLgu();
-    $objFalls = directoryListing('Edit Falls', ['mun_id' => $objLgu->mun_id, 'lst_status' => 'Active']);
-    $arrBase = ['name' => 'Edit Falls', 'barangay' => 'Dahican', 'description' => 'About Edit Falls.'];
-
-    $this->actingAs($objLgu)->get(route('lgu.directory.attractions.edit', $objFalls))->assertOk()->assertSee('name="accreditation_status"', false);
-
-    // Summary comment: like an establishment's, the field is not held for PTO review (not public content).
-    $this->actingAs($objLgu)->put(route('lgu.directory.attractions.update', $objFalls), [...$arrBase, 'accreditation_status' => 'DOT Accredited'])->assertSessionHasNoErrors();
-    expect($objFalls->fresh()->lst_accreditation_status)->toBe('DOT Accredited');
-    expect($objFalls->fresh()->lst_pending_changes ?? [])->not->toHaveKey('lst_accreditation_status');
-
-    // Summary comment: the older Destinations page form has no accreditation input, so it never clears it.
-    $this->actingAs($objLgu)->put(route('lgu.directory.destinations.update', $objFalls), ['name' => 'Edit Falls', 'barangay' => 'Dahican'])->assertSessionHasNoErrors();
-    expect($objFalls->fresh()->lst_accreditation_status)->toBe('DOT Accredited');
-
-    $this->actingAs($objLgu)->put(route('lgu.directory.attractions.update', $objFalls), [...$arrBase, 'accreditation_status' => str_repeat('a', 256)])->assertSessionHasErrors('accreditation_status');
-    expect($objFalls->fresh()->lst_accreditation_status)->toBe('DOT Accredited');
-
-    $this->actingAs($objLgu)->put(route('lgu.directory.attractions.update', $objFalls), [...$arrBase, 'accreditation_status' => ''])->assertSessionHasNoErrors();
-    expect($objFalls->fresh()->lst_accreditation_status)->toBeNull();
-    expect($objFalls->fresh()->isDotAccredited())->toBeFalse();
-});
-
-test('the PTO directory form captures a destination accreditation through the same field', function () {
-    test()->seed(CategorySeeder::class);
-    Municipality::query()->firstOrCreate(['mun_code' => 'CAT'], ['mun_name' => 'Cateel']);
     $objPto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
-    $arrFields = [
-        'name' => 'Aliwagwag Falls',
+
+    foreach (['lgu.directory.establishments.create', 'lgu.directory.attractions.create'] as $strRoute) {
+        $this->actingAs($objLgu)->get(route($strRoute))->assertOk()->assertDontSee('name="accreditation_status"', false);
+    } // end foreach LGU form
+
+    $this->actingAs($objPto)->get(route('pto.directory.index'))->assertOk()->assertDontSee('name="accreditation_status"', false);
+});
+
+test('saving a listing keeps its stored accreditation and ignores a submitted one', function () {
+    $objLgu = accreditationLgu();
+    $objFalls = directoryListing('Edit Falls', ['mun_id' => $objLgu->mun_id, 'lst_status' => 'Active', 'lst_accreditation_status' => 'DOT Accredited']);
+    $objPto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+
+    $this->actingAs($objLgu)->put(route('lgu.directory.attractions.update', $objFalls), [
+        'name' => 'Edit Falls', 'barangay' => 'Dahican', 'accreditation_status' => 'Pending',
+    ]);
+    expect($objFalls->fresh()->lst_accreditation_status)->toBe('DOT Accredited');
+
+    $this->actingAs($objPto)->put(route('pto.directory.update', $objFalls), [
+        'name' => 'Edit Falls Renamed',
         'cat_id' => Category::query()->where('cat_name', 'Tourist Destinations')->value('cat_id'),
-        'barangay' => 'Aliwagwag',
-        'municipality' => 'Cateel',
+        'municipality' => 'City of Mati',
+        'barangay' => 'Dahican',
         'destination_type' => 'Waterfall',
-        'managing_level' => 'pto',
-    ];
+        'description' => 'About the falls.',
+        'contact_office' => 'Tourism Office',
+        'contact_phone' => '0917 000 0000',
+        'owner_name' => 'LGU Mati',
+        'email' => 'falls@example.com',
+        'opening_time' => '08:00',
+        'closing_time' => '17:00',
+    ])->assertSessionHasNoErrors();
 
-    $this->actingAs($objPto)->get(route('pto.directory.index'))->assertOk()
-        ->assertSee('data-show-when="guide-or-destination"', false)
-        ->assertSee('name="accreditation_status"', false);
-
-    $this->actingAs($objPto)->post(route('pto.directory.store'), [...$arrFields, 'accreditation_status' => 'DOT Accredited'])->assertSessionHasNoErrors();
-
-    $objFalls = Listing::query()->where('lst_name', 'Aliwagwag Falls')->firstOrFail();
-    expect($objFalls->lst_accreditation_status)->toBe('DOT Accredited');
-    expect($objFalls->isDotAccredited())->toBeTrue();
-    // Summary comment: still a Draft — accreditation never publishes a record.
-    expect($objFalls->lst_status)->toBe('DRAFT');
-
-    $this->actingAs($objPto)->put(route('pto.directory.update', $objFalls), [...$arrFields, 'accreditation_status' => 'Not DOT accredited'])->assertSessionHasNoErrors();
-    expect($objFalls->fresh()->lst_accreditation_status)->toBe('Not DOT accredited');
-    expect($objFalls->fresh()->isDotAccredited())->toBeFalse();
+    expect($objFalls->fresh()->lst_name)->toBe('Edit Falls Renamed')
+        ->and($objFalls->fresh()->lst_accreditation_status)->toBe('DOT Accredited');
 });
 
 test('accreditation still lives in the one existing column — no new column or flag', function () {

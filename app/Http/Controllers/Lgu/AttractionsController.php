@@ -10,7 +10,9 @@
 namespace App\Http\Controllers\Lgu;
 
 use App\Http\Controllers\Concerns\AuthorizesOwnMunicipality;
+use App\Http\Controllers\Concerns\ReviewsEstablishmentImageQueue;
 use App\Http\Requests\SaveAttractionRequest;
+use App\Models\EstablishmentImage;
 use App\Models\Listing;
 use App\Services\AttractionRecordService;
 use App\Services\EstablishmentImageUploader;
@@ -29,7 +31,7 @@ use Illuminate\View\View;
  */
 class AttractionsController extends LguController
 {
-    use AuthorizesOwnMunicipality;
+    use AuthorizesOwnMunicipality, ReviewsEstablishmentImageQueue;
 
     public function create(Request $request): View
     {
@@ -92,6 +94,9 @@ class AttractionsController extends LguController
 
         return $this->renderLgu($request, 'lgu.directory.attractions.show', 'directory.establishments', $listing->lst_name, [
             'listing' => $listing,
+            'photoReviewCard' => $this->_queueCards(
+                EstablishmentImage::query()->with(['listing', 'uploadedBy', 'replaces'])->awaitingLguDecision($request->user())->where('lst_id', $listing->lst_id)->orderBy('img_created_at')->get()
+            )->first(),
         ]);
     }
 

@@ -14,6 +14,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
         <title>{{ $title }} · iTOUR Davao Oriental</title>
+        <x-pwa-head />
 
         @fonts
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.46.0/tabler-icons.min.css">
@@ -57,7 +58,7 @@
                 class="inline-flex items-center gap-2.5 rounded-sm transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-sand-0"
             >
                 <img
-                    src="{{ asset('storage/itour-images/davor-tourism.jpg') }}"
+                    src="{{ asset('storage/itour-images/davor-tourism-128.webp') }}"
                     alt="Provincial Government of Davao Oriental — Tourism Office seal"
                     class="h-10 w-10 shrink-0 rounded-full"
                 >

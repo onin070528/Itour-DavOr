@@ -33,12 +33,6 @@
     $intUnplottedCount = $mapListings['unplotted'];
 @endphp
 
-{{-- Same key as the location picker's push, so Mapbox GL loads once per page. --}}
-@pushOnce('head', 'mapbox-gl')
-    <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.css">
-    <script src="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.js"></script>
-@endPushOnce
-
 <x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('pto.settings')">
     <x-dashboard.page-header
         title="Tourism Directory"
@@ -56,6 +50,17 @@
         <div class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/30 bg-warning-bg px-4 py-3 text-sm text-warning">
             <p class="flex items-center gap-2 font-semibold"><i class="ti ti-clipboard-list" aria-hidden="true"></i> {{ $intReviewCount }} destination {{ \Illuminate\Support\Str::plural('listing', $intReviewCount) }} waiting for your review.</p>
             <a href="{{ route('pto.destinationReviews.index') }}" class="rounded-sm bg-primary-700 px-3 py-1.5 text-xs font-semibold text-sand-0 hover:bg-primary-900">Review listings</a>
+        </div>
+    @endif
+
+    @if ($arrPendingPhotoCounts !== [])
+        @php
+            $intPendingPhotos = array_sum($arrPendingPhotoCounts);
+            $intPendingPhotoListings = count($arrPendingPhotoCounts);
+        @endphp
+        <div class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/30 bg-warning-bg px-4 py-3 text-sm text-warning" data-pending-photo-total="{{ $intPendingPhotos }}">
+            <p class="flex items-center gap-2 font-semibold"><i class="ti ti-camera" aria-hidden="true"></i> {{ $intPendingPhotos }} {{ Str::plural('photo', $intPendingPhotos) }} on {{ $intPendingPhotoListings }} {{ Str::plural('listing', $intPendingPhotoListings) }} awaiting your approval.</p>
+            <a href="{{ route('pto.directory.index', ['photos' => 'pending']) }}" class="rounded-sm bg-primary-700 px-3 py-1.5 text-xs font-semibold text-sand-0 hover:bg-primary-900">Show these listings</a>
         </div>
     @endif
 
@@ -112,6 +117,11 @@
                     @foreach ($statusFilters as $strStatusValue => $strStatusText)
                         <option value="{{ $strStatusValue }}" @selected($filters['status'] === $strStatusValue)>{{ $strStatusText }}</option>
                     @endforeach
+                </select>
+                <label for="directory-photos" class="sr-only">Photos</label>
+                <select id="directory-photos" name="photos" data-auto-submit class="rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 text-sm text-sand-700">
+                    <option value="">Any photo state</option>
+                    <option value="pending" @selected($filters['photos'] === 'pending')>Photos awaiting approval</option>
                 </select>
                 <div class="flex gap-2">
                     <button type="submit" class="btn-primary justify-center">
@@ -172,12 +182,19 @@
                                         'opening_time' => preg_match('/^(\d{1,2}:\d{2} [AP]M) - (\d{1,2}:\d{2} [AP]M)$/', (string) $listing->lst_hours, $arrHoursMatch) ? date('H:i', strtotime($arrHoursMatch[1])) : '',
                                         'closing_time' => isset($arrHoursMatch[2]) ? date('H:i', strtotime($arrHoursMatch[2])) : '',
                                         'license_number' => $listing->lst_license_number,
-                                        'accreditation_status' => $listing->lst_accreditation_status,
                                         'category_note' => $listing->lst_category_note,
                                     ];
                                 @endphp
                                 <tr data-status="{{ $listing->lst_status }}" class="hover:bg-sand-50">
-                                    <td class="px-4 py-3 font-medium text-sand-900">{{ $listing->lst_name }}</td>
+                                    <td class="px-4 py-3 font-medium text-sand-900">
+                                        {{ $listing->lst_name }}
+                                        @if ($intPhotoCount = $arrPendingPhotoCounts[$listing->lst_id] ?? 0)
+                                            <a href="{{ route('pto.images.manage', $listing) }}#photo-review" class="mt-1 flex w-fit items-center gap-1 rounded-sm bg-warning-bg px-1.5 py-0.5 text-[11px] font-semibold text-warning-strong" data-pending-photos="{{ $intPhotoCount }}">
+                                                <i class="ti ti-camera" aria-hidden="true"></i>
+                                                {{ $intPhotoCount }} {{ Str::plural('photo', $intPhotoCount) }} to approve
+                                            </a>
+                                        @endif
+                                    </td>
                                     <td class="px-4 py-3 text-sand-700">
                                         {{ $listing->categoryRecord?->cat_name }}
                                         @if ($listing->lst_type)
@@ -481,11 +498,6 @@
                     <label class="mb-1 block text-xs font-semibold text-sand-700">License No. <span class="text-danger" aria-hidden="true">*</span></label>
                     <input name="license_number" type="text" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                 </div>
-                {{-- The one existing accreditation field (lst_accreditation_status), for a tour guide or a destination. --}}
-                <div data-show-when="guide-or-destination" class="hidden">
-                    <label class="mb-1 block text-xs font-semibold text-sand-700">Accreditation Status</label>
-                    <input name="accreditation_status" type="text" maxlength="255" placeholder="e.g. DOT Accredited" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
-                </div>
             </div>
 
             <div data-hide-when="guide" class="grid grid-cols-2 gap-3">
@@ -536,7 +548,7 @@
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-sand-700">Contact Phone <span class="text-danger" aria-hidden="true">*</span></label>
-                    <input name="contact_phone" type="text" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                    <input name="contact_phone" type="text" inputmode="numeric" autocomplete="tel" maxlength="16" data-contact-number placeholder="e.g. 0998 598 7121" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                 </div>
             </div>
 

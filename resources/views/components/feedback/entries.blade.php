@@ -48,6 +48,20 @@
                         </div>
                     </div>
 
+                    @if ($objEntry->fbk_rating)
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sand-600">
+                            <span class="text-accent-600" role="img" aria-label="{{ $objEntry->fbk_rating }} out of 5 stars">{{ str_repeat('★', $objEntry->fbk_rating) }}{{ str_repeat('☆', 5 - $objEntry->fbk_rating) }}</span>
+                            @foreach (config('tourist_feedback.rating_aspects') as $strKey => $strAspect)
+                                @isset($objEntry->fbk_aspect_ratings[$strKey])
+                                    <span>{{ $strAspect }}: <b>{{ $objEntry->fbk_aspect_ratings[$strKey] }}/5</b></span>
+                                @endisset
+                            @endforeach
+                            @if ($objEntry->fbk_would_recommend !== null)
+                                <span>Would recommend: <b>{{ $objEntry->fbk_would_recommend ? 'Yes' : 'No' }}</b></span>
+                            @endif
+                        </div>
+                    @endif
+
                     <p class="text-sm leading-relaxed whitespace-pre-line text-sand-700">&ldquo;{{ $objEntry->fbk_original_text }}&rdquo;</p>
 
                     @if ($blnHasTranslation)

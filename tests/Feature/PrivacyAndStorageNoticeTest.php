@@ -46,6 +46,56 @@ test('the privacy notice discloses translation of non-English feedback and claim
         ->assertDontSee('<strong>Ori', false);
 });
 
+test('the privacy notice states what the offline directory saves, where, for how long and what it leaves out', function () {
+    test()->get(route('privacy'))->assertOk()
+        ->assertSee('Saved tourism directory (offline browsing)')
+        ->assertSee('Cache Storage')
+        ->assertSeeText('name, slug (the name used in its web address), category, type, municipality, barangay, and description')
+        ->assertSee('at most 24 hours')
+        ->assertSee('changed or been withdrawn')
+        ->assertSeeText('does not save forms or anything you submit, signed-in pages, or personal');
+});
+
+test('the privacy notice discloses the map tiles the Mapbox library saves, under third parties, without a retention period', function () {
+    $strHtml = test()->get(route('privacy'))->assertOk()->getContent();
+    preg_match('#Third parties</h2>(.*?)</section>#s', $strHtml, $arrSection);
+    preg_match('#<li><strong>Mapbox</strong>(.*?)</li>#s', $arrSection[1] ?? '', $arrMapbox);
+    $strMapbox = $arrMapbox[1] ?? '';
+
+    expect($strMapbox)->toContain('When you view a map, the Mapbox map library may also save map tiles')
+        ->toContain("in your browser's Cache Storage")
+        ->toContain('iTOUR does not set how long the tiles are kept and does not delete them')
+        ->toContain("clearing this site's data in your browser")
+        ->toContain("stores an identifier in your browser's local storage")
+        ->toContain('sends Mapbox map-loading, style-loading, and performance information to its servers')
+        ->not->toMatch('/\d+\s*(hours?|days?|weeks?|months?)/i');
+});
+
+test('the storage notice describes the saved directory, its age limit and its removal, and is shown again', function () {
+    test()->get('/hotlines')->assertOk()
+        ->assertSee('published tourism directory information may be saved on this device')
+        ->assertSee('up to 24 hours old')
+        ->assertSee('changed or been withdrawn')
+        ->assertSee('replaced when refreshed')
+        ->assertSee('turned off');
+
+    expect(file_get_contents(resource_path('js/storage_notice.js')))->toContain('const NOTICE_VERSION = 2;');
+});
+
+test('the chatbot says the saved directory can be browsed offline and the rest needs a connection', function (string $strQuestion) {
+    $strReply = test()->postJson(route('chatbot.ask'), ['message' => $strQuestion])->assertOk()->json('reply');
+
+    expect($strReply)->toContain('saved on your device')
+        ->toContain('up to 24 hours')
+        ->toContain('Live chatbot answers')
+        ->toContain('need a connection');
+})->with(['Can I use iTOUR offline?', 'Does iTOUR work offline?', 'Can I browse without internet?', 'How do I install the app?', 'offline']);
+
+test('the added offline phrases leave other chatbot questions where they were', function () {
+    expect(test()->postJson(route('chatbot.ask'), ['message' => 'What is iTOUR?'])->json('reply'))
+        ->toStartWith('iTOUR is the tourism information and monitoring system');
+});
+
 test('the public footer links to the privacy notice', function () {
     test()->get(route('home'))
         ->assertOk()

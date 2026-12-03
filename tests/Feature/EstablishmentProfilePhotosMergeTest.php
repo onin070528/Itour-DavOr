@@ -220,7 +220,7 @@ test('the Photos sidebar item is gone and no other item changed', function () {
     $response->assertOk();
     $response->assertDontSee('establishment.images.index', false);
     $response->assertSee('Establishment Profile');
-    $response->assertSee('Arrival Recording');
+    $response->assertSee('Arrival Management');
     $response->assertSee('QR Code');
     $response->assertSee('Monthly Report');
     $response->assertSee('Feedback &amp; Reviews', false);

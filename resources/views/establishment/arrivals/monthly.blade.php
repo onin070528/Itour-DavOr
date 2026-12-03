@@ -24,19 +24,20 @@
     $statusTone = fn ($report) => $report?->mar_status->badgeTone() ?? 'danger';
     $percentOf = fn (int $value, int $total) => $total > 0 ? round($value / $total * 100, 1) : 0;
 
-    // Months that need the establishment to do something, most urgent first:
-    // returned for correction, then unfinished drafts, then past months
-    // never prepared. The current month is still running, so it is not
-    // flagged as overdue.
-    $needsAttention = $months->filter(fn ($row) => $row['report']?->mar_status === MonthlyReportStatus::ForCorrection)
-        ->concat($months->filter(fn ($row) => $row['report']?->mar_status === MonthlyReportStatus::Draft))
-        ->concat($months->filter(fn ($row) => ! $row['report'] && ! $row['isCurrentMonth']));
+    // The selected year's months by where their report stands.
+    $statusCounts = [
+        'Not Submitted' => $months->filter(fn ($row) => ! $row['report'])->count(),
+        'Draft' => $months->filter(fn ($row) => $row['report']?->mar_status === MonthlyReportStatus::Draft)->count(),
+        'Returned for correction' => $months->filter(fn ($row) => $row['report']?->mar_status === MonthlyReportStatus::ForCorrection)->count(),
+        'With the LGU' => $months->filter(fn ($row) => in_array($row['report']?->mar_status, MonthlyReportStatus::awaitingReview(), true))->count(),
+        'Verified' => $months->filter(fn ($row) => $row['report']?->mar_status === MonthlyReportStatus::Verified)->count(),
+    ];
 @endphp
 
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('establishment.settings')">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('establishment.settings')" :trail="[['Reports', null], ['Monthly Reports', null], [(string) $year, null]]">
     <x-dashboard.page-header
         title="Monthly Reports"
-        description="Prepare and send {{ $establishmentName }}'s monthly tourist-arrival reports, look back at past reports, and see your tourism statistics — all in one place."
+        description="Prepare and send {{ $establishmentName }}'s monthly tourist-arrival reports to your LGU. Last month's report is due on the 15th."
     >
         <x-slot:actions>
             <a href="{{ route('establishment.arrivals.officialReports') }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
@@ -45,6 +46,8 @@
             </a>
         </x-slot:actions>
     </x-dashboard.page-header>
+
+    @include('establishment.arrivals.partials.attention')
 
     <form method="GET" action="{{ route('establishment.arrivals.monthly') }}" class="mt-6 flex flex-wrap items-end gap-3 rounded-md border border-sand-200 bg-sand-0 p-4">
         <input type="hidden" name="tab" value="{{ $activeTab }}" data-active-tab-input="tab">
@@ -59,6 +62,15 @@
         <p class="pb-2.5 text-xs text-sand-500">Changing the year updates all three tabs below.</p>
     </form>
 
+    <dl class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5" aria-label="{{ $year }} months by report status">
+        @foreach ($statusCounts as $label => $count)
+            <div class="rounded-md border border-sand-200 bg-sand-0 px-4 py-3">
+                <dt class="text-xs text-sand-500">{{ $label }}</dt>
+                <dd class="font-display text-xl font-extrabold text-sand-900">{{ $count }}</dd>
+            </div>
+        @endforeach
+    </dl>
+
     <x-dashboard.tabs sync="tab" panel-host="#monthly-reports-panels" :tabs="[
         ['label' => 'Overview', 'panel' => 'overview', 'active' => $activeTab === 'overview', 'icon' => 'ti-layout-dashboard'],
         ['label' => 'Monthly Records', 'panel' => 'records', 'active' => $activeTab === 'records', 'icon' => 'ti-calendar-event'],
@@ -69,12 +81,10 @@
         {{-- ===================== OVERVIEW ===================== --}}
         <div data-tab-panel="overview" @class(['hidden' => $activeTab !== 'overview'])>
             <h2 class="mt-6 font-display text-base font-bold text-sand-900">{{ $year }} Reporting Overview</h2>
-            <div class="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-5">
+            <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <x-dashboard.kpi-card label="Total Tourist Arrivals" :value="number_format($summary['total'])" delta="Verified reports only" tone="neutral" />
                 <x-dashboard.kpi-card label="Reports Submitted" :value="$overview['submittedCount']" tone="neutral" />
-                <x-dashboard.kpi-card label="Verified Reports" :value="$overview['verifiedCount']" tone="success" />
-                <x-dashboard.kpi-card label="For Correction" :value="$overview['forCorrectionCount']" tone="danger" />
-                <x-dashboard.kpi-card label="Months Completed" :value="$overview['verifiedCount'].' of '.$months->count()" tone="neutral" />
+                <x-dashboard.kpi-card label="Months Verified" :value="$overview['verifiedCount'].' of '.$months->count()" tone="neutral" />
             </div>
 
             <div class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5">
@@ -94,31 +104,6 @@
                 @endif
             </div>
 
-            <div class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5">
-                <h2 class="font-display text-base font-bold text-sand-900">Needs Your Attention</h2>
-                @if ($needsAttention->isEmpty())
-                    <p class="mt-2 flex items-center gap-2 text-sm text-success"><i class="ti ti-circle-check" aria-hidden="true"></i> Nothing to do right now. Your reports for {{ $year }} are up to date.</p>
-                @else
-                    <ul class="mt-3 divide-y divide-sand-100">
-                        @foreach ($needsAttention as $row)
-                            @php($report = $row['report'])
-                            <li class="flex flex-wrap items-center justify-between gap-3 py-3">
-                                <div class="text-sm">
-                                    <p class="font-semibold text-sand-900">{{ $row['month']->format('F Y') }}</p>
-                                    @if ($report?->mar_status === MonthlyReportStatus::ForCorrection)
-                                        <p class="text-danger">Returned by the LGU: {{ $report->mar_remarks ?: 'please check the report.' }}</p>
-                                    @elseif ($report?->mar_status === MonthlyReportStatus::Draft)
-                                        <p class="text-sand-600">Saved as a draft but not sent to the LGU yet.</p>
-                                    @else
-                                        <p class="text-sand-600">No report has been prepared for this month yet.</p>
-                                    @endif
-                                </div>
-                                @include('establishment.arrivals.partials.month-action', ['row' => $row])
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
-            </div>
         </div>
 
         {{-- ===================== MONTHLY RECORDS ===================== --}}
@@ -299,7 +284,8 @@
     </div>
 
     {{-- Quick-view modals for View / View Remarks — the page and tab stay put. --}}
-    @foreach ($months->whereNotNull('report') as $row)
+    {{-- Includes returned reports of other years listed under Needs Your Attention. --}}
+    @foreach ($months->whereNotNull('report')->concat($attention->whereNotNull('report'))->unique(fn ($row) => $row['report']->mar_id) as $row)
         @include('establishment.arrivals.partials.report-modal', ['report' => $row['report']])
     @endforeach
 </x-layouts.dashboard>

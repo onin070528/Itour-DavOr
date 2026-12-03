@@ -12,6 +12,8 @@
 namespace App\Http\Controllers\Pto;
 
 use App\Models\Hotline;
+use App\Rules\ContactNumber;
+use App\Support\ContactNumber as ContactNumberFormat;
 use App\Support\OperationLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -140,10 +142,13 @@ class HotlinesController extends PtoController
      */
     private function validatedFields(Request $objRequest): array
     {
+        $objSaved = $objRequest->route('hotline');
+        $objRequest->merge(['hot_contact_number' => ContactNumberFormat::normalizeAgainst($objRequest->input('hot_contact_number'), $objSaved instanceof Hotline ? $objSaved->hot_contact_number : null)]);
+
         $arrData = $objRequest->validate([
             'hot_agency_name' => ['required', 'string', 'max:255'],
             'hot_agency_type' => ['required', 'string', Rule::in(self::AGENCY_TYPES)],
-            'hot_contact_number' => ['required', 'string', 'max:255'],
+            'hot_contact_number' => ['required', 'string', new ContactNumber],
             'hot_scope' => ['nullable', 'string', 'max:255'],
         ]);
 

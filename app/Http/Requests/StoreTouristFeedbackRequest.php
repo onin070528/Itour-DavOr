@@ -48,7 +48,11 @@ class StoreTouristFeedbackRequest extends FormRequest
                     $fnFail('Please choose a destination or establishment from the list.');
                 }
             }],
-            'feedback' => ['required', 'string', 'min:'.(int) config('tourist_feedback.feedback_min_length'), 'max:'.(int) config('tourist_feedback.feedback_max_length')],
+            'feedback' => ['required', 'string', 'max:'.(int) config('tourist_feedback.feedback_max_length')],
+            'rating' => ['required', 'integer', 'between:1,5'],
+            'aspects' => ['nullable', 'array:'.implode(',', array_keys((array) config('tourist_feedback.rating_aspects')))],
+            'aspects.*' => ['nullable', 'integer', 'between:1,5'],
+            'would_recommend' => ['nullable', 'in:0,1'],
             'tourist_name' => ['nullable', 'string', 'max:'.(int) config('tourist_feedback.tourist_name_max_length')],
             'visit_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'consent' => ['accepted'],
@@ -64,8 +68,9 @@ class StoreTouristFeedbackRequest extends FormRequest
     {
         return [
             'listing.required' => 'Please choose the destination or establishment you visited.',
+            'rating.required' => 'Please choose a star rating.',
+            'rating.between' => 'Please choose a star rating from 1 to 5.',
             'feedback.required' => 'Please write your feedback.',
-            'feedback.min' => 'Please write at least :min characters.',
             'feedback.max' => 'Please keep your feedback to :max characters or fewer.',
             'tourist_name.max' => 'Please keep your name to :max characters or fewer.',
             'visit_date.date_format' => 'Please enter a valid visit date.',

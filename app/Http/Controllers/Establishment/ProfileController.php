@@ -19,9 +19,11 @@ namespace App\Http\Controllers\Establishment;
 use App\Models\Category;
 use App\Models\Listing;
 use App\Models\OperationLog;
+use App\Rules\ContactNumber;
 use App\Rules\EstablishmentTypeBelongsToCategory;
 use App\Services\ListingPublishWorkflow;
 use App\Services\QrCodeService;
+use App\Support\ContactNumber as ContactNumberFormat;
 use App\Support\ListingReadinessChecklist;
 use App\Support\OperationLogger;
 use Illuminate\Http\RedirectResponse;
@@ -70,7 +72,10 @@ class ProfileController extends EstablishmentController
         return $this->renderEstablishment($objRequest, 'establishment.photos', 'establishment.photos', 'Photos', [
             'listing' => $objListing,
             'images' => $objListing->establishmentImages,
-            'blnIsReadOnly' => $objListing->lst_status === 'Archived',
+            // Same window as ImagePolicy: no controls the account would be refused.
+            'blnIsReadOnly' => ! $objListing->isEditableByEstablishment(),
+            // On a live destination, published photos can only be replaced.
+            'blnCanChangePublished' => ! $objListing->isPubliclyVisible(),
         ]);
     }
 
@@ -205,6 +210,10 @@ class ProfileController extends EstablishmentController
             ? Category::query()->forEstablishments()->find($objRequest->input('cat_id'))
             : $objListing->categoryRecord;
 
+        if ($objRequest->filled('phone')) {
+            $objRequest->merge(['phone' => ContactNumberFormat::normalizeAgainst($objRequest->input('phone'), $objListing->lst_contact_phone)]);
+        }
+
         return $objRequest->validate([
             'name' => ['nullable', 'string', 'max:255'],
             'cat_id' => [
@@ -217,7 +226,7 @@ class ProfileController extends EstablishmentController
             'type' => ['nullable', 'required_with:cat_id', 'string', new EstablishmentTypeBelongsToCategory($objCategory)],
             'address' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'phone' => ['nullable', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', new ContactNumber],
             'hours' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'website' => ['nullable', 'string', 'max:255'],
@@ -365,6 +374,10 @@ class ProfileController extends EstablishmentController
         abort_if($objRequest->user()->lst_id === null, 403, 'Your account is not linked to an establishment yet.');
         $objListing = $objRequest->user()->establishment()->firstOrFail();
         $blnIsAcceptingRegistrations = $objListing->isAcceptingRegistrations();
+        // Host from APP_URL, like the check-in QR, so phones can reach it.
+        $strFeedbackUrl = $objListing->isFeedbackQrEnabled()
+            ? rtrim((string) config('app.url'), '/').route('feedback.form', ['listing' => $objListing->lst_uuid], false)
+            : null;
 
         return $this->renderEstablishment($objRequest, 'establishment.qr', 'establishment.qr', 'QR Code', [
             'establishmentName' => $objListing->lst_name,
@@ -378,7 +391,8 @@ class ProfileController extends EstablishmentController
             'qrStatusUrl' => route('qrCodes.updateStatus', $objListing),
             'qrDownloadUrl' => route('qrCodes.download', $objListing),
             'qrPosterUrl' => route('qrCodes.poster', $objListing),
-            'feedbackUrl' => $objListing->isFeedbackQrEnabled() ? route('feedback.form', ['listing' => $objListing->lst_uuid]) : null,
+            'feedbackUrl' => $strFeedbackUrl,
+            'feedbackQrSvg' => $strFeedbackUrl !== null ? $qrCodeService->generateSvgForUrl($strFeedbackUrl) : null,
         ]);
     }
 

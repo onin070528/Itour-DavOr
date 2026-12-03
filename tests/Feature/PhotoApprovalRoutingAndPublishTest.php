@@ -125,7 +125,7 @@ test('badges drop to zero after the decision', function () {
     $listing = establishmentImageListingFixture(['lst_municipality' => 'City of Mati']);
     $listing->update(['mun_id' => $mati->mun_id]);
     $uploader = establishmentImageUserFixture($listing);
-    $lgu = User::factory()->create(['usr_role' => UserRole::Lgu, 'mun_id' => $mati->mun_id]);
+    $lgu = User::factory()->create(['usr_role' => UserRole::Lgu, 'mun_id' => $mati->mun_id, 'usr_organization_subtitle' => $mati->mun_name]);
     // The establishment submits its profile, so its photos reach the LGU (QA D1).
     $listing->update(['lst_status' => 'FOR_LGU_REVIEW']);
 
@@ -137,13 +137,13 @@ test('badges drop to zero after the decision', function () {
         'img_uploaded_by' => $uploader->usr_id, 'img_has_ownership_declared' => true,
     ]);
 
-    test()->actingAs($lgu)->get(route('lgu.images.index'))->assertSee('>1<', false);
+    test()->actingAs($lgu)->get(route('lgu.dashboard'))->assertSee('data-nav-badge="directory">1<', false);
 
     test()->actingAs($lgu)->patch(route('lgu.images.approveBatch', $listing), [
         'image_ids' => [$image->img_id],
     ])->assertRedirect();
 
-    test()->actingAs($lgu)->get(route('lgu.images.index'))->assertDontSee('>1<', false);
+    test()->actingAs($lgu)->get(route('lgu.dashboard'))->assertDontSee('data-nav-badge', false);
 });
 
 test('the PTO queue municipality filter narrows cards to one municipality', function () {

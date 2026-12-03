@@ -3,41 +3,52 @@
 /**
  * iTOUR — Davao Oriental Tourism Information System
  *
- * Purpose: Generates a readable temporary passphrase for newly created accounts.
+ * Purpose: Generates a random temporary password for newly created accounts.
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
 
 namespace App\Support;
 
-use Illuminate\Support\Facades\Cache;
-
 class PassphraseGenerator
 {
-    private const WORDS = [
-        'Beach', 'Coral', 'Tour', 'Falls', 'Reef', 'Dawn', 'Trek', 'Surf',
-        'Isle', 'Cove', 'Lake', 'Peak', 'Wave', 'Palm', 'Tide',
-    ];
+    public const LENGTH = 14;
+
+    // Summary comment: look-alike characters (I, O, l, 0, 1) are left out
+    // because the password may be copied by hand. The symbols are ones Blade
+    // does not HTML-escape, so the plain-text welcome email shows them as is.
+    private const UPPERCASE = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+    private const LOWERCASE = 'abcdefghijkmnopqrstuvwxyz';
+
+    private const NUMBERS = '23456789';
+
+    private const SYMBOLS = '!@#$%*?';
 
     /**
-     * Three random, non-repeating tourism words plus the current year,
-     * hyphen-joined (e.g. "Coral-Beach-Tour-2026"). The passphrase is
-     * never stored anywhere in plain text, so collision detection can't
-     * use the database — a 2-second cache flag keyed on the exact
-     * combination catches the only real case (two accounts generated in
-     * the same second with the same three words) and appends a random
-     * suffix when that happens.
+     * A 14-character temporary password with at least one uppercase letter,
+     * one lowercase letter and one number. Symbols may appear but are not
+     * required. Every character comes from random_int() (cryptographically
+     * secure); a draw missing a required group is thrown away and redrawn
+     * whole, so no position is predictable.
      */
     public static function generate(): string
     {
-        $arrWords = (array) array_rand(array_flip(self::WORDS), 3);
-        $strBase = implode('-', $arrWords).'-'.date('Y');
-        $strCacheKey = 'passphrase_issued:'.$strBase;
+        $strAlphabet = self::UPPERCASE.self::LOWERCASE.self::NUMBERS.self::SYMBOLS;
+        $intLastIndex = strlen($strAlphabet) - 1;
 
-        if (! Cache::add($strCacheKey, true, 2)) {
-            return $strBase.'-'.random_int(10, 99);
-        }
+        do {
+            $strPassword = '';
 
-        return $strBase;
+            for ($intPosition = 0; $intPosition < self::LENGTH; $intPosition++) {
+                $strPassword .= $strAlphabet[random_int(0, $intLastIndex)];
+            }
+
+            $blnHasRequiredGroups = strpbrk($strPassword, self::UPPERCASE) !== false
+                && strpbrk($strPassword, self::LOWERCASE) !== false
+                && strpbrk($strPassword, self::NUMBERS) !== false;
+        } while (! $blnHasRequiredGroups);
+
+        return $strPassword;
     }
 }

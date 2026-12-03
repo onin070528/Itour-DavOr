@@ -102,6 +102,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Offline Directory Snapshot
+    |--------------------------------------------------------------------------
+    |
+    | Read by App\Http\Controllers\OfflineDirectoryController, served at
+    | /offline-directory.json. `max_age_hours` is how long a browser may keep
+    | a copy before deleting it. A snapshot over `max_bytes` is not served.
+    | Setting OFFLINE_SNAPSHOT_ENABLED=false answers 410. Raise `version` when
+    | the fields change. `requests_per_minute` is per visitor IP (limiter
+    | "offline-directory").
+    |
+    */
+
+    'offline_snapshot' => [
+        'enabled' => (bool) env('OFFLINE_SNAPSHOT_ENABLED', true),
+        'version' => 1,
+        'max_age_hours' => 24,
+        'max_bytes' => 1048576,
+        'requests_per_minute' => 60,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Landing Page Weather
     |--------------------------------------------------------------------------
     |
@@ -160,6 +182,44 @@ return [
             'mati' => ['name' => 'City of Mati', 'latitude' => 6.9551, 'longitude' => 126.2166],
             'san-isidro' => ['name' => 'San Isidro', 'latitude' => 6.8364, 'longitude' => 126.0853],
             'tarragona' => ['name' => 'Tarragona', 'latitude' => 7.0333, 'longitude' => 126.4500],
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | About Section Province Map
+    |--------------------------------------------------------------------------
+    |
+    | Static SVG built once by scripts/build_province_map.mjs from official
+    | boundaries (PSA and NAMRIA via OCHA/HDX, cod-ab-phl v03, CC BY-IGO).
+    | Municipalities are matched by tbl_municipalities.mun_pcode. Landmark
+    | pins use real latitude/longitude (OpenStreetMap lookups, checked
+    | against the official boundaries) and are projected with the SVG's own
+    | projection by App\Support\ProvinceMap. `label` places the pin's text
+    | left or right of the pin; `label_gap` (map units) moves it further out,
+    | with a thin leader line back to the pin. Pins are decorative, not links.
+    |
+    */
+
+    'province_map' => [
+        'svg_path' => 'resources/svg/davao_oriental_map.svg',
+        'capital_pcode' => 'PH1102509',
+        'attribution' => 'Map boundaries: PSA and NAMRIA, via OCHA/HDX (CC BY-IGO).',
+        // Label nudges in map units (the map is 1000 units tall), by P-code, where a
+        // name would overlap another or cross a border. `outside` puts the name
+        // left of the shape (right-aligned at dx) with a leader line to it.
+        'label_offsets' => [
+            'PH1102502' => ['dx' => -18, 'dy' => 22],
+            'PH1102507' => ['dx' => 12, 'dy' => -26],
+            'PH1102506' => ['dx' => -45, 'dy' => 0, 'outside' => true],
+        ],
+        // Decorative sea name east of the province (aria-hidden).
+        'ocean_label' => ['text' => 'Pacific Ocean', 'latitude' => 6.62, 'longitude' => 126.47],
+        'landmarks' => [
+            ['name' => 'Pusan Point', 'latitude' => 7.293923, 'longitude' => 126.602533, 'label' => 'left'],
+            ['name' => 'Mt. Hamiguitan', 'latitude' => 6.740022, 'longitude' => 126.181881, 'label' => 'left', 'label_gap' => 70],
+            ['name' => 'Pujada Bay', 'latitude' => 6.853713, 'longitude' => 126.241762, 'label' => 'right'],
+            ['name' => 'Cape San Agustin', 'latitude' => 6.269319, 'longitude' => 126.192965, 'label' => 'right'],
         ],
     ],
 

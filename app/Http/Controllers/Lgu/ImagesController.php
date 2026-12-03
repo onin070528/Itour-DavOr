@@ -73,7 +73,7 @@ class ImagesController extends LguController
     {
         $this->authorizeOwnMunicipality($objRequest, $listing);
 
-        return $this->renderLgu($objRequest, 'lgu.images.manage', 'images.index', 'Photos', [
+        return $this->renderLgu($objRequest, 'lgu.images.manage', 'directory.establishments', 'Photos', [
             'listing' => $listing,
             'images' => $listing->establishmentImages,
             'canUpload' => $objPolicy->uploadFor($objRequest->user(), $listing),

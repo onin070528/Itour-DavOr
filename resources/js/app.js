@@ -4,13 +4,20 @@ import { initTouristFeedbackForm } from './tourist_feedback_form';
 import { initOriWidget } from './ori_widget';
 import { initWeatherChip } from './weather_chip';
 import { initAdvisoryBanner } from './advisory_banner';
+import { ensureMapbox } from './mapbox_loader';
+import { initConnectionStatus } from './connection_status';
+import { initOfflineSnapshot, startOfflineSnapshot } from './offline_snapshot';
 
-// Registers the service worker configured in vite.config.js (VitePWA) —
-// offline caching for the public Hotlines page only (see its runtimeCaching
-// rule), not an app-wide offline mode.
-registerSW({ immediate: true });
+// Registers /sw.js (vite.config.js, VitePWA) so iTOUR can be installed and
+// can show offline.html when a page cannot be reached. It caches no iTOUR
+// page. Does nothing under the Vite dev server. onNeedReload is deliberately empty: without it, a worker taking
+// over (a rollback, for example) would reload a page someone is typing in.
+// onRegisteredSW starts the offline directory copy (offline_snapshot.js).
+registerSW({ immediate: true, onNeedReload: () => {}, onRegisteredSW: () => startOfflineSnapshot() });
 
 document.addEventListener('DOMContentLoaded', () => {
+    initConnectionStatus();
+    initOfflineSnapshot();
     initMobileMenu();
     initPasswordToggle();
     initPasswordChecklist();
@@ -50,11 +57,86 @@ function initHeroCarousel() {
     if (!slides.length) return;
 
     const AUTOPLAY_MS = 6000;
+    // The next slide is fetched this long after one appears, ahead of its turn.
+    const PRELOAD_AFTER_MS = 3000;
+    // A request slower than this is passed over for now; it keeps downloading.
+    const SLOW_LOAD_MS = 15000;
+    const RETRY_FAILED_MS = 30000;
     let current = 0;
     let timer = null;
+    let preloadTimer = null;
+    let isPlaying = false;
+    let requestId = 0;
+    const loads = new Map();
 
-    function goToSlide(index) {
-        current = (index + slides.length) % slides.length;
+    const wrap = (index) => (index + slides.length) % slides.length;
+
+    /**
+     * Resolves true once the slide's image can be shown. Each slide is
+     * requested once; a failed one gets its fallback image if it has one,
+     * and otherwise loses its src and is hidden (no broken-image icon or
+     * alt text) until a later retry.
+     */
+    function loadSlide(index) {
+        if (loads.has(index)) {
+            return loads.get(index);
+        }
+
+        const slide = slides[index];
+        const pending = new Promise((resolve) => {
+            let slowTimer = null;
+
+            const finish = (isReady) => {
+                clearTimeout(slowTimer);
+                slide.removeEventListener('load', onLoad);
+                slide.removeEventListener('error', onError);
+                resolve(isReady);
+            };
+            const onLoad = () => {
+                slide.classList.remove('invisible');
+                finish(true);
+            };
+            const onError = () => {
+                if (slide.dataset.fallback && slide.getAttribute('src') !== slide.dataset.fallback) {
+                    slide.src = slide.dataset.fallback;
+                    return;
+                }
+
+                slide.removeAttribute('src');
+                slide.classList.add('invisible');
+                finish(false);
+                setTimeout(() => loads.delete(index), RETRY_FAILED_MS);
+            };
+
+            slide.addEventListener('load', onLoad);
+            slide.addEventListener('error', onError);
+
+            if (!slide.getAttribute('src')) {
+                slide.src = slide.dataset.src ?? slide.dataset.fallback;
+            }
+
+            if (slide.complete) {
+                // Already settled (from cache, or before this script ran).
+                if (slide.naturalWidth > 0) {
+                    onLoad();
+                } else {
+                    onError();
+                }
+            }
+
+            slowTimer = setTimeout(() => {
+                loads.delete(index);
+                finish(false);
+            }, SLOW_LOAD_MS);
+        });
+
+        loads.set(index, pending);
+
+        return pending;
+    }
+
+    function showSlide(index) {
+        current = index;
 
         slides.forEach((slide, i) => {
             slide.classList.toggle('opacity-100', i === current);
@@ -73,34 +155,77 @@ function initHeroCarousel() {
             indicator.classList.toggle('w-2', !active);
             indicator.classList.toggle('bg-white/40', !active);
         });
-
     }
 
-    // Always clearing any existing interval before starting a new one, so a
-    // stray extra call (e.g. focus/blur firing in quick succession) can
-    // never leave two autoplay timers running at once.
+    /**
+     * Shows the requested slide once it has loaded, keeping the current one
+     * on screen until then. A slide that cannot load is skipped. A newer
+     * request (or pausing) cancels this one.
+     */
+    async function goToSlide(index) {
+        const request = ++requestId;
+        clearTimers();
+
+        for (let skipped = 0; skipped < slides.length; skipped++) {
+            const target = wrap(index + skipped);
+            const isReady = await loadSlide(target);
+
+            if (request !== requestId) {
+                return;
+            }
+
+            if (isReady) {
+                showSlide(target);
+                break;
+            }
+        }
+
+        scheduleNext();
+    }
+
+    function clearTimers() {
+        clearTimeout(timer);
+        clearTimeout(preloadTimer);
+    }
+
+    // Timers start when a slide appears, so a late one still gets its full 6s.
+    // There is only ever one advance timer.
+    function scheduleNext() {
+        clearTimers();
+
+        if (!isPlaying) {
+            return;
+        }
+
+        preloadTimer = setTimeout(() => loadSlide(wrap(current + 1)), PRELOAD_AFTER_MS);
+        timer = setTimeout(() => goToSlide(current + 1), AUTOPLAY_MS);
+    }
+
     function startAutoplay() {
-        stopAutoplay();
-        timer = setInterval(() => goToSlide(current + 1), AUTOPLAY_MS);
+        isPlaying = true;
+        scheduleNext();
     }
 
     function stopAutoplay() {
-        if (timer) clearInterval(timer);
-        timer = null;
+        isPlaying = false;
+        requestId++;
+        clearTimers();
     }
 
     indicators.forEach((indicator, i) => {
         indicator.addEventListener('click', () => {
-            goToSlide(i);
             // Manual navigation restarts the 6s window from here, rather
             // than changing slides again almost immediately.
-            startAutoplay();
+            isPlaying = true;
+            goToSlide(i);
         });
     });
 
     searchInput?.addEventListener('focus', stopAutoplay);
     searchInput?.addEventListener('blur', startAutoplay);
 
+    // The first slide falls back to the original photo if its copy fails.
+    loadSlide(0);
     startAutoplay();
 }
 
@@ -374,7 +499,7 @@ function hideMapFocusButtons() {
  * draws the illustrative province map; if Mapbox fails to load it shows the
  * "Map can't be displayed" message. The list under the map always works.
  */
-function initExploreMap() {
+async function initExploreMap() {
     const dataEl = document.getElementById('explore-data');
     const mapCanvas = document.getElementById('explore-map-canvas');
 
@@ -386,7 +511,7 @@ function initExploreMap() {
     const caption = document.getElementById('explore-map-caption');
     const unplotted = total - places.length;
     const mapboxToken = mapCanvas.dataset.mapboxToken;
-    const canUseMapbox = Boolean(window.mapboxgl && mapboxToken && mapboxgl.supported());
+    const canUseMapbox = await ensureMapbox(mapboxToken);
 
     if (!canUseMapbox) {
         console.error('[explore-map] mapbox-gl unavailable, no public token, or no WebGL — using the illustrative map.');
@@ -496,7 +621,7 @@ function initExploreMap() {
  * a valid location; shows the "Map can't be displayed" message when Mapbox
  * is unavailable or fails. The nearby list below always works without it.
  */
-function initListingDetailMap() {
+async function initListingDetailMap() {
     const mapContainer = document.getElementById('listing-map');
     const dataEl = document.getElementById('listing-map-data');
 
@@ -507,7 +632,7 @@ function initListingDetailMap() {
     const { reference, places } = JSON.parse(dataEl.textContent);
     const mapboxToken = mapContainer.dataset.mapboxToken;
 
-    if (!window.mapboxgl || !mapboxToken || !mapboxgl.supported()) {
+    if (!(await ensureMapbox(mapboxToken))) {
         console.error('[listing-map] mapbox-gl unavailable, no public token, or no WebGL.');
         hideMapFocusButtons();
         showMapFallback(mapContainer);
@@ -631,7 +756,15 @@ function initNearbyMap() {
     const markers = new Map();
     let originMarker = null;
 
-    if (window.mapboxgl && mapboxToken && mapboxgl.supported()) {
+    // The list, filters and search work while Mapbox is still loading; the
+    // markers are drawn again once the map exists.
+    async function createMap() {
+        if (!(await ensureMapbox(mapboxToken))) {
+            console.error('[nearby-map] mapbox-gl unavailable, no public Mapbox token, or no WebGL.');
+            showMapFallback(container);
+            return;
+        }
+
         try {
             mapboxgl.accessToken = mapboxToken;
             map = new mapboxgl.Map({
@@ -648,10 +781,10 @@ function initNearbyMap() {
             console.error('[nearby-map] mapboxgl.Map() threw:', error);
             map = null;
             showMapFallback(container);
+            return;
         }
-    } else {
-        console.error('[nearby-map] mapbox-gl unavailable, no public Mapbox token, or no WebGL.');
-        showMapFallback(container);
+
+        renderMarkers(state.error ? [] : currentItems());
     }
 
     // ---- What is shown ---------------------------------------------------
@@ -1114,6 +1247,7 @@ function initNearbyMap() {
 
     setView('map');
     render();
+    createMap();
 }
 
 /**
@@ -1312,7 +1446,7 @@ function initChatbot() {
             wrapper.appendChild(bubble);
         } else {
             wrapper.className = 'flex items-start gap-2';
-            wrapper.innerHTML = '<span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-primary-100"><img src="/storage/itour-images/ori-chatbot-ai.png" alt="Ori" class="h-full w-full object-cover"></span>';
+            wrapper.innerHTML = '<span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-primary-100"><img src="/storage/itour-images/ori-chatbot-ai-128.webp" alt="Ori" class="h-full w-full object-cover"></span>';
             bubble.className = 'max-w-[85%] rounded-md rounded-tl-none bg-sand-100 px-3 py-2 text-sm leading-relaxed text-sand-800';
             wrapper.appendChild(bubble);
         }
@@ -1649,6 +1783,8 @@ function initListingDetailsModal() {
     let currentListing = null;
     let locationMap = null;
     let locationMarker = null;
+    // Raised whenever the map is no longer wanted, so a late Mapbox load is ignored.
+    let mapRequestId = 0;
 
     function setMapStatus(message) {
         mapStatus.hidden = !message;
@@ -1656,6 +1792,7 @@ function initListingDetailsModal() {
     }
 
     function showPhoto() {
+        mapRequestId++;
         mapWrapper.hidden = true;
         modal.querySelectorAll('[data-listing-details-photo]').forEach((el) => { el.hidden = false; });
         // Re-applies which of image/placeholder belongs to this listing —
@@ -1665,10 +1802,27 @@ function initListingDetailsModal() {
         setMapStatus('');
     }
 
-    function showLocation(listing) {
-        if (!window.mapboxgl || !mapboxToken || !mapboxgl.supported()) {
+    async function showLocation(listing) {
+        const requestId = ++mapRequestId;
+        const isFirstLoad = !window.mapboxgl;
+
+        if (isFirstLoad) {
+            setMapStatus('Loading map…');
+        }
+
+        const isReady = await ensureMapbox(mapboxToken);
+
+        if (requestId !== mapRequestId) {
+            return false;
+        }
+
+        if (!isReady) {
             setMapStatus("Map can't be displayed right now.");
-            return;
+            return false;
+        }
+
+        if (isFirstLoad) {
+            setMapStatus('');
         }
 
         // Mapbox/GeoJSON order is [longitude, latitude].
@@ -1692,7 +1846,7 @@ function initListingDetailsModal() {
                 locationMap = null;
                 showPhoto();
                 setMapStatus("Map can't be displayed right now.");
-                return;
+                return false;
             }
 
             locationMap.addControl(new MapStyleToggleControl(), 'top-left');
@@ -1711,6 +1865,8 @@ function initListingDetailsModal() {
             .setPopup(new mapboxgl.Popup({ offset: 24 }).setText(listing.name))
             .addTo(locationMap);
         locationMarker.togglePopup();
+
+        return true;
     }
 
     // Optional route (approved exception to the "no visitor location" rule): only when the visitor
@@ -1752,8 +1908,7 @@ function initListingDetailsModal() {
             return;
         }
 
-        showLocation(listing);
-        if (!locationMap) return;
+        if (!(await showLocation(listing))) return;
         setMapStatus('Finding your location…');
 
         navigator.geolocation.getCurrentPosition(async (position) => {
@@ -1828,7 +1983,10 @@ function initListingDetailsModal() {
         if (event.target === modal) modal.close();
     });
 
-    modal.addEventListener('close', () => document.body.classList.remove('overflow-hidden'));
+    modal.addEventListener('close', () => {
+        mapRequestId++;
+        document.body.classList.remove('overflow-hidden');
+    });
 }
 
 /**

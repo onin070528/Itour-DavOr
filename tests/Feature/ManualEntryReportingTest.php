@@ -384,15 +384,16 @@ test('an unsubmitted paper draft keeps the month from being sent to PTO', functi
 
 // --- Navigation ---
 
-test('the LGU sidebar has one Tourism Reports area with Monthly Reports, Municipal Reports, and Manual Entry', function () {
+test('the LGU sidebar Reports section has Establishment Submissions, Manual Entry, Municipal Reports, and Official DOT Reports', function () {
     $objMati = manualEntryMunicipality('City of Mati', 'MATI');
 
     test()->actingAs(manualEntryLgu($objMati))->get(route('lgu.monthlyReports.manualEntry.index'))
         ->assertOk()
-        ->assertSee('Tourism Reports')
+        ->assertSee('Establishment Submissions')
         ->assertSee(route('lgu.monthlyReports.index'), false)
         ->assertSee(route('lgu.monthlyReports.municipal'), false)
-        ->assertSee(route('lgu.monthlyReports.manualEntry.index'), false);
+        ->assertSee(route('lgu.monthlyReports.manualEntry.index'), false)
+        ->assertSee(route('lgu.monthlyReports.officialReports'), false);
 });
 
 // --- D4: incomplete paper breakdowns ---

@@ -42,6 +42,27 @@ abstract class LguController extends Controller
     }
 
     /**
+     * Photos waiting for this LGU's verification, per listing (lst_id =>
+     * count) — the same rule as the photo queue (awaitingLguDecision()).
+     *
+     * @return array<int, int>
+     */
+    protected function pendingPhotoCounts(User $objUser): array
+    {
+        if ($objUser->mun_id === null) {
+            return [];
+        }
+
+        return EstablishmentImage::query()
+            ->awaitingLguDecision($objUser)
+            ->toBase()
+            ->selectRaw('lst_id, COUNT(*) AS photo_count')
+            ->groupBy('lst_id')
+            ->pluck('photo_count', 'lst_id')
+            ->all();
+    }
+
+    /**
      * Establishments (not images) with at least one Pending photo routed
      * to this LGU — Establishment-sourced uploads within its own
      * municipality only (App\Policies\ImagePolicy::approve() routing,

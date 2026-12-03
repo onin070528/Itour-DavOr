@@ -113,9 +113,15 @@ class ListingPublishWorkflow
      * Opens the establishment's change request on its live profile when
      * it adds or replaces a photo there (the photo is part of the request,
      * shown as "Not yet submitted" until the request is sent).
+     * Never for a destination-only record: its account has no submit step,
+     * so its photos go straight to the LGU approval queue.
      */
     public function openEstablishmentChangeRequest(User $objEstablishment, Listing $objListing): void
     {
+        if ($objListing->isDestinationOnly()) {
+            return;
+        }
+
         $this->_transition(
             $objListing,
             fn (Listing $objLocked) => $objLocked->isPubliclyVisible() && $objLocked->isEditableByEstablishment(),

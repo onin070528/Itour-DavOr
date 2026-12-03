@@ -7,20 +7,37 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], ['Manual Entry', route('lgu.monthlyReports.manualEntry.index', ['period' => $month->format('Y-m'), ...$listQuery])], [$listing->lst_name.' — '.$month->format('F Y'), null]]">
     <x-dashboard.page-header
         title="Manual Entry — {{ $listing->lst_name }}"
         description="Encode {{ $month->format('F Y') }}'s paper monthly report into iTOUR."
     >
         <x-slot:actions>
-            <a href="{{ route('lgu.monthlyReports.manualEntry.index', ['period' => $month->format('Y-m')]) }}" class="btn-secondary">
-                <i class="ti ti-arrow-left" aria-hidden="true"></i>
-                Back to Manual Entry
-            </a>
+            <x-dashboard.status-badge :tone="$report?->mar_status->badgeTone() ?? 'neutral'">{{ $report ? $report->mar_status->label() : 'Not encoded' }}</x-dashboard.status-badge>
         </x-slot:actions>
     </x-dashboard.page-header>
 
-    <form method="POST" action="{{ route('lgu.monthlyReports.manualEntry.store', $listing) }}" class="dashboard-panel mt-6" data-manual-entry-form>
+    <div class="mt-6">
+        <x-dashboard.workflow-steps :steps="[
+            ['label' => 'Encode', 'state' => $report ? 'done' : 'current'],
+            ['label' => 'Preview', 'state' => $report ? 'current' : 'pending'],
+            ['label' => 'Send for review', 'state' => 'pending'],
+            ['label' => 'Verification', 'state' => 'pending'],
+        ]" />
+    </div>
+
+    @include('lgu.monthly-reports.partials.month-warnings')
+
+    @if ($report && $nextListing)
+        <p class="mt-4 text-sm">
+            <a href="{{ route('lgu.monthlyReports.manualEntry', ['listing' => $nextListing, 'period' => $month->format('Y-m'), ...$listQuery]) }}" class="inline-flex items-center gap-1.5 font-semibold text-primary-700 hover:text-primary-900">
+                Next paper report to encode: {{ $nextListing->lst_name }}
+                <i class="ti ti-arrow-right" aria-hidden="true"></i>
+            </a>
+        </p>
+    @endif
+
+    <form method="POST" action="{{ route('lgu.monthlyReports.manualEntry.store', ['listing' => $listing, ...$listQuery]) }}" class="dashboard-panel mt-4" data-manual-entry-form>
         @csrf
         @include('lgu.monthly-reports.partials.error-summary')
         <input type="hidden" name="period_month" value="{{ $month->format('Y-m') }}">
@@ -54,7 +71,8 @@
         <p class="mt-4 text-sm text-sand-600">Enter the figures exactly as they appear on the paper report (DOT Form DTA-1 monthly totals). Only the Total Visitors is required. A breakdown may be smaller than the total — the rest is reported as Not Specified — but never larger.</p>
 
         @php($strTotalField = \App\Support\ManualReportForm::TOTAL_FIELD)
-        <div class="mt-5 sm:max-w-xs">
+        <h2 class="mt-6 font-display text-base font-bold text-sand-900">1. Total visitors</h2>
+        <div class="mt-2 sm:max-w-xs">
             <label for="{{ $strTotalField }}" class="form-label">Total Visitors <span class="text-danger" aria-hidden="true">*</span><span class="sr-only">(required)</span></label>
             <input
                 id="{{ $strTotalField }}"
@@ -73,7 +91,10 @@
             @error($strTotalField) <p id="{{ $strTotalField }}-error" class="form-error">{{ $message }}</p> @enderror
         </div>
 
+        <h2 class="mt-6 border-t border-sand-200 pt-4 font-display text-base font-bold text-sand-900">2. Breakdown <span class="text-sm font-normal text-sand-500">(optional)</span></h2>
         @include('lgu.monthly-reports.partials.breakdown-fields')
+
+        <h2 class="mt-6 border-t border-sand-200 pt-4 font-display text-base font-bold text-sand-900">3. Check and save</h2>
 
         <div class="mt-6 flex flex-col gap-3 border-t border-sand-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p class="text-xs text-sand-600">Both buttons save a draft. Nothing is sent for review until you open the preview and submit it there.</p>

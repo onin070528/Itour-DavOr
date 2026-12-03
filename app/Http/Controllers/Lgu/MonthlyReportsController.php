@@ -54,6 +54,15 @@ class MonthlyReportsController extends LguController
     use AuthorizesOwnMunicipality, TracksReportHistory;
 
     /**
+     * The Establishment Submissions list filters (?show=), kept while moving
+     * between the list and a report. Display only.
+     */
+    private const SHOW_FILTERS = ['review', 'returned', 'not_submitted', 'draft', 'verified'];
+
+    /** The Manual Entry list filters (?list=), kept like SHOW_FILTERS. */
+    private const MANUAL_LIST_FILTERS = ['not_encoded', 'draft', 'review', 'verified'];
+
+    /**
      * The establishment × month status table for the account's municipality.
      * Establishments with no MonthlyArrivalReport row for the selected
      * period are shown as "Not Submitted" — a display-only state computed
@@ -62,15 +71,16 @@ class MonthlyReportsController extends LguController
     public function index(Request $objRequest): View
     {
         $objUser = $objRequest->user();
-        $dtmMonth = $this->resolvePeriod($objRequest);
+        $dtmMonth = $this->_listPeriod($objRequest);
 
         $objRows = $this->_establishmentRows($objUser, $dtmMonth);
         $arrSummary = $this->_municipalSummary($objUser, $dtmMonth, $objRows);
 
-        return $this->renderLgu($objRequest, 'lgu.monthly-reports.index', 'reports.monthly', 'Monthly Reports', [
+        return $this->renderLgu($objRequest, 'lgu.monthly-reports.index', 'reports.monthly', 'Establishment Submissions', [
             'rows' => $objRows,
             'month' => $dtmMonth,
-            'monthOptions' => $this->recentMonthOptions(),
+            'monthOptions' => $this->_monthOptionsWith($dtmMonth),
+            'show' => $this->_showFilter($objRequest),
             'summary' => $arrSummary,
             'missingCount' => $arrSummary['notSubmittedCount'],
             'forReviewCount' => $arrSummary['awaitingReviewCount'],
@@ -102,7 +112,7 @@ class MonthlyReportsController extends LguController
         $objUser = $request->user();
         $arrYearOptions = TourismAnalytics::scopedYearOptions($objUser->mun_id);
         $intYear = in_array((int) $request->query('year'), $arrYearOptions, true) ? (int) $request->query('year') : CarbonImmutable::now()->year;
-        $strSection = in_array($request->query('section'), ['records', 'statistics'], true) ? $request->query('section') : 'overview';
+        $strSection = in_array($request->query('section'), ['overview', 'statistics'], true) ? $request->query('section') : 'records';
 
         $arrFilters = ['year' => $intYear, 'month' => null, 'municipalityId' => $objUser->mun_id, 'listingId' => null, 'classification' => null];
         $objRecords = TourismAnalytics::monthlyRecords($arrFilters);
@@ -137,6 +147,14 @@ class MonthlyReportsController extends LguController
             'previousRecords' => $objPreviousRecords,
             'yearComparison' => TourismAnalytics::yearComparison($objRecords, $objPreviousRecords, $intYear),
             'months' => $objMonths,
+            // Every month PTO has returned and not yet received back, whatever
+            // year is selected.
+            'returnedReports' => MunicipalReport::query()
+                ->where('mun_id', $objUser->mun_id)
+                ->where('mrp_status', MunicipalReport::STATUS_RETURNED)
+                ->whereDoesntHave('supersededBy')
+                ->orderByDesc('mrp_period_start')
+                ->get(),
             'establishmentCount' => $objEstablishments->count(),
             'reportingEstablishmentCount' => $objEstablishmentBreakdown->count(),
             'verifiedReportCount' => (int) $objRecords->sum('reportCount'),
@@ -179,7 +197,11 @@ class MonthlyReportsController extends LguController
             'month' => $dtMonth,
             'rows' => $objRows,
             'summary' => $arrSummary,
-            'grandTotal' => $arrReportData['grand_total'],
+            // The total the preview, PDF, DTA-2M and (once PTO verifies) the
+            // frozen copy show; the document builder's own figure.
+            'documentTotal' => (int) $arrReportData['grand_total']['total'],
+            'hasDocumentRows' => collect($arrReportData['groups'])->isNotEmpty(),
+            ...$this->_totalDifferences($objRows, $arrSummary, $arrReportData),
             'balanceErrors' => $arrBalanceErrors,
             'history' => $objHistory,
             'visitorBreakdown' => TourismAnalytics::visitorBreakdown([
@@ -188,6 +210,64 @@ class MonthlyReportsController extends LguController
             ]),
         ]);
     } // end municipalShow
+
+    /**
+     * Read-only: which Verified reports make the month's totals differ.
+     * "late" were verified after the report was sent and are not in the
+     * submitted copy; "excluded" are Verified reports the documents leave
+     * out. Eligibility is decided only by Listing::isQrEnabled() (the
+     * documents' own rule); once PTO has verified the report, the frozen
+     * copy's own establishment list is compared instead.
+     *
+     * @param  Collection<int, array<string, mixed>>  $objRows  From _establishmentRows().
+     * @param  array<string, mixed>  $arrSummary  From _municipalSummary().
+     * @param  array<string, mixed>  $arrReportData  From _municipalReportData().
+     * @return array{late: Collection, excluded: Collection}
+     */
+    private function _totalDifferences(Collection $objRows, array $arrSummary, array $arrReportData): array
+    {
+        $objMunicipalReport = $arrSummary['municipalReport'];
+        $objVerified = $objRows->filter(fn (array $arrRow) => $arrRow['report']?->mar_status === MonthlyReportStatus::Verified)->values();
+        $objLate = collect();
+
+        if ($arrSummary['isSentToPto']) {
+            [$objVerified, $objLate] = $objVerified
+                ->partition(fn (array $arrRow) => $arrRow['report']->mrp_id === $objMunicipalReport->mrp_id);
+        }
+
+        $blnIsFrozen = $arrSummary['isSentToPto'] && $objMunicipalReport->isFrozen() && $objMunicipalReport->mrp_frozen_snapshot;
+
+        if ($blnIsFrozen) {
+            $arrCopyNames = collect($arrReportData['groups'])
+                ->flatMap(fn (array $arrGroup) => $arrGroup['rows'])
+                ->countBy('establishment')
+                ->all();
+            $objExcluded = $objVerified->filter(function (array $arrRow) use (&$arrCopyNames) {
+                $strName = $arrRow['listing']->lst_name;
+
+                if (($arrCopyNames[$strName] ?? 0) > 0) {
+                    $arrCopyNames[$strName]--;
+
+                    return false;
+                }
+
+                return true;
+            });
+        } else {
+            $objExcluded = $objVerified->reject(fn (array $arrRow) => $arrRow['listing']->isQrEnabled());
+        }
+
+        // Neutral on purpose: the eligibility check answers only yes or no,
+        // so no particular cause is stated.
+        $strExplanation = $blnIsFrozen
+            ? 'Not listed in the copy frozen when PTO verified the report'
+            : 'Not eligible under the current QR check-in eligibility rule';
+
+        return [
+            'late' => $objLate->values(),
+            'excluded' => $objExcluded->map(fn (array $arrRow) => [...$arrRow, 'reason' => $strExplanation])->values(),
+        ];
+    } // end _totalDifferences
 
     /**
      * Preview A4: the municipal report in the official A4 layout — live
@@ -279,7 +359,7 @@ class MonthlyReportsController extends LguController
             $arrGaps[] = "{$arrSummary['notSubmittedCount']} establishment(s) have no report for this month. They are not listed and are not counted as zero.";
         }
 
-        return $this->renderLgu($request, 'lgu.monthly-reports.official-reports', 'reports.municipal', 'Official DOT Reports', [
+        return $this->renderLgu($request, 'lgu.monthly-reports.official-reports', 'reports.officialReports', 'Official DOT Reports', [
             'periodOptions' => $this->recentMonthOptions()->mapWithKeys(fn (CarbonImmutable $dtOption) => [$dtOption->format('Y-m') => $dtOption->format('F Y')])->all(),
             'period' => $strPeriod,
             'reportStatus' => [
@@ -383,16 +463,26 @@ class MonthlyReportsController extends LguController
     public function manualEntryIndex(Request $request): View
     {
         $objUser = $request->user();
-        $dtMonth = $this->resolvePeriod($request);
+        $dtMonth = $this->_listPeriod($request);
+        $objRows = $this->_establishmentRows($objUser, $dtMonth);
 
-        [$objPaperRows, $objOnlineRows] = $this->_establishmentRows($objUser, $dtMonth)
+        [$objPaperRows, $objOnlineRows] = $objRows
             ->partition(fn (array $arrRow) => ! $arrRow['listing']->reportingMethod()->isOnline());
 
         return $this->renderLgu($request, 'lgu.monthly-reports.manual-entry-index', 'reports.manualEntry', 'Manual Entry', [
             'rows' => $objPaperRows->values(),
             'onlineCount' => $objOnlineRows->count(),
+            // This office's paper drafts of establishments that have since
+            // switched to Online iTOUR: they can't be submitted as they are.
+            'strandedDrafts' => $objOnlineRows
+                ->filter(fn (array $arrRow) => $arrRow['report']?->mar_status === MonthlyReportStatus::Draft
+                    && $arrRow['report']->mar_submission_source === ReportSubmissionSource::ManualPaper)
+                ->values(),
             'month' => $dtMonth,
-            'monthOptions' => $this->recentMonthOptions(),
+            'monthOptions' => $this->_monthOptionsWith($dtMonth),
+            'isFutureMonth' => $this->_isFutureMonth($dtMonth),
+            'summary' => $this->_municipalSummary($objUser, $dtMonth, $objRows),
+            'listQuery' => $this->_manualListQuery($request),
         ]);
     } // end manualEntryIndex
 
@@ -409,6 +499,12 @@ class MonthlyReportsController extends LguController
 
         $dtmMonth = $this->resolvePeriod($objRequest);
 
+        if ($this->_isFutureMonth($dtmMonth)) {
+            return redirect()->route('lgu.monthlyReports.manualEntry.index')
+                ->with('toast', "{$dtmMonth->format('F Y')} has not started yet. A paper report can't be encoded for a future month.")
+                ->with('toast_tone', 'danger');
+        }
+
         if ($listing->reportingMethod()->isOnline()) {
             return $this->_onlineEstablishmentRedirect($listing, $dtmMonth);
         }
@@ -423,6 +519,9 @@ class MonthlyReportsController extends LguController
             'report' => $objExisting,
             'fieldGroups' => ManualReportForm::groups(),
             'blnIsProvisional' => ManualReportForm::IS_PROVISIONAL,
+            'summary' => $this->_municipalSummary($objRequest->user(), $dtmMonth, $this->_establishmentRows($objRequest->user(), $dtmMonth)),
+            'listQuery' => $this->_manualListQuery($objRequest),
+            'nextListing' => $this->_nextPaperListing($objRequest->user(), $dtmMonth, $listing),
         ]);
     }
 
@@ -439,11 +538,16 @@ class MonthlyReportsController extends LguController
         $this->_authorizeManualEntryListing($objRequest, $listing);
 
         $arrData = $objRequest->validate([
-            'period_month' => ['required', 'date_format:Y-m'],
+            'period_month' => ['required', 'date_format:Y-m', function (string $strAttribute, mixed $mixValue, \Closure $fnFail) {
+                // "Y-m" strings compare in calendar order.
+                if (is_string($mixValue) && $mixValue > CarbonImmutable::now()->format('Y-m')) {
+                    $fnFail('A paper report cannot be created or saved for a future month.');
+                }
+            }],
             'intent' => ['nullable', 'in:draft,preview'],
             ManualReportForm::TOTAL_FIELD => ManualReportForm::totalRules(),
             ...ManualReportForm::rules(),
-        ]);
+        ], [], ManualReportForm::attributeNames());
 
         $dtmMonth = CarbonImmutable::createFromFormat('Y-m', $arrData['period_month'])->startOfMonth();
 
@@ -509,11 +613,11 @@ class MonthlyReportsController extends LguController
         }
 
         if (($arrData['intent'] ?? 'draft') === 'preview') {
-            return redirect()->route('lgu.monthlyReports.show', ['monthlyArrivalReport' => $objReport, 'view' => 'a4'])
+            return redirect()->route('lgu.monthlyReports.show', ['monthlyArrivalReport' => $objReport, 'view' => 'a4', ...$this->_manualListQuery($objRequest)])
                 ->with('toast', 'Draft saved. Check the preview against the paper report, then submit.');
         }
 
-        return redirect()->route('lgu.monthlyReports.manualEntry', ['listing' => $listing, 'period' => $dtmMonth->format('Y-m')])
+        return redirect()->route('lgu.monthlyReports.manualEntry', ['listing' => $listing, 'period' => $dtmMonth->format('Y-m'), ...$this->_manualListQuery($objRequest)])
             ->with('toast', "Draft saved for {$listing->lst_name}, {$dtmMonth->format('F Y')}.");
     }
 
@@ -554,7 +658,7 @@ class MonthlyReportsController extends LguController
             $monthlyArrivalReport->lst_id,
         );
 
-        return redirect()->route('lgu.monthlyReports.show', $monthlyArrivalReport)
+        return redirect()->route('lgu.monthlyReports.show', $this->_reportParameters($request, $monthlyArrivalReport))
             ->with('toast', 'Report submitted. Review and verify it once you have checked it against the paper report.');
     } // end submit
 
@@ -584,7 +688,7 @@ class MonthlyReportsController extends LguController
             OperationLogger::diff($arrBefore, $monthlyArrivalReport),
         );
 
-        return redirect()->route('lgu.monthlyReports.show', $monthlyArrivalReport);
+        return redirect()->route('lgu.monthlyReports.show', $this->_reportParameters($request, $monthlyArrivalReport));
     } // end startReview
 
     /**
@@ -683,7 +787,7 @@ class MonthlyReportsController extends LguController
             );
         }
 
-        return redirect()->route('lgu.monthlyReports.show', $monthlyArrivalReport)
+        return redirect()->route('lgu.monthlyReports.show', $this->_reportParameters($request, $monthlyArrivalReport))
             ->with('toast', 'Report returned to the establishment for correction.');
     } // end returnForCorrection
 
@@ -712,6 +816,12 @@ class MonthlyReportsController extends LguController
 
         return $this->renderLgu($objRequest, 'lgu.monthly-reports.show', 'reports.monthly', 'Monthly Report', [
             'report' => $monthlyArrivalReport,
+            'show' => $this->_showFilter($objRequest),
+            'nextReport' => $this->_nextReportToReview($objRequest->user(), $monthlyArrivalReport),
+            'listQuery' => $this->_manualListQuery($objRequest),
+            'nextListing' => $monthlyArrivalReport->mar_submission_source === ReportSubmissionSource::ManualPaper
+                ? $this->_nextPaperListing($objRequest->user(), CarbonImmutable::parse($monthlyArrivalReport->mar_period_month), $monthlyArrivalReport->listing)
+                : null,
             'locked' => ! $objRequest->user()->can('update', $monthlyArrivalReport),
             'history' => $this->reportHistory($monthlyArrivalReport),
             'originBreakdown' => $monthlyArrivalReport->originBreakdown(),
@@ -740,6 +850,7 @@ class MonthlyReportsController extends LguController
 
         return $this->renderLgu($objRequest, 'lgu.monthly-reports.edit', 'reports.monthly', 'Correct Report', [
             'report' => $monthlyArrivalReport,
+            'show' => $this->_showFilter($objRequest),
             'fieldGroups' => ManualReportForm::groups(),
         ]);
     }
@@ -763,7 +874,7 @@ class MonthlyReportsController extends LguController
             ManualReportForm::TOTAL_FIELD => ManualReportForm::totalRules(),
             ...ManualReportForm::rules(),
             'reason' => ['required', 'string', 'max:2000'],
-        ]);
+        ], [], ManualReportForm::attributeNames());
 
         // A breakdown may be partial (the rest is Not Specified) but never
         // larger than the reported total — the same rule as Manual Entry.
@@ -797,7 +908,7 @@ class MonthlyReportsController extends LguController
             $arrData['reason'],
         );
 
-        return redirect()->route('lgu.monthlyReports.show', $monthlyArrivalReport)
+        return redirect()->route('lgu.monthlyReports.show', $this->_reportParameters($objRequest, $monthlyArrivalReport))
             ->with('toast', $blnWasVerified ? 'Report corrected — re-verify before consolidating again.' : 'Report corrected.');
     }
 
@@ -837,8 +948,8 @@ class MonthlyReportsController extends LguController
             Notifier::toEstablishment(
                 $monthlyArrivalReport->listing,
                 'monthly-report-verified',
-                "Your {$monthlyArrivalReport->mar_period_month->format('F Y')} monthly report was verified by your LGU and is being sent to the PTO.",
-                route('establishment.arrivals.monthly'),
+                "Your {$monthlyArrivalReport->mar_period_month->format('F Y')} monthly report was verified by your LGU. It will be part of the municipal report your LGU sends to the PTO.",
+                route('establishment.arrivals.monthly.show', $monthlyArrivalReport),
                 'ti-circle-check',
             );
         }
@@ -969,6 +1080,121 @@ class MonthlyReportsController extends LguController
         return redirect()->route('lgu.monthlyReports.municipal.show', $dtmMonth->format('Y-m'))
             ->with('toast', "{$dtmMonth->format('F Y')} municipal report submitted to PTO.");
     }
+
+    private function _showFilter(Request $objRequest): ?string
+    {
+        $strShow = $objRequest->query('show');
+
+        return in_array($strShow, self::SHOW_FILTERS, true) ? $strShow : null;
+    } // end _showFilter
+
+    /**
+     * @return array<string, mixed> Route parameters for one report, with the list filter.
+     */
+    private function _reportParameters(Request $objRequest, MonthlyArrivalReport $objReport): array
+    {
+        return ['monthlyArrivalReport' => $objReport, 'show' => $this->_showFilter($objRequest), ...$this->_manualListQuery($objRequest)];
+    } // end _reportParameters
+
+    /**
+     * Read-only: the next report of the same month in this LGU's
+     * municipality still awaiting its decision — unopened (Submitted) ones
+     * first, then those already For Review. Within each, by establishment
+     * name, wrapping round to the first; NULL when none is waiting.
+     */
+    private function _nextReportToReview(User $objUser, MonthlyArrivalReport $objCurrent): ?MonthlyArrivalReport
+    {
+        $objWaiting = MonthlyArrivalReport::query()
+            ->visibleTo($objUser)
+            ->forPeriod(CarbonImmutable::parse($objCurrent->mar_period_month))
+            ->whereIn('mar_status', MonthlyReportStatus::awaitingReview())
+            ->whereKeyNot($objCurrent->mar_id)
+            ->with('listing')
+            ->get()
+            ->sortBy(fn (MonthlyArrivalReport $objReport) => mb_strtolower((string) $objReport->listing?->lst_name))
+            ->values();
+
+        [$objUnopened, $objOpened] = $objWaiting->partition(fn (MonthlyArrivalReport $objReport) => $objReport->mar_status === MonthlyReportStatus::Submitted);
+        $objCandidates = $objUnopened->isNotEmpty() ? $objUnopened : $objOpened;
+        $strCurrentName = mb_strtolower((string) $objCurrent->listing?->lst_name);
+
+        return $objCandidates->first(fn (MonthlyArrivalReport $objReport) => mb_strtolower((string) $objReport->listing?->lst_name) > $strCurrentName)
+            ?? $objCandidates->first();
+    } // end _nextReportToReview
+
+    /**
+     * The list pages' reporting month: ?period=Y-m, else last month (the one
+     * due).
+     */
+    private function _listPeriod(Request $objRequest): CarbonImmutable
+    {
+        $strPeriod = $objRequest->query('period');
+
+        return is_string($strPeriod) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $strPeriod) === 1
+            ? $this->resolvePeriod($objRequest)
+            : CarbonImmutable::now()->subMonthNoOverflow()->startOfMonth();
+    } // end _listPeriod
+
+    /**
+     * The recent months, plus the viewed one however old.
+     *
+     * @return Collection<int, CarbonImmutable>
+     */
+    private function _monthOptionsWith(CarbonImmutable $dtMonth): Collection
+    {
+        return $this->recentMonthOptions()
+            ->push($dtMonth)
+            ->unique(fn (CarbonImmutable $dtOption) => $dtOption->format('Y-m'))
+            ->sortByDesc(fn (CarbonImmutable $dtOption) => $dtOption->format('Y-m'))
+            ->values();
+    } // end _monthOptionsWith
+
+    private function _isFutureMonth(CarbonImmutable $dtMonth): bool
+    {
+        return $dtMonth->greaterThan(CarbonImmutable::now()->startOfMonth());
+    } // end _isFutureMonth
+
+    /**
+     * The Manual Entry list's filter and search, to carry between its pages.
+     *
+     * @return array{list?: string, q?: string}
+     */
+    private function _manualListQuery(Request $objRequest): array
+    {
+        $strList = $objRequest->query('list');
+        $strSearch = $objRequest->query('q');
+
+        return array_filter([
+            'list' => in_array($strList, self::MANUAL_LIST_FILTERS, true) ? $strList : null,
+            'q' => is_string($strSearch) ? mb_substr(trim($strSearch), 0, 100) : null,
+        ], fn (?string $strValue) => $strValue !== null && $strValue !== '');
+    } // end _manualListQuery
+
+    /**
+     * Read-only: the next Manual/Paper establishment of this LGU with no
+     * report at all for the month, by name after the current one, wrapping
+     * round; NULL when none is left or the month hasn't started.
+     */
+    private function _nextPaperListing(User $objUser, CarbonImmutable $dtMonth, Listing $objCurrent): ?Listing
+    {
+        if ($this->_isFutureMonth($dtMonth)) {
+            return null;
+        }
+
+        $objWaiting = $this->_establishmentRows($objUser, $dtMonth)
+            ->filter(fn (array $arrRow) => ! $arrRow['listing']->reportingMethod()->isOnline()
+                && $arrRow['listing']->lst_category !== 'destinations'
+                && $arrRow['report'] === null
+                && ! $arrRow['draftInProgress']
+                && $arrRow['listing']->lst_id !== $objCurrent->lst_id)
+            ->pluck('listing')
+            ->sortBy(fn (Listing $objListing) => mb_strtolower($objListing->lst_name))
+            ->values();
+        $strCurrentName = mb_strtolower($objCurrent->lst_name);
+
+        return $objWaiting->first(fn (Listing $objListing) => mb_strtolower($objListing->lst_name) > $strCurrentName)
+            ?? $objWaiting->first();
+    } // end _nextPaperListing
 
     /**
      * Manual Entry is for the LGU's own establishments only: another

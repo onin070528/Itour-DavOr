@@ -18,10 +18,9 @@ use App\Models\User;
  * Every role's sidebar is built from the same section vocabulary — Main,
  * Work, Reports, Feedback, Management, Administration — in that fixed
  * order; a role that has nothing for a section simply never adds to it, and
- * sections() drops any section left empty. Photos and the old, separate
- * "Photo Approvals" page are one nav item now: its badge is the count of
- * establishments waiting for THIS user's decision (0 shows no badge), and
- * the page itself carries an "All photos" / "Waiting for approval" tab.
+ * sections() drops any section left empty. The photo badge is the count of
+ * establishments waiting for THIS user's photo decision (0 shows no badge):
+ * on Tourism Directory for both the PTO and the LGU.
  */
 class DashboardNavigation
 {
@@ -56,14 +55,15 @@ class DashboardNavigation
                 $item('dashboard', 'ti-layout-dashboard', 'Dashboard', 'pto.dashboard'),
             ],
             'Work' => [
-                $item('directory', 'ti-list-details', 'Tourism Directory', 'pto.directory.index'),
-                $item('images.index', 'ti-camera', 'Photos', 'pto.images.index', $intImageApprovalCount ?: null),
+                // The PTO reaches photos from the directory; /pto/images stays as an unlisted fallback.
+                $item('directory', 'ti-list-details', 'Tourism Directory', 'pto.directory.index', $intImageApprovalCount ?: null),
                 $item('hotlines', 'ti-phone', 'Hotlines', 'pto.hotlines.index'),
                 $item('announcements', 'ti-speakerphone', 'Announcements', 'pto.announcements.index'),
             ],
             'Reports' => [
                 $item('municipalReports', 'ti-clipboard-check', 'LGU Submissions', 'pto.municipalReports.index'),
                 $item('monthlyReports', 'ti-calendar-event', 'Provincial Reports', 'pto.monthlyReports.index'),
+                $item('officialReports', 'ti-file-certificate', 'Official DOT Reports', 'pto.monthlyReports.officialReports'),
             ],
             'Feedback' => [
                 $item('feedback', 'ti-message-2', 'Feedback & Analytics', 'pto.feedback.index'),
@@ -71,9 +71,9 @@ class DashboardNavigation
             'Management' => [
                 $item('users', 'ti-users-group', 'Users', 'pto.users'),
             ],
+            // Settings is in the account menu (top right), like the other roles.
             'Administration' => [
                 $item('auditLogs', 'ti-shield-check', 'Audit Logs', 'pto.auditLogs'),
-                $item('settings', 'ti-settings', 'Settings', 'pto.settings'),
             ],
         ];
     }
@@ -94,8 +94,7 @@ class DashboardNavigation
                 $group('directory', 'ti-list-details', 'Tourism Directory', [
                     $item('directory.destinations', 'ti-map-pin', 'Destinations', 'lgu.directory.destinations'),
                     $item('directory.establishments', 'ti-building-store', 'Establishments', 'lgu.directory.establishments'),
-                ]),
-                $item('images.index', 'ti-camera', 'Photos', 'lgu.images.index', $intImageApprovalCount ?: null),
+                ], $intImageApprovalCount ?: null),
             ],
             'Management' => [
                 // Renamed from "Establishment Accounts" — the route (lgu.users) is
@@ -103,7 +102,10 @@ class DashboardNavigation
                 $item('users', 'ti-users-group', 'Accounts', 'lgu.users'),
             ],
             'Reports' => [
-                $item('monthlyReports', 'ti-calendar-event', 'Monthly Reports', 'lgu.monthlyReports.index'),
+                $item('reports.monthly', 'ti-calendar-event', 'Establishment Submissions', 'lgu.monthlyReports.index'),
+                $item('reports.manualEntry', 'ti-file-pencil', 'Manual Entry', 'lgu.monthlyReports.manualEntry.index'),
+                $item('reports.municipal', 'ti-chart-bar', 'Municipal Reports', 'lgu.monthlyReports.municipal'),
+                $item('reports.officialReports', 'ti-file-certificate', 'Official DOT Reports', 'lgu.monthlyReports.officialReports'),
             ],
             'Feedback' => [
                 $group('feedback', 'ti-message-2', 'Tourist Feedback', [
@@ -142,14 +144,15 @@ class DashboardNavigation
                 // establishment's own details (and, since the Profile/
                 // Photos merge, its own photos) — kept reachable here.
                 $item('establishment.profile', 'ti-info-circle', 'Establishment Profile', 'establishment.profile'),
-                $group('arrivals', 'ti-users', 'Arrival Recording', [
+                $group('arrivals', 'ti-users', 'Arrival Management', [
                     $item('arrivals.record', 'ti-send', 'Record Arrival', 'establishment.arrivals.record'),
                     $item('arrivals.index', 'ti-list-details', 'Arrival Records', 'establishment.arrivals.index'),
                 ]),
                 $item('establishment.qr', 'ti-qrcode', 'QR Codes', 'establishment.qr'),
             ],
             'Reports' => [
-                $item('arrivals.monthly', 'ti-calendar-event', 'Monthly Reports', 'establishment.arrivals.monthly'),
+                $item('reports.monthly', 'ti-calendar-event', 'Monthly Reports', 'establishment.arrivals.monthly'),
+                $item('reports.officialReports', 'ti-file-certificate', 'Official DOT Reports', 'establishment.arrivals.officialReports'),
             ],
             'Feedback' => [
                 $group('feedback', 'ti-message-2', 'Feedback & Reviews', [
@@ -201,15 +204,16 @@ class DashboardNavigation
     }
 
     /**
-     * @return \Closure(string, string, string, array): array<string, mixed>
+     * @return \Closure(string, string, string, array, ?int=): array<string, mixed>
      */
     private static function _groupBuilder(string $strActive): \Closure
     {
-        return fn (string $strKey, string $strIcon, string $strLabel, array $arrChildren) => [
+        return fn (string $strKey, string $strIcon, string $strLabel, array $arrChildren, ?int $intBadge = null) => [
             'key' => $strKey,
             'icon' => $strIcon,
             'label' => $strLabel,
             'children' => $arrChildren,
+            'badge' => $intBadge,
             'active' => $strActive === $strKey || str_starts_with($strActive, "{$strKey}."),
         ];
     }

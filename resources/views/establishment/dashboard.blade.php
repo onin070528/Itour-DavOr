@@ -21,16 +21,7 @@
     <x-dashboard.page-header
         title="{{ $strHeadingName }}"
         description="{{ $strAddress ?? 'How your establishment is performing on iTOUR.' }}"
-    >
-        <x-slot:actions>
-            @if ($blnRecordsArrivals)
-            <a href="{{ route('establishment.arrivals.record') }}" class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">
-                <i class="ti ti-send" aria-hidden="true"></i>
-                Record Tourist Arrival
-            </a>
-            @endif
-        </x-slot:actions>
-    </x-dashboard.page-header>
+    />
 
     @if ($objListing?->isDotAccredited())
         <div class="mt-3">

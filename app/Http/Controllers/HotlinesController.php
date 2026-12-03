@@ -17,8 +17,7 @@ class HotlinesController extends Controller
 {
     /**
      * Province-wide emergency hotlines, grouped by agency type — PTO-
-     * managed only (see Pto\HotlinesController). Cached offline by the
-     * service worker configured in vite.config.js (VitePWA).
+     * managed only (see Pto\HotlinesController).
      */
     public function index(): View
     {

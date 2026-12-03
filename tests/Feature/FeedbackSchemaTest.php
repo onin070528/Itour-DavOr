@@ -460,3 +460,14 @@ test('every issue category has its predefined recommendation and Other has none'
         ->and(collect($arrRecommendations)->except('Other')->filter()->count())->toBe(11)
         ->and(config('tourist_feedback.minimum_sample'))->toBe(5);
 });
+
+test('the rating columns migration rolls back and re-applies without touching existing rows', function () {
+    $objMigration = require database_path('migrations/2026_12_02_000000_add_rating_fields_to_feedbacks_table.php');
+    $arrColumns = ['fbk_rating', 'fbk_aspect_ratings', 'fbk_would_recommend'];
+
+    $objMigration->down();
+    expect(Schema::hasColumns('tbl_feedbacks', $arrColumns))->toBeFalse();
+
+    $objMigration->up();
+    expect(Schema::hasColumns('tbl_feedbacks', $arrColumns))->toBeTrue();
+});

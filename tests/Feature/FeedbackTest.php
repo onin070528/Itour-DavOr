@@ -9,6 +9,7 @@
  */
 
 use App\Enums\UserRole;
+use App\Models\Feedback;
 use App\Models\Listing;
 use App\Models\Municipality;
 use App\Models\QrFeedback;
@@ -39,30 +40,14 @@ function feedbackLguFixture(Listing $objListing): User
     ]);
 }
 
-test('a tourist can leave feedback on a public listing and its sentiment is stored', function () {
+test('the old listing feedback address saves nothing and sends the tourist to the one feedback form', function () {
     $objListing = feedbackListingFixture();
 
-    test()->post(route('listings.feedback.store', $objListing), [
-        'rating' => 5,
-        'comment' => 'Amazing place, the staff were very friendly.',
-        'name' => 'Ana',
-    ])->assertRedirect()->assertSessionHasNoErrors();
+    test()->post(route('listings.feedback.store', $objListing), ['rating' => 5, 'comment' => 'Amazing place'])
+        ->assertRedirect(route('feedback.create', ['listing' => $objListing->lst_slug]));
 
-    $objFeedback = QrFeedback::query()->firstOrFail();
-
-    expect($objFeedback->lst_id)->toBe($objListing->lst_id)
-        ->and($objFeedback->fbk_sentiment)->toBe('Positive')
-        ->and($objFeedback->fbk_language)->toBe('English')
-        ->and($objFeedback->fbk_name)->toBe('Ana');
-});
-
-test('feedback needs a rating and a comment', function () {
-    $objListing = feedbackListingFixture();
-
-    test()->post(route('listings.feedback.store', $objListing), ['comment' => 'ok'])
-        ->assertSessionHasErrors(['rating', 'comment']);
-
-    expect(QrFeedback::query()->count())->toBe(0);
+    expect(QrFeedback::query()->count())->toBe(0)
+        ->and(Feedback::query()->count())->toBe(0);
 });
 
 test('feedback cannot be left on a listing that is not public', function () {
@@ -72,13 +57,13 @@ test('feedback cannot be left on a listing that is not public', function () {
         ->assertNotFound();
 });
 
-test('the public listing page shows the feedback form', function () {
+test('the public listing page links to the feedback form and has no inline form', function () {
     $objListing = feedbackListingFixture();
 
     test()->get(route('listings.show', $objListing))
         ->assertOk()
-        ->assertSee('Share your experience')
-        ->assertSee(route('listings.feedback.store', $objListing), false);
+        ->assertSee(route('feedback.create', ['listing' => $objListing->lst_slug]), false)
+        ->assertDontSee(route('listings.feedback.store', $objListing), false);
 });
 
 test("the LGU feedback pages show only its own municipality's feedback with the analyzed sentiment", function () {

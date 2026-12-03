@@ -23,7 +23,7 @@
             <dd class="mt-1"><x-dashboard.status-badge :tone="$report->mar_status->badgeTone()">{{ $report->mar_status->label() }}</x-dashboard.status-badge></dd>
         </div>
         <div>
-            <dt class="text-xs font-semibold text-sand-500 uppercase">Tourist Arrivals</dt>
+            <dt class="text-xs font-semibold text-sand-500 uppercase">Total Visitors</dt>
             <dd class="mt-1 text-lg font-bold text-sand-900">{{ number_format($report->mar_total_visitors) }}</dd>
         </div>
         <div>
@@ -52,7 +52,7 @@
 
     <x-slot:footer>
         <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Close</button>
-        <a href="{{ route('lgu.monthlyReports.show', [$report, 'view' => 'a4']) }}" class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Report Preview</a>
-        <a href="{{ route('lgu.monthlyReports.show', $report) }}" class="rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">Open Full Report</a>
+        <a href="{{ route('lgu.monthlyReports.show', ['monthlyArrivalReport' => $report, 'view' => 'a4', 'show' => $show ?? null]) }}" class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Report Preview</a>
+        <a href="{{ route('lgu.monthlyReports.show', ['monthlyArrivalReport' => $report, 'show' => $show ?? null]) }}" class="rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">Open Full Report</a>
     </x-slot:footer>
 </x-dashboard.modal>

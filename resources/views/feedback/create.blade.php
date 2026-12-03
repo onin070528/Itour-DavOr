@@ -10,7 +10,6 @@
 @php
     $strSelectedSlug = old('listing', $selectedListing?->lst_slug);
     $intMaxLength = (int) config('tourist_feedback.feedback_max_length');
-    $intMinLength = (int) config('tourist_feedback.feedback_min_length');
 @endphp
 
 <x-layouts.public title="Share Your Experience" description="Tell the Davao Oriental tourism offices about your visit." robots="noindex, nofollow">
@@ -70,6 +69,56 @@
             </div>
             @endif
 
+            <fieldset>
+                <legend class="form-label">Your rating <span class="text-danger">*</span></legend>
+                <div class="flex flex-wrap gap-2">
+                    @foreach ([1 => 'Poor', 2 => 'Fair', 3 => 'Good', 4 => 'Very good', 5 => 'Excellent'] as $intStars => $strRatingLabel)
+                        <label class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-sand-300 px-3 py-2 text-sm text-sand-800 has-[:checked]:border-primary-700 has-[:checked]:bg-primary-100 has-[:checked]:font-semibold">
+                            <input type="radio" name="rating" value="{{ $intStars }}" required @checked((int) old('rating') === $intStars)>
+                            {{ $intStars }} <i class="ti ti-star text-accent-500" aria-hidden="true"></i> {{ $strRatingLabel }}
+                        </label>
+                    @endforeach
+                </div>
+                @error('rating')
+                    <p class="form-error">{{ $message }}</p>
+                @enderror
+            </fieldset>
+
+            <fieldset>
+                <legend class="form-label">Rate each aspect <span class="font-normal text-sand-500">(optional, 1 = Poor, 5 = Excellent)</span></legend>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    @foreach (config('tourist_feedback.rating_aspects') as $strKey => $strAspect)
+                        <div>
+                            <label for="feedback-aspect-{{ $strKey }}" class="mb-1 block text-xs text-sand-700">{{ $strAspect }}</label>
+                            <select id="feedback-aspect-{{ $strKey }}" name="aspects[{{ $strKey }}]" class="form-input">
+                                <option value="">Not rated</option>
+                                @foreach (range(1, 5) as $intScore)
+                                    <option value="{{ $intScore }}" @selected((int) old("aspects.$strKey") === $intScore)>{{ $intScore }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endforeach
+                </div>
+                @error('aspects.*')
+                    <p class="form-error">{{ $message }}</p>
+                @enderror
+            </fieldset>
+
+            <fieldset>
+                <legend class="form-label">Would you recommend this place? <span class="font-normal text-sand-500">(optional)</span></legend>
+                <div class="flex gap-4 text-sm text-sand-800">
+                    @foreach (['1' => 'Yes', '0' => 'No'] as $strValue => $strAnswer)
+                        <label class="flex items-center gap-1.5">
+                            <input type="radio" name="would_recommend" value="{{ $strValue }}" @checked(old('would_recommend') === (string) $strValue)>
+                            {{ $strAnswer }}
+                        </label>
+                    @endforeach
+                </div>
+                @error('would_recommend')
+                    <p class="form-error">{{ $message }}</p>
+                @enderror
+            </fieldset>
+
             <div>
                 <label for="feedback-text" class="form-label">Your feedback <span class="text-danger">*</span></label>
                 <textarea
@@ -77,15 +126,14 @@
                     name="feedback"
                     rows="6"
                     required
-                    minlength="{{ $intMinLength }}"
                     maxlength="{{ $intMaxLength }}"
                     data-feedback-text
                     class="form-input"
                     placeholder="What did you enjoy? What could be better?"
                 >{{ old('feedback') }}</textarea>
                 <div class="flex items-start justify-between gap-3">
-                    <p class="form-hint">At least {{ $intMinLength }} characters. Please don't include phone numbers, emails, or other personal details.</p>
-                    <p class="form-hint shrink-0 tabular-nums" aria-live="polite"><span data-feedback-count>{{ mb_strlen((string) old('feedback')) }}</span>/{{ $intMaxLength }}</p>
+                    <p class="form-hint">Please share your feedback. Avoid including personal information such as phone numbers, email addresses, or home addresses.</p>
+                    <p class="form-hint shrink-0 tabular-nums" aria-live="polite"><span data-feedback-count>{{ mb_strlen((string) old('feedback')) }}</span> / {{ $intMaxLength }}</p>
                 </div>
                 @error('feedback')
                     <p class="form-error">{{ $message }}</p>

@@ -22,8 +22,10 @@ use App\Mail\WelcomeAccountCreated;
 use App\Models\Category;
 use App\Models\Listing;
 use App\Models\User;
+use App\Rules\ContactNumber;
 use App\Services\UserAccountProvisioner;
 use App\Support\BusinessHours;
+use App\Support\ContactNumber as ContactNumberFormat;
 use App\Support\OperationLogger;
 use App\Support\TourismCatalog;
 use Illuminate\Http\JsonResponse;
@@ -163,15 +165,19 @@ class UsersController extends LguController
      * automatic send failed — same pattern as Pto\UsersController's
      * equivalent, scoped to the LGU's own municipality.
      */
-    public function resendWelcomeEmail(Request $objRequest): JsonResponse
+    public function resendWelcomeEmail(Request $objRequest, UserAccountProvisioner $objProvisioner): JsonResponse
     {
         $arrData = $objRequest->validate([
             'user_id' => ['required', 'integer', 'exists:tbl_users,usr_id'],
-            'passphrase' => ['required', 'string'],
+            'passphrase' => ['required', 'string', 'max:255'],
         ]);
 
         $objUser = User::query()->findOrFail($arrData['user_id']);
         abort_unless($objRequest->user()->can('view', $objUser), 403);
+
+        if (! $objProvisioner->isWelcomeEmailResendable($objUser, $arrData['passphrase'])) {
+            return response()->json(['sent' => false, 'message' => 'This welcome email can no longer be sent.'], 422);
+        }
 
         try {
             Mail::to($objUser->usr_email)->send(new WelcomeAccountCreated($objUser, $arrData['passphrase']));
@@ -230,13 +236,15 @@ class UsersController extends LguController
      */
     private function validatedEstablishmentFields(Request $objRequest, Unique $objUniqueEmail, bool $blnDestination = false): array
     {
+        $objRequest->merge(['contactPhone' => ContactNumberFormat::normalize($objRequest->input('contactPhone'))]);
+
         $arrData = $objRequest->validate([
             'name' => ['required', 'string', 'max:255'],
             // A destination's category is fixed, never taken from the form.
             'category' => $blnDestination ? ['nullable'] : ['required', 'string', Rule::in(array_column($this->establishmentCategories(), 'slug'))],
             'barangay' => ['required', 'string', Rule::in(TourismCatalog::barangaysFor($objRequest->user()->usr_organization_subtitle))],
             'ownerName' => ['required', 'string', 'max:255'],
-            'contactPhone' => ['required', 'string', 'max:50'],
+            'contactPhone' => ['required', 'string', new ContactNumber],
             'email' => ['required', 'email', 'max:255', $objUniqueEmail],
             ...BusinessHours::validationRules($objRequest),
             'website' => ['nullable', 'url', 'max:255'],

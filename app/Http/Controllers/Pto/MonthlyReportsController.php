@@ -56,8 +56,21 @@ class MonthlyReportsController extends PtoController
     public function index(Request $objRequest): View
     {
         $arrYearOptions = TourismAnalytics::scopedYearOptions(null);
-        $intYear = in_array((int) $objRequest->query('year'), $arrYearOptions, true) ? (int) $objRequest->query('year') : CarbonImmutable::now()->year;
-        $strTab = in_array($objRequest->query('tab'), ['records', 'statistics'], true) ? $objRequest->query('tab') : 'overview';
+
+        // A link from another page may ask for one month (?period=Y-m): that
+        // year's Monthly Records, with the month opened. Display only.
+        $strPeriod = $objRequest->query('period');
+        $dtSelected = is_string($strPeriod) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $strPeriod) === 1
+            ? CarbonImmutable::createFromFormat('!Y-m', $strPeriod)
+            : null;
+        $blnIsSelectable = $dtSelected !== null
+            && in_array($dtSelected->year, $arrYearOptions, true)
+            && ! $dtSelected->greaterThan(CarbonImmutable::now()->startOfMonth());
+        $dtSelected = $blnIsSelectable ? $dtSelected : null;
+
+        $intRequestedYear = $dtSelected?->year ?? (int) $objRequest->query('year');
+        $intYear = in_array($intRequestedYear, $arrYearOptions, true) ? $intRequestedYear : CarbonImmutable::now()->year;
+        $strTab = in_array($objRequest->query('tab'), ['records', 'statistics'], true) ? $objRequest->query('tab') : ($dtSelected ? 'records' : 'overview');
 
         $objMunicipalities = Municipality::query()->orderBy('mun_name')->get();
         $intMunicipalityCount = $objMunicipalities->count();
@@ -128,6 +141,8 @@ class MonthlyReportsController extends PtoController
             'year' => $intYear,
             'yearOptions' => $arrYearOptions,
             'activeTab' => $strTab,
+            'selectedMonth' => $dtSelected,
+            'selectedMunicipalityId' => $dtSelected ? (int) $objRequest->query('municipality_id') : null,
             'months' => $objMonths,
             'municipalityCount' => $intMunicipalityCount,
             'overview' => [
@@ -275,7 +290,7 @@ class MonthlyReportsController extends PtoController
             ->map(fn (int $intIndex) => CarbonImmutable::now()->subMonthsNoOverflow($intIndex)->startOfMonth())
             ->mapWithKeys(fn (CarbonImmutable $dtmOption) => [$dtmOption->format('Y-m') => $dtmOption->format('F Y')]);
 
-        return $this->renderPto($objRequest, 'pto.monthly-reports.official-reports', 'monthlyReports', 'Official DOT Reports', [
+        return $this->renderPto($objRequest, 'pto.monthly-reports.official-reports', 'officialReports', 'Official DOT Reports', [
             'periodOptions' => $objPeriodOptions->all(),
             'period' => $strPeriod,
             'reportStatus' => [

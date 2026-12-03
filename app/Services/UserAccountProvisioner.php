@@ -17,6 +17,7 @@ use App\Mail\WelcomeAccountCreated;
 use App\Models\User;
 use App\Support\PassphraseGenerator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -79,6 +80,16 @@ class UserAccountProvisioner
         event(new UserAccountCreated($objActor, $objUser));
 
         return $this->_sendWelcomeEmail($objUser, $strPassphrase);
+    }
+
+    /**
+     * A welcome email may be resent only while the account still has to
+     * change its temporary password, and only with that exact password —
+     * never with other text supplied by the browser.
+     */
+    public function isWelcomeEmailResendable(User $objUser, string $strPassphrase): bool
+    {
+        return $objUser->mustChangePassword() && Hash::check($strPassphrase, $objUser->usr_password);
     }
 
     /**

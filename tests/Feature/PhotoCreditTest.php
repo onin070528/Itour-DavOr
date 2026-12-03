@@ -16,9 +16,14 @@ use App\Models\User;
 use App\Support\PhotoCredit;
 
 test('the landing page shows hero credits for sourced slides only and the footer line with its link', function () {
-    $this->get('/')
-        ->assertOk()
-        ->assertSee('data-hero-credit="1"', false)
+    $objResponse = $this->get('/')->assertOk();
+
+    // Slide A (hero-dahican-sunrise) is our own photo and has no badge.
+    foreach (range(1, 4) as $intSlide) {
+        $objResponse->assertSee('data-hero-credit="'.$intSlide.'"', false);
+    }
+
+    $objResponse
         ->assertDontSee('data-hero-credit="0"', false)
         ->assertSee('data-photo-attribution', false)
         ->assertSee('Pending approval for use.')

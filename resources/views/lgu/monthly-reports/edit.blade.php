@@ -5,17 +5,11 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], ['Establishment Submissions', route('lgu.monthlyReports.index', ['period' => $report->mar_period_month->format('Y-m'), 'show' => $show])], [$report->listing->lst_name.' — '.$report->mar_period_month->format('F Y'), route('lgu.monthlyReports.show', ['monthlyArrivalReport' => $report, 'show' => $show])], ['Correct Report', null]]">
     <x-dashboard.page-header
         :title="'Correct Report — '.$report->listing->lst_name"
         :description="$report->mar_period_month->format('F Y').' — adjust the encoded totals and record why.'"
     >
-        <x-slot:actions>
-            <a href="{{ route('lgu.monthlyReports.show', $report) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
-                <i class="ti ti-arrow-left" aria-hidden="true"></i>
-                Back to Report
-            </a>
-        </x-slot:actions>
     </x-dashboard.page-header>
 
     @if ($report->mar_status->value === 'Verified')
@@ -25,7 +19,7 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('lgu.monthlyReports.update', $report) }}" class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5" data-manual-entry-form>
+    <form method="POST" action="{{ route('lgu.monthlyReports.update', ['monthlyArrivalReport' => $report, 'show' => $show]) }}" class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5" data-manual-entry-form>
         @csrf
         @method('PUT')
         @include('lgu.monthly-reports.partials.error-summary')

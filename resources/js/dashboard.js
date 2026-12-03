@@ -6,11 +6,13 @@
  * renderer. Everything here is generic and driven by data-* markers so
  * individual pages only need to add markup, not JS.
  */
+import { initContactNumberInputs } from './contact_number';
 import { initEstablishmentPhotoPreviews } from './establishment_form';
 import { initEstablishmentTypeSelects, isTourGuideTypeSelected, syncEstablishmentTypeOptions } from './establishment_type_select';
 import { initLocationPickers } from './location_picker';
 import { initManualEntryForms } from './manual_entry_form';
 import { initAutoSubmitSelects } from './report_filters';
+import { ensureMapbox } from './mapbox_loader';
 
 document.addEventListener('DOMContentLoaded', () => {
     initSidebarSubmenus();
@@ -23,6 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initDropdowns();
     initTrendCharts();
     initConfirmActions();
+    initSubmitOnce();
     initToastTriggers();
     initReportGenerator();
     initFlashToast();
@@ -34,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initAutoSubmitSelects();
     initLocationPickers();
     initManualEntryForms();
+    initContactNumberInputs();
     initWalkthrough();
 });
 
@@ -58,16 +62,50 @@ function initTourismMap() {
     };
 
     const token = container.dataset.mapboxToken;
-    if (!window.mapboxgl || !token) {
-        setStatus('The map is currently unavailable — Mapbox failed to load or no token is configured.');
+    const unavailableMessage = 'The map is currently unavailable — Mapbox failed to load or no token is configured.';
+
+    if (!token) {
+        setStatus(unavailableMessage);
         return;
     }
 
-    if (!mapboxgl.supported()) {
-        setStatus("Your browser doesn't support this map (WebGL required).");
-        return;
-    }
+    // Mapbox is loaded, and the map built, the first time the Map tab is
+    // opened: the hidden container gets a size, even when it is still below
+    // the fold on a small screen. After a failed load, reopening the tab
+    // tries again.
+    let isStarting = false;
 
+    const visibility = new ResizeObserver(async () => {
+        if (isStarting || container.offsetWidth === 0) {
+            return;
+        }
+
+        isStarting = true;
+        setStatus('Loading map…');
+
+        if (!(await ensureMapbox(token))) {
+            setStatus(window.mapboxgl ? "Your browser doesn't support this map (WebGL required)." : unavailableMessage);
+            isStarting = false;
+            return;
+        }
+
+        visibility.disconnect();
+        setStatus('');
+
+        try {
+            buildTourismMap(container, dataEl, token, setStatus);
+        } catch (error) {
+            console.error('[tourism-map] the map could not be created:', error);
+            setStatus(unavailableMessage);
+        }
+    });
+    visibility.observe(container);
+}
+
+/**
+ * Builds the PTO Tourism Map in its now-visible container.
+ */
+function buildTourismMap(container, dataEl, token, setStatus) {
     const styles = {
         satellite: 'mapbox://styles/mapbox/satellite-streets-v12',
         streets: 'mapbox://styles/mapbox/streets-v12',
@@ -92,12 +130,9 @@ function initTourismMap() {
     map.addControl(new mapboxgl.ScaleControl(), 'bottom-right');
     map.on('error', (event) => console.error('[tourism-map] map error:', event?.error ?? event));
 
-    // The map is created while its tab may still be hidden (0 x 0), so it
-    // is resized whenever its container's size changes — e.g. when the Map
-    // tab is opened — instead of staying at Mapbox's fallback size.
-    if (window.ResizeObserver) {
-        new ResizeObserver(() => map.resize()).observe(container);
-    }
+    // The tab can be hidden (0 x 0) and shown again, so the map is resized
+    // whenever its container's size changes instead of keeping a stale size.
+    new ResizeObserver(() => map.resize()).observe(container);
 
     // Custom sources/terrain are dropped whenever the style changes, so
     // re-apply 3D terrain after every style load.
@@ -947,6 +982,13 @@ function initConfirmActions() {
                     }
                 }
 
+                // form.submit() fires no submit event, so a one-time form
+                // is marked here too.
+                if (ownForm.hasAttribute('data-submit-once')) {
+                    if (ownForm.dataset.submitted) return;
+                    markSubmitted(ownForm);
+                }
+
                 ownForm.submit();
 
                 return;
@@ -962,6 +1004,45 @@ function initConfirmActions() {
 
         modal.classList.remove('hidden');
         document.body.classList.add('overflow-hidden');
+    });
+}
+
+/** Marks a [data-submit-once] form as sent and disables its buttons. */
+function markSubmitted(form) {
+    form.dataset.submitted = 'true';
+    // After the current event, so the clicked button still submits.
+    window.setTimeout(() => {
+        form.querySelectorAll('button').forEach((button) => {
+            button.disabled = true;
+            button.classList.add('cursor-wait', 'opacity-60');
+        });
+    }, 0);
+}
+
+/** [data-submit-once]: a second click or Enter never sends the form twice. */
+function initSubmitOnce() {
+    const forms = document.querySelectorAll('form[data-submit-once]');
+
+    forms.forEach((form) => {
+        form.addEventListener('submit', (event) => {
+            if (form.dataset.submitted) {
+                event.preventDefault();
+                return;
+            }
+            markSubmitted(form);
+        });
+    });
+    // Returning with the browser's Back button must not leave them disabled.
+    window.addEventListener('pageshow', (event) => {
+        if (!event.persisted) return;
+        forms.forEach((form) => {
+            if (!form.dataset.submitted) return;
+            delete form.dataset.submitted;
+            form.querySelectorAll('button').forEach((button) => {
+                button.disabled = false;
+                button.classList.remove('cursor-wait', 'opacity-60');
+            });
+        });
     });
 }
 

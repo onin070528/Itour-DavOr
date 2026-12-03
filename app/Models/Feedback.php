@@ -50,6 +50,9 @@ class Feedback extends Model
     {
         return [
             'fbk_visit_date' => 'date',
+            'fbk_rating' => 'integer',
+            'fbk_aspect_ratings' => 'array',
+            'fbk_would_recommend' => 'boolean',
             'fbk_consent_at' => 'datetime',
             'fbk_status' => FeedbackAnalysisStatus::class,
             'fbk_positive_count' => 'integer',
