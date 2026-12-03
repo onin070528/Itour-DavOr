@@ -14,6 +14,7 @@
 
 namespace App\Services;
 
+use App\Models\Announcement;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -42,6 +43,41 @@ class WeatherService
      * @return ?array{updatedAt: string, defaultLocation: string, locations: array<int, array<string, mixed>>}
      */
     public function batch(): ?array
+    {
+        $arrBatch = $this->_cachedBatch();
+
+        return $arrBatch === null ? null : $this->_withAdvisoryNote($arrBatch);
+    }
+
+    /**
+     * An active advisory that affects water activities replaces every
+     * municipality's suitability note (first match, ahead of the weather
+     * rules). Applied after the cache, so it starts and ends on time.
+     *
+     * @param  array<string, mixed>  $arrBatch
+     * @return array<string, mixed>
+     */
+    private function _withAdvisoryNote(array $arrBatch): array
+    {
+        if (! Announcement::isWaterActivitySuspended()) {
+            return $arrBatch;
+        }
+
+        $strNote = (string) config('tourism_directory.weather.water_advisory_note');
+        $arrBatch['locations'] = array_map(
+            fn (array $arrLocation) => ['note' => $strNote, 'noteTone' => 'warning'] + $arrLocation,
+            $arrBatch['locations'] ?? [],
+        );
+
+        return $arrBatch;
+    }
+
+    /**
+     * The cached batch (see batch()), before any advisory is applied.
+     *
+     * @return ?array<string, mixed>
+     */
+    private function _cachedBatch(): ?array
     {
         $arrFresh = Cache::get(self::FRESH_KEY);
 

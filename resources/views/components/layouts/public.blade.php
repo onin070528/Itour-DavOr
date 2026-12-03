@@ -34,6 +34,7 @@
         @vite(['resources/css/app.css', 'resources/css/ori_launcher.css', 'resources/js/app.js', 'resources/js/storage_notice.js'])
     </head>
     <body class="flex min-h-screen flex-col bg-sand-50 text-sand-900">
+        <x-advisory-banner />
         <x-navbar />
 
         <main class="flex-1">

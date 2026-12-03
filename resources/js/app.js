@@ -3,6 +3,7 @@ import { initFindNearMe, requestCurrentPosition, requestNearbyPlaces } from './f
 import { initTouristFeedbackForm } from './tourist_feedback_form';
 import { initOriWidget } from './ori_widget';
 import { initWeatherChip } from './weather_chip';
+import { initAdvisoryBanner } from './advisory_banner';
 
 // Registers the service worker configured in vite.config.js (VitePWA) —
 // offline caching for the public Hotlines page only (see its runtimeCaching
@@ -23,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initChatbot();
     initOriWidget();
     initWeatherChip();
+    initAdvisoryBanner();
     initHeroCarousel();
     initTouristFeedbackForm();
 });

@@ -56,6 +56,8 @@
     --color-warning-bg: #f7efdc;
     --color-danger: #b8442f;
     --color-danger-bg: #f6e3df;
+    /* Darker red for text on danger-bg: 6.4:1 (WCAG AA). */
+    --color-danger-strong: #8f3323;
 
     --radius-sm: 6px;
     --radius-md: 10px;

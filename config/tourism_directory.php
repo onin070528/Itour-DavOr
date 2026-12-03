@@ -129,6 +129,9 @@ return [
         // matches wins, in this order: storm / heavy rain, strong wind, light
         // rain or drizzle, cloudy, fair and calm. Anything else shows no note.
         // Codes are WMO weather codes; wind speeds are km/h.
+        // Replaces every note while an active advisory affects water activities.
+        'water_advisory_note' => 'Water activities suspended',
+
         'notes' => [
             'storm_min_code' => 95,
             'heavy_rain_codes' => [65, 67, 82],

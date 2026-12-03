@@ -76,6 +76,8 @@ export function initWeatherChip() {
 
         find('note').textContent = strNote;
         find('note').hidden = strNote === '';
+        // The server marks an advisory note as a warning: amber text.
+        find('note').classList.toggle('text-amber-300', objLocation.noteTone === 'warning');
         find('note-separator').hidden = strNote === '';
         find('place').textContent = objLocation.shortName;
         find('sunrise').textContent = objLocation.sunrise;

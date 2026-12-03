@@ -762,8 +762,10 @@ function initEditTriggers() {
             const values = JSON.parse(trigger.dataset.editValues || '{}');
             Object.entries(values).forEach(([key, value]) => {
                 const field = form.elements.namedItem(key);
-                if (field) {
-                    field.value = value;
+                if (field && field.type === 'checkbox') {
+                    field.checked = Boolean(value);
+                } else if (field) {
+                    field.value = value ?? '';
                     field.dispatchEvent(new Event('change', { bubbles: true }));
                 }
             });
@@ -1604,3 +1606,24 @@ function initPhotoReorder() {
         });
     });
 }
+
+/**
+ * Live character counters: `[data-char-count-for="inputId"]` shows the
+ * length of that input or textarea as it is typed or filled in.
+ */
+function initCharCounters() {
+    document.querySelectorAll('[data-char-count-for]').forEach((counter) => {
+        const field = document.getElementById(counter.dataset.charCountFor);
+        if (!field) return;
+
+        const update = () => {
+            counter.textContent = String(field.value.length);
+        };
+        field.addEventListener('input', update);
+        field.addEventListener('change', update);
+        field.form?.addEventListener('reset', () => setTimeout(update));
+        update();
+    });
+}
+
+initCharCounters();

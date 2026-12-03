@@ -210,6 +210,7 @@ Route::middleware(['auth', 'role:pto_administrator'])->prefix('pto')->name('pto.
     Route::post('/settings/preferences', [PtoSettingsController::class, 'updatePreferences'])->name('settings.preferences');
     Route::put('/settings/categories/{category}/qr', [PtoSettingsController::class, 'toggleCategoryQr'])->name('settings.categories.toggleQr');
     Route::put('/settings/footer-attribution', [PtoSettingsController::class, 'updateFooterAttribution'])->name('settings.footerAttribution');
+    Route::put('/settings/about', [PtoSettingsController::class, 'updateAbout'])->name('settings.about');
 
     Route::prefix('images')->name('images.')->group(function () {
         Route::get('/', [PtoImagesController::class, 'index'])->name('index');

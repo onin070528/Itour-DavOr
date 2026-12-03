@@ -34,6 +34,7 @@ class SettingsController extends PtoController
             'preferences' => $this->notificationPreferencesFor($objRequest->user()->usr_id),
             'categories' => Category::query()->orderBy('cat_sort_order')->get(),
             'footerAttribution' => SiteSetting::valueOf(SiteSetting::FOOTER_ATTRIBUTION),
+            'about' => SiteSetting::valuesOf(SiteSetting::ABOUT_KEYS),
         ]);
     }
 
@@ -72,14 +73,35 @@ class SettingsController extends PtoController
     public function updateFooterAttribution(Request $objRequest): RedirectResponse
     {
         $arrData = $objRequest->validate(['footer_attribution' => ['nullable', 'string', 'max:500']]);
-        $objSetting = SiteSetting::query()->firstOrNew(['sts_key' => SiteSetting::FOOTER_ATTRIBUTION]);
-        $arrBefore = $objSetting->getOriginal();
 
-        $objSetting->fill(['sts_value' => $arrData['footer_attribution'] ?? null])->save();
-
-        OperationLogger::updated($objRequest->user(), 'site_setting', $objSetting->sts_id, null, null, OperationLogger::diff($arrBefore, $objSetting));
+        SiteSetting::store($objRequest->user(), SiteSetting::FOOTER_ATTRIBUTION, $arrData['footer_attribution'] ?? null);
 
         return back()->with('toast', 'Footer text saved.');
+    }
+
+    /**
+     * The landing page's About Davao Oriental section, stored as plain text.
+     */
+    public function updateAbout(Request $objRequest): RedirectResponse
+    {
+        $arrRules = [
+            'about_label' => ['nullable', 'string', 'max:40'],
+            'about_heading' => ['nullable', 'string', 'max:120'],
+            'about_intro' => ['nullable', 'string', 'max:600'],
+            'about_link_url' => ['nullable', 'string', 'max:500', 'url:http,https'],
+        ];
+        foreach (range(1, 4) as $intFact) {
+            $arrRules["about_fact_{$intFact}_value"] = ['nullable', 'string', 'max:20'];
+            $arrRules["about_fact_{$intFact}_label"] = ['nullable', 'string', 'max:40'];
+        }
+
+        $arrData = $objRequest->validate($arrRules);
+
+        foreach (SiteSetting::ABOUT_KEYS as $strKey) {
+            SiteSetting::store($objRequest->user(), $strKey, $arrData[$strKey] ?? null);
+        }
+
+        return back()->with('toast', 'About section saved.');
     }
 
     protected function notificationPreferenceDefinitions(): array

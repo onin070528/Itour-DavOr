@@ -16,6 +16,7 @@ use App\Models\Category;
 use App\Models\Feedback;
 use App\Models\Listing;
 use App\Models\QrFeedback;
+use App\Models\SiteSetting;
 use App\Support\TourismCatalog;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -62,7 +63,8 @@ class LandingController extends Controller
             'featuredEstablishments' => TourismCatalog::featuredEstablishments(4),
             'municipalities' => TourismCatalog::municipalities(),
             'categoryCards' => $this->_categoryCards(),
-            'announcements' => Announcement::query()->currentlyVisible()->limit(5)->get(),
+            'announcements' => Announcement::query()->currentlyVisible()->where('ann_type', '!=', Announcement::TYPE_ADVISORY)->limit(5)->get(),
+            'about' => SiteSetting::valuesOf(SiteSetting::ABOUT_KEYS),
             'touristFeedback' => $this->_touristFeedback(),
         ]);
     }

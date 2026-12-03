@@ -15,6 +15,7 @@
             <button type="button" data-tab-target="preferences" aria-selected="false" class="border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-sand-500">Preferences</button>
             <button type="button" data-tab-target="categories" aria-selected="false" class="border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-sand-500">Categories</button>
             <button type="button" data-tab-target="footer" aria-selected="false" class="border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-sand-500">Footer Text</button>
+            <button type="button" data-tab-target="about" aria-selected="false" class="border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-sand-500">About Section</button>
         </div>
 
         <div class="p-6">
@@ -88,6 +89,48 @@
                         <p class="text-xs text-danger">{{ $message }}</p>
                     @enderror
                     <button type="submit" class="self-start rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Save Footer Text</button>
+                </form>
+            </div>
+
+            <div data-tab-panel="about" class="hidden max-w-2xl">
+                <form method="POST" action="{{ route('pto.settings.about') }}" class="flex flex-col gap-4">
+                    @csrf
+                    @method('PUT')
+                    <p class="text-sm text-sand-600">The "About Davao Oriental" section below the landing page hero. Plain text only. An empty fact pair hides that card; an empty link hides "Read the full history".</p>
+                    @if ($errors->hasAny(\App\Models\SiteSetting::ABOUT_KEYS))
+                        <p role="alert" class="text-xs text-danger">{{ collect(\App\Models\SiteSetting::ABOUT_KEYS)->map(fn ($strKey) => $errors->first($strKey))->filter()->implode(' ') }}</p>
+                    @endif
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label for="about-label" class="mb-1 block text-xs font-semibold text-sand-700">Label</label>
+                            <input id="about-label" name="about_label" type="text" maxlength="40" value="{{ old('about_label', $about['about_label'] ?? '') }}" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                        </div>
+                        <div>
+                            <label for="about-heading" class="mb-1 block text-xs font-semibold text-sand-700">Heading</label>
+                            <input id="about-heading" name="about_heading" type="text" maxlength="120" value="{{ old('about_heading', $about['about_heading'] ?? '') }}" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="about-intro" class="mb-1 block text-xs font-semibold text-sand-700">Introduction</label>
+                        <textarea id="about-intro" name="about_intro" rows="5" maxlength="600" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">{{ old('about_intro', $about['about_intro'] ?? '') }}</textarea>
+                        <p class="mt-1 text-[11px] text-sand-500"><span data-char-count-for="about-intro">0</span>/600</p>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        @foreach (range(1, 4) as $intFact)
+                            <fieldset class="flex flex-col gap-2 rounded-md border border-sand-200 p-3">
+                                <legend class="px-1 text-xs font-semibold text-sand-700">Fact {{ $intFact }}</legend>
+                                <label for="about-fact-{{ $intFact }}-value" class="sr-only">Fact {{ $intFact }} value</label>
+                                <input id="about-fact-{{ $intFact }}-value" name="about_fact_{{ $intFact }}_value" type="text" maxlength="20" placeholder="Value (max 20)" value="{{ old("about_fact_{$intFact}_value", $about["about_fact_{$intFact}_value"] ?? '') }}" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                                <label for="about-fact-{{ $intFact }}-label" class="sr-only">Fact {{ $intFact }} label</label>
+                                <input id="about-fact-{{ $intFact }}-label" name="about_fact_{{ $intFact }}_label" type="text" maxlength="40" placeholder="Label (max 40)" value="{{ old("about_fact_{$intFact}_label", $about["about_fact_{$intFact}_label"] ?? '') }}" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                            </fieldset>
+                        @endforeach
+                    </div>
+                    <div>
+                        <label for="about-link" class="mb-1 block text-xs font-semibold text-sand-700">Full history link (optional)</label>
+                        <input id="about-link" name="about_link_url" type="url" maxlength="500" value="{{ old('about_link_url', $about['about_link_url'] ?? '') }}" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                    </div>
+                    <button type="submit" class="self-start rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Save About Section</button>
                 </form>
             </div>
 

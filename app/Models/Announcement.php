@@ -10,14 +10,17 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Throwable;
 
 #[Table('tbl_announcements', key: 'ann_id')]
-#[Fillable(['ann_title', 'ann_body', 'ann_type', 'ann_start_date', 'ann_end_date', 'ann_is_published', 'ann_created_by', 'ann_updated_by'])]
+#[Fillable(['ann_title', 'ann_body', 'ann_type', 'ann_start_date', 'ann_end_date', 'ann_is_published', 'ann_created_by', 'ann_updated_by', 'ann_level', 'ann_affects_water', 'ann_short_text'])]
 class Announcement extends Model
 {
     public const TYPE_PROMOTION = 'Promotion';
@@ -28,6 +31,10 @@ class Announcement extends Model
 
     public const TYPE_ANNOUNCEMENT = 'Announcement';
 
+    public const LEVEL_URGENT = 'urgent';
+
+    public const LEVEL_INFO = 'info';
+
     public const CREATED_AT = 'ann_created_at';
 
     public const UPDATED_AT = 'ann_updated_at';
@@ -35,9 +42,10 @@ class Announcement extends Model
     protected function casts(): array
     {
         return [
-            'ann_start_date' => 'date',
-            'ann_end_date' => 'date',
+            'ann_start_date' => 'datetime',
+            'ann_end_date' => 'datetime',
             'ann_is_published' => 'boolean',
+            'ann_affects_water' => 'boolean',
         ];
     }
 
@@ -52,20 +60,109 @@ class Announcement extends Model
     }
 
     /**
-     * Published announcements currently within their display window (or
-     * with no window set), newest first, for the public landing page.
+     * Published and inside its window (Asia/Manila, the app timezone): the
+     * start has passed or is empty, and the end is still ahead or empty.
+     * The end is exclusive — an end of Dec 20 00:00 means "until Dec 19,
+     * 11:59 PM".
+     */
+    public function scopeActive(Builder $objQuery): Builder
+    {
+        $dtmNow = now();
+
+        return $objQuery->where('ann_is_published', true)
+            ->where(function (Builder $objQuery) use ($dtmNow) {
+                $objQuery->whereNull('ann_start_date')->orWhere('ann_start_date', '<=', $dtmNow);
+            })
+            ->where(function (Builder $objQuery) use ($dtmNow) {
+                $objQuery->whereNull('ann_end_date')->orWhere('ann_end_date', '>', $dtmNow);
+            });
+    }
+
+    /**
+     * Active announcements, newest first, for the public landing page.
      */
     public function scopeCurrentlyVisible(Builder $objQuery): Builder
     {
-        $dtmToday = now()->toDateString();
+        return $objQuery->active()->orderByDesc('ann_start_date');
+    }
 
-        return $objQuery->where('ann_is_published', true)
-            ->where(function (Builder $objQuery) use ($dtmToday) {
-                $objQuery->whereNull('ann_start_date')->orWhere('ann_start_date', '<=', $dtmToday);
-            })
-            ->where(function (Builder $objQuery) use ($dtmToday) {
-                $objQuery->whereNull('ann_end_date')->orWhere('ann_end_date', '>=', $dtmToday);
-            })
-            ->orderByDesc('ann_start_date');
+    public function scopeAdvisories(Builder $objQuery): Builder
+    {
+        return $objQuery->where('ann_type', self::TYPE_ADVISORY);
+    }
+
+    /**
+     * Active advisories for the site banner: urgent first, then newest.
+     * A failed query shows no banner instead of breaking the page.
+     *
+     * @return Collection<int, self>
+     */
+    public static function bannerAdvisories(): Collection
+    {
+        try {
+            return self::query()
+                ->with('createdBy')
+                ->advisories()
+                ->active()
+                ->orderByRaw("CASE WHEN ann_level = 'urgent' THEN 0 ELSE 1 END")
+                ->orderByDesc('ann_created_at')
+                ->orderByDesc('ann_id')
+                ->get();
+        } catch (Throwable $errQuery) {
+            report($errQuery);
+
+            return new Collection;
+        }
+    }
+
+    /**
+     * Whether an active advisory suspends water activities (weather chip).
+     */
+    public static function isWaterActivitySuspended(): bool
+    {
+        try {
+            return self::query()->advisories()->active()->where('ann_affects_water', true)->exists();
+        } catch (Throwable $errQuery) {
+            report($errQuery);
+
+            return false;
+        }
+    }
+
+    public function isUrgent(): bool
+    {
+        return $this->ann_level === self::LEVEL_URGENT;
+    }
+
+    /**
+     * The one-line banner text; older advisories without one show their title.
+     */
+    public function bannerText(): string
+    {
+        return filled($this->ann_short_text) ? $this->ann_short_text : $this->ann_title;
+    }
+
+    /**
+     * The last day shown to people: the day before an exclusive 00:00 end.
+     */
+    public function lastDay(): ?Carbon
+    {
+        return $this->ann_end_date?->copy()->subSecond();
+    }
+
+    /**
+     * For example "From Dec 2, 2026 12:00 AM until Dec 19, 2026 11:59 PM".
+     */
+    public function windowLabel(): string
+    {
+        $strFrom = $this->ann_start_date ? 'From '.$this->ann_start_date->format('M j, Y g:i A') : 'In effect';
+        $strUntil = $this->ann_end_date ? ' until '.$this->lastDay()->format('M j, Y').' 11:59 PM' : ' until further notice';
+
+        return $strFrom.$strUntil;
+    }
+
+    public function postedByOffice(): string
+    {
+        return $this->createdBy?->usr_organization_name ?: 'Provincial Tourism Office';
     }
 }
