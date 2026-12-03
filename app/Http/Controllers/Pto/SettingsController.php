@@ -13,6 +13,7 @@ namespace App\Http\Controllers\Pto;
 
 use App\Http\Controllers\Concerns\UpdatesAccountSettings;
 use App\Models\Category;
+use App\Models\SiteSetting;
 use App\Support\OperationLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,6 +33,7 @@ class SettingsController extends PtoController
         return $this->renderPto($objRequest, 'pto.settings', 'settings', 'Settings', [
             'preferences' => $this->notificationPreferencesFor($objRequest->user()->usr_id),
             'categories' => Category::query()->orderBy('cat_sort_order')->get(),
+            'footerAttribution' => SiteSetting::valueOf(SiteSetting::FOOTER_ATTRIBUTION),
         ]);
     }
 
@@ -62,6 +64,22 @@ class SettingsController extends PtoController
         return back()->with('toast', $category->cat_is_qr_enabled
             ? "{$category->cat_name} can collect QR arrivals again."
             : "{$category->cat_name} no longer accepts QR scans. Existing QR codes and arrival records are untouched.");
+    }
+
+    /**
+     * The photo attribution line of the public footer, stored as plain text.
+     */
+    public function updateFooterAttribution(Request $objRequest): RedirectResponse
+    {
+        $arrData = $objRequest->validate(['footer_attribution' => ['nullable', 'string', 'max:500']]);
+        $objSetting = SiteSetting::query()->firstOrNew(['sts_key' => SiteSetting::FOOTER_ATTRIBUTION]);
+        $arrBefore = $objSetting->getOriginal();
+
+        $objSetting->fill(['sts_value' => $arrData['footer_attribution'] ?? null])->save();
+
+        OperationLogger::updated($objRequest->user(), 'site_setting', $objSetting->sts_id, null, null, OperationLogger::diff($arrBefore, $objSetting));
+
+        return back()->with('toast', 'Footer text saved.');
     }
 
     protected function notificationPreferenceDefinitions(): array

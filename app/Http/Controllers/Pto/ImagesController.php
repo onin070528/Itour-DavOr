@@ -12,6 +12,7 @@
 namespace App\Http\Controllers\Pto;
 
 use App\Http\Controllers\Concerns\ManagesEstablishmentImages;
+use App\Http\Controllers\Concerns\ManagesListingPhotoCredit;
 use App\Http\Controllers\Concerns\ReviewsEstablishmentImageQueue;
 use App\Http\Requests\UploadEstablishmentImageRequest;
 use App\Models\EstablishmentImage;
@@ -28,6 +29,7 @@ use Illuminate\View\View;
 class ImagesController extends PtoController
 {
     use ManagesEstablishmentImages;
+    use ManagesListingPhotoCredit;
     use ReviewsEstablishmentImageQueue;
 
     /**

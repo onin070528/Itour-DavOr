@@ -14,6 +14,7 @@
             <button type="button" data-tab-target="account" aria-selected="false" class="border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-sand-500">Account Information</button>
             <button type="button" data-tab-target="preferences" aria-selected="false" class="border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-sand-500">Preferences</button>
             <button type="button" data-tab-target="categories" aria-selected="false" class="border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-sand-500">Categories</button>
+            <button type="button" data-tab-target="footer" aria-selected="false" class="border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-sand-500">Footer Text</button>
         </div>
 
         <div class="p-6">
@@ -73,6 +74,20 @@
                     <button type="submit" class="mt-5 rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">
                         Save Preferences
                     </button>
+                </form>
+            </div>
+
+            <div data-tab-panel="footer" class="hidden max-w-xl">
+                <form method="POST" action="{{ route('pto.settings.footerAttribution') }}" class="flex flex-col gap-3">
+                    @csrf
+                    @method('PUT')
+                    <label for="footer-attribution" class="text-xs font-semibold text-sand-700">Photo attribution line</label>
+                    <textarea id="footer-attribution" name="footer_attribution" rows="3" maxlength="500" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">{{ old('footer_attribution', $footerAttribution) }}</textarea>
+                    <p class="text-xs text-sand-500">Plain text. "{{ config('photo_credits.link_phrase') }}" becomes a link. The line shows only while a published photo is not our own.</p>
+                    @error('footer_attribution')
+                        <p class="text-xs text-danger">{{ $message }}</p>
+                    @enderror
+                    <button type="submit" class="self-start rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Save Footer Text</button>
                 </form>
             </div>
 

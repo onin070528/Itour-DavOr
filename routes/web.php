@@ -209,6 +209,7 @@ Route::middleware(['auth', 'role:pto_administrator'])->prefix('pto')->name('pto.
     Route::post('/settings/password', [PtoSettingsController::class, 'updatePassword'])->name('settings.password');
     Route::post('/settings/preferences', [PtoSettingsController::class, 'updatePreferences'])->name('settings.preferences');
     Route::put('/settings/categories/{category}/qr', [PtoSettingsController::class, 'toggleCategoryQr'])->name('settings.categories.toggleQr');
+    Route::put('/settings/footer-attribution', [PtoSettingsController::class, 'updateFooterAttribution'])->name('settings.footerAttribution');
 
     Route::prefix('images')->name('images.')->group(function () {
         Route::get('/', [PtoImagesController::class, 'index'])->name('index');
@@ -223,6 +224,7 @@ Route::middleware(['auth', 'role:pto_administrator'])->prefix('pto')->name('pto.
         Route::patch('/{image}/remove', [PtoImagesController::class, 'removeImage'])->name('remove');
         Route::patch('/{image}/cover', [PtoImagesController::class, 'setCoverImage'])->name('cover');
         Route::patch('/{image}/credit', [PtoImagesController::class, 'updateImageCredit'])->name('credit');
+        Route::patch('/{listing}/photo-credit', [PtoImagesController::class, 'updateListingPhotoCredit'])->name('listingCredit');
         Route::put('/{listing}/reorder', [PtoImagesController::class, 'reorderImages'])->name('reorder');
     });
 });
@@ -316,6 +318,7 @@ Route::middleware(['auth', 'role:lgu', 'lgu.municipality'])->prefix('lgu')->name
         Route::patch('/{image}/remove', [LguImagesController::class, 'removeImage'])->name('remove');
         Route::patch('/{image}/cover', [LguImagesController::class, 'setCoverImage'])->name('cover');
         Route::patch('/{image}/credit', [LguImagesController::class, 'updateImageCredit'])->name('credit');
+        Route::patch('/{listing}/photo-credit', [LguImagesController::class, 'updateListingPhotoCredit'])->name('listingCredit');
         Route::put('/{listing}/reorder', [LguImagesController::class, 'reorderImages'])->name('reorder');
     });
 });

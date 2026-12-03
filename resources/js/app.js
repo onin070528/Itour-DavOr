@@ -43,6 +43,7 @@ function initHeroCarousel() {
     const slides = Array.from(root.querySelectorAll('[data-hero-slide]'));
     const indicators = Array.from(root.querySelectorAll('[data-hero-indicator]'));
     const searchInput = document.getElementById('hero-search');
+    const credits = Array.from(root.querySelectorAll('[data-hero-credit]'));
 
     if (!slides.length) return;
 
@@ -56,6 +57,10 @@ function initHeroCarousel() {
         slides.forEach((slide, i) => {
             slide.classList.toggle('opacity-100', i === current);
             slide.classList.toggle('opacity-0', i !== current);
+        });
+
+        credits.forEach((credit) => {
+            credit.hidden = Number(credit.dataset.heroCredit) !== current;
         });
 
         indicators.forEach((indicator, i) => {

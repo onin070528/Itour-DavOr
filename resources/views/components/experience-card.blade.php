@@ -18,6 +18,15 @@
             <i class="ti ti-map-pin text-[11px]" aria-hidden="true"></i>
             {{ $listing['municipality'] }}
         </span>
+
+        @if ($photoCredit = $listing['photoCredit'] ?? null)
+            @php($strTag = $photoCredit['url'] ? 'a' : 'span')
+            <{{ $strTag }}
+                @if ($photoCredit['url']) href="{{ $photoCredit['url'] }}" target="_blank" rel="noopener noreferrer" aria-label="Photo credit: {{ $photoCredit['credit'] }}, opens in a new tab" @endif
+                title="Photo: {{ $photoCredit['credit'] }}"
+                class="absolute right-2 bottom-2 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white/90 hover:bg-black/75"
+            >Photo: {{ $photoCredit['short'] }}</{{ $strTag }}>
+        @endif
     </div>
 
     <div class="flex flex-1 flex-col gap-2 p-5">

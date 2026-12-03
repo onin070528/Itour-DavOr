@@ -220,6 +220,7 @@ class TourismCatalog
             'tags' => $objListing->lst_tags ?? [],
             'image' => $objListing->lst_image,
             'displayImageUrl' => $objListing->publicCoverImageUrl(),
+            'photoCredit' => PhotoCredit::forListingCover($objListing),
             'categoryIcon' => self::categoryIcon($objListing->lst_category),
             'contactOffice' => $objListing->lst_contact_office,
             'contactPhone' => $objListing->lst_contact_phone,

@@ -13,6 +13,7 @@ namespace App\Http\Controllers\Lgu;
 
 use App\Http\Controllers\Concerns\AuthorizesOwnMunicipality;
 use App\Http\Controllers\Concerns\ManagesEstablishmentImages;
+use App\Http\Controllers\Concerns\ManagesListingPhotoCredit;
 use App\Http\Controllers\Concerns\ReviewsEstablishmentImageQueue;
 use App\Http\Requests\UploadEstablishmentImageRequest;
 use App\Models\EstablishmentImage;
@@ -29,6 +30,7 @@ class ImagesController extends LguController
 {
     use AuthorizesOwnMunicipality;
     use ManagesEstablishmentImages;
+    use ManagesListingPhotoCredit;
     use ReviewsEstablishmentImageQueue;
 
     /**

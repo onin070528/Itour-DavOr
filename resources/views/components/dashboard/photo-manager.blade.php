@@ -23,6 +23,12 @@
 @endphp
 
 <div>
+    @if ($errors->hasAny(['photo_status', 'credit', 'credit_short', 'source_url']))
+        <p role="alert" class="mb-3 rounded-md bg-danger-bg px-4 py-3 text-sm font-medium text-danger">
+            The photo credit was not saved. {{ collect(['photo_status', 'credit', 'credit_short', 'source_url'])->map(fn ($strKey) => $errors->first($strKey))->filter()->implode(' ') }}
+        </p>
+    @endif
+
     <div class="rounded-md border border-sand-200 bg-sand-0 p-5">
         <div class="flex items-center justify-between">
             <div>

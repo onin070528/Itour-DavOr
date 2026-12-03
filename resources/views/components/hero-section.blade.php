@@ -117,4 +117,27 @@
             @endforeach
         </div>
     </div>
+
+    {{-- Each slide's own photo credit (config/photo_credits.php), bottom-left.
+         initHeroCarousel() shows the one of the visible slide. --}}
+    @foreach ($heroSlides as $intSlide => $slide)
+        @php
+            $strPhoto = preg_replace('/(-\d+)?\.[a-z0-9]+$/i', '', $slide['file']);
+            $arrConfig = config('photo_credits.hero_slides')[$strPhoto] ?? [];
+            $arrCredit = \App\Support\PhotoCredit::forDisplay($arrConfig['credit'] ?? null, $arrConfig['credit_short'] ?? null, $arrConfig['source_url'] ?? null, $arrConfig['status'] ?? null);
+            $strTag = ($arrCredit['url'] ?? null) ? 'a' : 'span';
+        @endphp
+        @if ($arrCredit)
+            <{{ $strTag }}
+                data-hero-credit="{{ $intSlide }}"
+                @if ($arrCredit['url']) href="{{ $arrCredit['url'] }}" target="_blank" rel="noopener noreferrer" @endif
+                title="Photo: {{ $arrCredit['credit'] }}"
+                @if ($intSlide !== 0) hidden @endif
+                class="absolute bottom-3 left-3 z-20 rounded-md bg-black/60 px-2.5 py-1 text-[11px] font-medium text-white/90 transition hover:bg-black/75 hover:text-white"
+            >
+                <span class="sm:hidden">Photo: {{ $arrCredit['short'] }}</span>
+                <span class="hidden sm:inline">Photo: {{ $arrCredit['credit'] }}</span>
+            </{{ $strTag }}>
+        @endif
+    @endforeach
 </section>

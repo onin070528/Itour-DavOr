@@ -109,11 +109,14 @@ class EstablishmentImageManager
         });
     }
 
-    public function updateCredit(User $objActor, EstablishmentImage $objImage, ?string $strCredit): void
+    /**
+     * @param  array<string, ?string>  $arrRights  validated img_photo_* columns, or none
+     */
+    public function updateCredit(User $objActor, EstablishmentImage $objImage, ?string $strCredit, array $arrRights = []): void
     {
         $arrBefore = $objImage->getOriginal();
 
-        $objImage->update(['img_credit' => $strCredit]);
+        $objImage->forceFill(['img_credit' => $strCredit] + $arrRights)->save();
 
         OperationLogger::updated($objActor, 'establishment_image', $objImage->img_id, $objImage->listing->mun_id, $objImage->lst_id, OperationLogger::diff($arrBefore, $objImage));
     }

@@ -11,6 +11,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Enums\PhotoStatus;
 use App\Models\EstablishmentImage;
 use App\Models\Listing;
 use App\Policies\ImagePolicy;
@@ -19,6 +20,7 @@ use App\Rules\RealImageMimeType;
 use App\Services\EstablishmentImageManager;
 use App\Services\EstablishmentImageUploader;
 use App\Services\ListingPublishWorkflow;
+use App\Support\PhotoCredit;
 use App\Support\SecurityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -92,10 +94,18 @@ trait ManagesEstablishmentImages
     {
         abort_unless($objRequest->user()->can('manage', $image), 403);
 
-        $arrData = $objRequest->validate(['credit' => ['nullable', 'string', 'max:255']]);
+        // Only the PTO and LGU edit the rights fields; an establishment edits the credit text alone.
+        $strCreditRule = in_array($image->img_photo_status, [null, PhotoStatus::Own->value], true) ? 'nullable' : 'required';
+        $arrData = $objRequest->validate($objRequest->user()->isEstablishment() || ! $objRequest->has('photo_status')
+            ? ['credit' => [$strCreditRule, 'string', 'max:255']]
+            : PhotoCredit::rules());
 
         try {
-            $objManager->updateCredit($objRequest->user(), $image, $arrData['credit'] ?? null);
+            $objManager->updateCredit($objRequest->user(), $image, $arrData['credit'] ?? null, isset($arrData['photo_status']) ? [
+                'img_photo_status' => $arrData['photo_status'],
+                'img_photo_credit_short' => $arrData['credit_short'] ?? null,
+                'img_photo_source_url' => $arrData['source_url'] ?? null,
+            ] : []);
         } catch (\Throwable $objException) {
             return $this->_imageActionFailed('update an establishment image credit', $objException, $image);
         }

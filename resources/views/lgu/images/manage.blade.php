@@ -31,4 +31,15 @@
             :can-upload="$canUpload"
         />
     </div>
+
+    @if ($listing->lst_image !== null && app(\App\Policies\ListingPolicy::class)->update(auth()->user(), $listing))
+        <form method="POST" action="{{ route('lgu.images.listingCredit', $listing) }}" class="mt-6 flex max-w-lg flex-col gap-3 rounded-md border border-sand-200 bg-sand-0 p-5">
+            @csrf
+            @method('PATCH')
+            <h2 class="font-display text-base font-bold text-sand-900">Default photo credit</h2>
+            <p class="text-xs text-sand-500">For the photo shown when no uploaded photo is set as cover ({{ $listing->lst_image }}).</p>
+            <x-dashboard.photo-credit-fields prefix="listing-photo" :credit="$listing->lst_photo_credit" :short="$listing->lst_photo_credit_short" :url="$listing->lst_photo_source_url" :status="$listing->lst_photo_status" />
+            <button type="submit" class="self-start rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Save Credit</button>
+        </form>
+    @endif
 </x-layouts.dashboard>

@@ -21,6 +21,17 @@
             ['label' => 'Submit tourist feedback', 'href' => route('feedback.create')],
         ],
     ];
+
+    $strAttribution = \App\Support\PhotoCredit::isAttributionNeeded()
+        ? \App\Models\SiteSetting::valueOf(\App\Models\SiteSetting::FOOTER_ATTRIBUTION)
+        : null;
+    // Plain text only: it is escaped first, then the one known phrase is linked.
+    $strPhrase = e(config('photo_credits.link_phrase'));
+    $strAttributionHtml = str_replace(
+        $strPhrase,
+        '<a href="'.e(config('photo_credits.link_url')).'" target="_blank" rel="noopener noreferrer" class="underline decoration-stone-500 transition hover:text-primary-700">'.$strPhrase.'</a>',
+        e((string) $strAttribution),
+    );
 @endphp
 
 <footer class="border-t border-sand-200 bg-sand-0">
@@ -59,7 +70,11 @@
             </div>
         </div>
 
-        <div class="mt-12 flex flex-col gap-3 border-t border-sand-200 pt-6 text-xs text-sand-500 sm:flex-row sm:items-center sm:justify-between">
+        @if (filled($strAttribution))
+            <p class="mt-12 text-xs text-sand-500" data-photo-attribution>{!! $strAttributionHtml !!}</p>
+        @endif
+
+        <div class="{{ filled($strAttribution) ? 'mt-3' : 'mt-12' }} flex flex-col gap-3 border-t border-sand-200 pt-6 text-xs text-sand-500 sm:flex-row sm:items-center sm:justify-between">
             <p>&copy; {{ now()->year }} Provincial Tourism Office of Davao Oriental. All rights reserved.</p>
             <p>
                 An official platform of the Provincial Government of Davao Oriental, Republic of the Philippines.
