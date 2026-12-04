@@ -445,7 +445,6 @@
             <tr>
                 <th rowspan="2" style="width: {{ $showUnspecified ? '18%' : '22%' }};">Establishment</th>
                 <th colspan="{{ $showUnspecified ? 4 : 3 }}">Visitors</th>
-                <th colspan="{{ $showUnspecified ? 4 : 3 }}">Age Group</th>
                 <th colspan="{{ $showUnspecified ? 3 : 2 }}">Classification</th>
             </tr>
             <tr>
@@ -455,12 +454,6 @@
                     <th>Not Specified</th>
                 @endif
                 <th>Total</th>
-                <th>Adults</th>
-                <th>Children</th>
-                <th>Seniors</th>
-                @if ($showUnspecified)
-                    <th>Not Specified</th>
-                @endif
                 <th>Local</th>
                 <th>Foreign</th>
                 @if ($showUnspecified)
@@ -471,7 +464,7 @@
         <tbody>
             @foreach ($report['groups'] as $category => $group)
                 <tr class="category-row">
-                    <td colspan="{{ $showUnspecified ? 12 : 9 }}">{{ $category }}</td>
+                    <td colspan="{{ $showUnspecified ? 8 : 6 }}">{{ $category }}</td>
                 </tr>
                 @foreach ($group['rows'] as $row)
                     <tr>
@@ -491,7 +484,7 @@
         </tbody>
     </table>
     @if ($showUnspecified)
-        <p class="unspecified-note">Not Specified: visitors included in the reported Total whose sex, age group, or residence was not recorded. Per DOT Form DTA-1, the total number must be reported; sex and residence entries are optional.</p>
+        <p class="unspecified-note">Not Specified: visitors included in the reported Total whose sex or residence was not recorded. Per DOT Form DTA-1, the total number must be reported; sex and residence entries are optional.</p>
     @endif
 
     </div>

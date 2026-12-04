@@ -207,7 +207,7 @@ test('scanning a listing with no linked establishment account is refused, and a 
         ->assertDontSee('establishment-qr-form', false);
 
     test()->postJson(route('checkin.store', $listing->lst_uuid), [
-        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour', 'male' => 1, 'adults' => 1, 'local' => 1, 'localOriginScope' => 'outside_province', 'localOriginPlace' => 'Davao del Sur',
+        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour', 'male' => 1, 'local' => 1, 'localOriginScope' => 'outside_province', 'localOriginPlace' => 'Davao del Sur',
     ])->assertStatus(422);
     expect(Arrival::query()->where('lst_id', $listing->lst_id)->count())->toBe(0);
 });
@@ -263,7 +263,7 @@ test('an unknown check-in uuid is a 404 for both the form and the submit', funct
 
     test()->get(route('lgu.establishmentQr', ['establishment' => $strUnknownUuid]))->assertNotFound();
     test()->postJson(route('checkin.store', $strUnknownUuid), [
-        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour', 'male' => 1, 'adults' => 1, 'local' => 1, 'localOriginScope' => 'outside_province', 'localOriginPlace' => 'Davao del Sur',
+        'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Daytour', 'male' => 1, 'local' => 1, 'localOriginScope' => 'outside_province', 'localOriginPlace' => 'Davao del Sur',
     ])->assertNotFound();
 });
 
@@ -327,7 +327,6 @@ test('a valid QR check-in saves exactly one self-checkin row with today\'s date,
         'visitorName' => 'Maria Santos', 'visitorContact' => '0917 000 1111', 'visitType' => 'Overnight',
         'totalVisitors' => 3, 'submissionKey' => (string) Str::uuid(),
         'residence' => ['this_mun' => ['male' => 1, 'female' => 1], 'foreign' => ['female' => 1]],
-        'adults' => 2, 'children' => 1,
         'foreignCountry' => 'Japan',
     ])->assertOk()->assertJson(['message' => 'Registration submitted.', 'duplicate' => false]);
 
@@ -340,6 +339,23 @@ test('a valid QR check-in saves exactly one self-checkin row with today\'s date,
     expect($arrival->arr_party_size)->toBe(3);
     expect($arrival->recorded_by)->toBeNull();
     expect($arrival->arr_status)->toBe(ArrivalStatus::Pending);
+});
+
+test('a QR check-in from an old page that still sends age groups is accepted, and no age is stored', function () {
+    $listing = qrScanListingFixture();
+
+    test()->postJson(route('checkin.store', $listing->lst_uuid), [
+        'visitorName' => 'Maria Santos', 'visitorContact' => '0917 000 1111', 'visitType' => 'Overnight',
+        'totalVisitors' => 2, 'submissionKey' => (string) Str::uuid(),
+        'residence' => ['this_mun' => ['male' => 1, 'female' => 1]],
+        // Obsolete keys, even ones that once failed validation.
+        'adults' => 5, 'children' => 'two', 'seniors' => -1,
+    ])->assertOk()->assertJsonMissingValidationErrors(['adults', 'children', 'seniors']);
+
+    $arrival = Arrival::query()->where('lst_id', $listing->lst_id)->sole();
+    expect($arrival->arr_party_size)->toBe(2)
+        ->and($arrival->arr_party_male)->toBe(1)
+        ->and(array_intersect(['arr_party_adults', 'arr_party_children', 'arr_party_seniors'], array_keys($arrival->getAttributes())))->toBe([]);
 });
 
 test('the QR check-in requires a visit type, a contact number, and the visitor name, and saves nothing without them', function () {

@@ -140,6 +140,12 @@
         @apply inline-flex items-center gap-1.5 rounded-sm border border-sand-300 px-3 py-1.5 text-xs font-semibold text-sand-800 hover:border-primary-300;
     }
 
+    /* A small primary button: .btn-small only makes it smaller. Its sand
+       text and border would otherwise put dark text on the teal background. */
+    .btn-primary.btn-small {
+        @apply border-transparent text-sand-0 hover:border-transparent;
+    }
+
     /* Return for correction / clarification: needs attention, but not
        destructive — an amber outline. Solid red (bg-danger) is kept for
        destructive actions only (disable, deactivate, delete). Size it with

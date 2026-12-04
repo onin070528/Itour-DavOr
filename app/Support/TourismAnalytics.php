@@ -428,18 +428,14 @@ class TourismAnalytics
             ->whereIn('mrp_id', $objApprovedIds)
             ->selectRaw('
                 COALESCE(SUM(mar_party_male), 0) as male_total, COALESCE(SUM(mar_party_female), 0) as female_total,
-                COALESCE(SUM(mar_party_adults), 0) as adults_total, COALESCE(SUM(mar_party_children), 0) as children_total,
-                COALESCE(SUM(mar_party_seniors), 0) as seniors_total, COALESCE(SUM(mar_party_local), 0) as local_total,
-                COALESCE(SUM(mar_party_foreign), 0) as foreign_total, COALESCE(SUM(mar_total_visitors), 0) as visitors_total
+                COALESCE(SUM(mar_party_local), 0) as local_total, COALESCE(SUM(mar_party_foreign), 0) as foreign_total,
+                COALESCE(SUM(mar_total_visitors), 0) as visitors_total
             ')
             ->first();
 
         return [
             'male' => (int) $objRow->male_total,
             'female' => (int) $objRow->female_total,
-            'adults' => (int) $objRow->adults_total,
-            'children' => (int) $objRow->children_total,
-            'seniors' => (int) $objRow->seniors_total,
             'local' => (int) $objRow->local_total,
             'foreign' => (int) $objRow->foreign_total,
             'total' => (int) $objRow->visitors_total,
@@ -640,7 +636,7 @@ class TourismAnalytics
 
     /**
      * Verified totals for every visitor classification the system collects
-     * (gender, age group, origin) — no new categories.
+     * (gender, origin) — no new categories.
      *
      * @param  array<string, mixed>  $arrFilters
      * @return array<string, int>
@@ -650,18 +646,14 @@ class TourismAnalytics
         $objRow = self::verifiedReportsQuery($arrFilters)
             ->selectRaw('
                 COALESCE(SUM(mar_party_male), 0) as male_total, COALESCE(SUM(mar_party_female), 0) as female_total,
-                COALESCE(SUM(mar_party_adults), 0) as adults_total, COALESCE(SUM(mar_party_children), 0) as children_total,
-                COALESCE(SUM(mar_party_seniors), 0) as seniors_total, COALESCE(SUM(mar_party_local), 0) as local_total,
-                COALESCE(SUM(mar_party_foreign), 0) as foreign_total, COALESCE(SUM(mar_total_visitors), 0) as visitors_total
+                COALESCE(SUM(mar_party_local), 0) as local_total, COALESCE(SUM(mar_party_foreign), 0) as foreign_total,
+                COALESCE(SUM(mar_total_visitors), 0) as visitors_total
             ')
             ->first();
 
         return [
             'male' => (int) $objRow->male_total,
             'female' => (int) $objRow->female_total,
-            'adults' => (int) $objRow->adults_total,
-            'children' => (int) $objRow->children_total,
-            'seniors' => (int) $objRow->seniors_total,
             'local' => (int) $objRow->local_total,
             'foreign' => (int) $objRow->foreign_total,
             'total' => (int) $objRow->visitors_total,

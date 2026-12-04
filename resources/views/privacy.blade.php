@@ -24,7 +24,7 @@
                 <h2 class="font-display text-lg font-bold text-sand-900">What we collect</h2>
                 <ul class="mt-2 list-disc space-y-1.5 pl-5">
                     <li>
-                        <strong>QR visitor arrival forms</strong> — name, gender, age group, place of origin
+                        <strong>QR visitor arrival forms</strong> — name, gender, place of origin
                         (local/foreign), and companion headcounts, submitted when you scan an establishment's
                         check-in QR code.
                     </li>

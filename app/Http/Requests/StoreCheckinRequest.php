@@ -5,9 +5,8 @@
  *
  * Purpose: Validates a public QR Check-in submission: the lead visitor's
  * name and contact, the visit type, the required reported total, the
- * optional DOT DTA-1 residence breakdown (the shared ArrivalRecorder rules,
- * which still accept age groups although the form no longer asks for
- * them), the duplicate-submission key, and the honeypot.
+ * optional DOT DTA-1 residence breakdown (the shared ArrivalRecorder rules),
+ * the duplicate-submission key, and the honeypot.
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */

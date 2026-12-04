@@ -1,10 +1,11 @@
 {{--
     iTOUR — Davao Oriental Tourism Information System
 
-    Purpose: Arrival record details modal — visit, reported total, DOT DTA-1
-    residence / sex / age breakdown, source and verification status, the
-    original tourist-submitted values next to staff corrections, the change
-    and approval history, and the decisions ArrivalPolicy allows (Approve,
+    Purpose: Arrival record details modal, in reading order: status and
+    warnings, the visit, one visitor table (DOT DTA-1 place of residence by
+    sex, with the totals by sex and the not-specified part), the guests'
+    origin, the original tourist-submitted values next to staff
+    corrections, the change and approval history, and the decisions ArrivalPolicy allows (Approve,
     Return for Correction with a reason, Resubmit for Verification).
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
@@ -43,11 +44,6 @@
         <div class="flex flex-wrap items-center gap-2">
             <x-dashboard.status-badge :tone="$record->arr_status?->badgeTone() ?? 'neutral'">{{ $record->arr_status?->label() ?? '—' }}</x-dashboard.status-badge>
             <span class="text-xs font-semibold text-sand-600">{{ $record->arr_source?->label() ?? '—' }}</span>
-            @if ($record->isCounted())
-                <span class="text-xs text-success">Counted in verified totals</span>
-            @else
-                <span class="text-xs text-sand-500">Not counted in verified totals</span>
-            @endif
         </div>
 
         {{-- The reason stays on the record after a resubmit; it is only shown
@@ -90,10 +86,6 @@
                 <dt class="text-xs text-sand-500">Reported Total</dt>
                 <dd class="font-display text-lg font-extrabold text-primary-900">{{ number_format($breakdown['total']) }}</dd>
             </div>
-            <div class="min-w-0">
-                <dt class="text-xs text-sand-500">Establishment</dt>
-                <dd class="truncate font-semibold text-sand-900" title="{{ $establishmentName }}">{{ $establishmentName }}</dd>
-            </div>
             <div>
                 <dt class="text-xs text-sand-500">Lead Visitor</dt>
                 <dd class="font-semibold text-sand-900">{{ $record->arr_visitor_name ?: 'Not given' }}</dd>
@@ -123,7 +115,7 @@
         </dl>
 
         <div>
-            <h3 class="text-xs font-semibold tracking-wide text-sand-500 uppercase">Place of Residence (DOT DTA-1)</h3>
+            <h3 class="text-xs font-semibold tracking-wide text-sand-500 uppercase">Visitors (DOT DTA-1)</h3>
             @if ($hasResidence)
                 <div class="mt-2 overflow-hidden rounded-sm border border-sand-200">
                     <table class="w-full text-xs">
@@ -144,12 +136,20 @@
                                     <td class="px-3 py-2 text-right font-semibold text-sand-900">{{ $part['total'] ?? '—' }}</td>
                                 </tr>
                             @endforeach
-                            <tr class="bg-sand-50">
+                        </tbody>
+                        <tfoot class="divide-y divide-sand-100 border-t border-sand-200 bg-sand-50">
+                            <tr>
+                                <th scope="row" class="px-3 py-2 text-left font-semibold text-sand-800">All residences</th>
+                                <td class="px-2 py-2 text-right font-semibold text-sand-900">{{ $record->arr_party_male ?? '—' }}</td>
+                                <td class="px-2 py-2 text-right font-semibold text-sand-900">{{ $record->arr_party_female ?? '—' }}</td>
+                                <td class="px-3 py-2 text-right font-semibold text-sand-900">{{ number_format($breakdown['residence']) }}</td>
+                            </tr>
+                            <tr>
                                 <th scope="row" class="px-3 py-2 text-left font-medium text-sand-600">Not specified</th>
-                                <td colspan="2"></td>
+                                <td colspan="2" class="px-2 py-2 text-right text-sand-700">{{ $breakdown['sexUnspecified'] }} <span class="text-sand-500">by sex</span></td>
                                 <td class="px-3 py-2 text-right font-semibold text-sand-700">{{ $breakdown['residenceUnspecified'] }}</td>
                             </tr>
-                        </tbody>
+                        </tfoot>
                     </table>
                 </div>
                 <p class="mt-1 text-xs text-sand-500">— = not provided.</p>
@@ -160,9 +160,10 @@
                         Older record: {{ $countText($record->arr_party_local) }} Philippine, {{ $countText($record->arr_party_foreign) }} foreign.
                     @endif
                 </p>
+                <p class="mt-1 text-xs text-sand-600">Male {{ $countText($record->arr_party_male) }}, Female {{ $countText($record->arr_party_female) }}; {{ $breakdown['sexUnspecified'] }} not specified by sex.</p>
             @endif
             @if ($record->arr_local_origin_place || $record->arr_foreign_country)
-                <p class="mt-1 text-xs text-sand-600">
+                <p class="mt-2 text-xs text-sand-600">
                     @if ($record->arr_local_origin_place)
                         Home {{ $record->arr_local_origin_scope === \App\Enums\ArrivalOriginScope::WithinProvince ? 'municipality' : 'province' }}: {{ $record->arr_local_origin_place }}.
                     @endif
@@ -172,25 +173,6 @@
                 </p>
             @endif
         </div>
-
-        <dl class="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-            <div>
-                <dt class="text-sand-500">Male / Female</dt>
-                <dd class="font-semibold text-sand-900">{{ $countText($record->arr_party_male) }} / {{ $countText($record->arr_party_female) }}</dd>
-            </div>
-            <div>
-                <dt class="text-sand-500">Sex not specified</dt>
-                <dd class="font-semibold text-sand-900">{{ $breakdown['sexUnspecified'] }}</dd>
-            </div>
-            <div>
-                <dt class="text-sand-500">Adults / Kids / Seniors</dt>
-                <dd class="font-semibold text-sand-900">{{ $countText($record->arr_party_adults) }} / {{ $countText($record->arr_party_children) }} / {{ $countText($record->arr_party_seniors) }}</dd>
-            </div>
-            <div>
-                <dt class="text-sand-500">Age not specified</dt>
-                <dd class="font-semibold text-sand-900">{{ $breakdown['ageUnspecified'] }}</dd>
-            </div>
-        </dl>
 
         @if ($originalValues !== [])
             <div>
@@ -256,28 +238,28 @@
                 <button type="button" data-modal-open="arrival-return-{{ $record->arr_id }}" class="btn-warning min-h-10 px-4 py-2 text-sm">Return for Correction</button>
             @endcan
             @can('update', $record)
-                <a href="{{ route('establishment.arrivals.edit', $record) }}" class="flex min-h-10 items-center rounded-sm border border-sand-300 px-4 py-2 text-sm font-semibold text-sand-700 hover:border-primary-300">{{ $record->isQrCheckin() ? 'Edit on Behalf' : 'Edit' }}</a>
+                <a href="{{ route('establishment.arrivals.edit', $record) }}" class="btn-secondary min-h-10">{{ $record->isQrCheckin() ? 'Edit on Behalf' : 'Edit' }}</a>
             @endcan
             @can('resubmit', $record)
                 <form method="POST" action="{{ route('establishment.arrivals.resubmit', $record) }}">
                     @csrf
-                    <button type="submit" class="min-h-10 rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Resubmit for Verification</button>
+                    <button type="submit" class="btn-primary min-h-10">Resubmit for Verification</button>
                 </form>
             @endcan
             @can('approve', $record)
                 <form method="POST" action="{{ route('establishment.arrivals.approve', $record) }}">
                     @csrf
-                    <button type="submit" class="min-h-10 rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Approve · {{ $record->arr_party_size }} {{ str('visitor')->plural($record->arr_party_size) }}</button>
+                    <button type="submit" class="btn-primary min-h-10">Approve · {{ $record->arr_party_size }} {{ str('visitor')->plural($record->arr_party_size) }}</button>
                 </form>
             @endcan
             @if ($record->isPeriodLocked() && $record->arr_status === \App\Enums\ArrivalStatus::Pending)
                 {{-- A late QR Check-in: never counted, and the submitted report
                      stays as it is. Including it is the LGU's audited correction. --}}
-                <p class="mr-auto text-xs text-sand-600">This month's report was already submitted, so this registration can't be approved here. Return it with a reason. If the group must be counted, ask your LGU to correct the {{ $record->arr_date->format('F Y') }} report.</p>
+                <p class="mr-auto text-xs text-sand-600">This month's report is already submitted, so this registration can't be approved here. Return it with a reason, or ask your LGU to correct the {{ $record->arr_date->format('F Y') }} report.</p>
             @elseif ($record->isPeriodLocked())
-                <p class="mr-auto text-xs text-sand-500">Locked — this month's report has been submitted.</p>
+                <p class="mr-auto text-xs text-sand-500">Locked: this month's report is submitted.</p>
             @endif
-            <button type="button" data-modal-close class="min-h-10 rounded-sm border border-sand-300 px-4 py-2 text-sm font-semibold text-sand-700 hover:border-primary-300">Close</button>
+            <button type="button" data-modal-close class="btn-secondary min-h-10">Close</button>
         </div>
     </x-slot:footer>
 </x-dashboard.modal>
@@ -291,7 +273,7 @@
             <textarea id="arrival-return-reason-{{ $record->arr_id }}" name="reason" rows="3" maxlength="1000" required class="mt-1 w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"></textarea>
         </form>
         <x-slot:footer>
-            <button type="button" data-modal-close class="min-h-10 rounded-sm border border-sand-300 px-4 py-2 text-sm font-semibold text-sand-700 hover:border-primary-300">Cancel</button>
+            <button type="button" data-modal-close class="btn-secondary min-h-10">Cancel</button>
             <button type="submit" form="arrival-return-form-{{ $record->arr_id }}" class="btn-warning bg-warning-bg min-h-10 px-4 py-2 text-sm">Return for Correction</button>
         </x-slot:footer>
     </x-dashboard.modal>

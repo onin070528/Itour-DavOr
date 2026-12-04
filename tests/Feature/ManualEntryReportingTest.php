@@ -78,7 +78,7 @@ function manualEntryReport(Listing $objListing, MonthlyReportStatus $enmStatus, 
         'mar_period_month' => '2026-09-01',
         'mar_submission_source' => $enmSource,
         'mar_status' => $enmStatus,
-        'mar_party_male' => $intTotal, 'mar_party_female' => 0, 'mar_party_adults' => $intTotal,
+        'mar_party_male' => $intTotal, 'mar_party_female' => 0,
         'mar_party_local' => $intTotal, 'mar_total_visitors' => $intTotal,
         'mar_submitted_by' => $blnIsSubmitted ? ($objSubmitter ?? User::factory()->create())->usr_id : null,
         'mar_submitted_at' => $blnIsSubmitted ? now() : null,
@@ -95,7 +95,6 @@ function manualEntryPayload(array $arrOverrides = []): array
         'period_month' => '2026-09',
         'total_visitors' => 100,
         'party_male' => 40, 'party_female' => 60,
-        'party_adults' => 80, 'party_children' => 15, 'party_seniors' => 5,
         'res_this_mun_total' => 50, 'res_other_prov_total' => 40, 'res_foreign_total' => 10,
     ], $arrOverrides);
 }
@@ -228,7 +227,8 @@ test('Manual Entry validates every paper-report field on the server', function (
     test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), $arrMissing)->assertSessionHasErrors('total_visitors');
 
     test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), manualEntryPayload(['total_visitors' => 90]))
-        ->assertSessionHasErrors(['party_male', 'party_adults', 'residence']);
+        ->assertSessionHasErrors(['party_male', 'residence'])
+        ->assertSessionDoesntHaveErrors('party_adults');
 
     expect(MonthlyArrivalReport::query()->where('lst_id', $objListing->lst_id)->exists())->toBeFalse();
     expect(array_keys(ManualReportForm::rules()))->toBe(array_keys(ManualReportForm::fields()));
@@ -412,12 +412,12 @@ test('a paper report with an incomplete breakdown keeps its reported total and s
     ])->assertSessionHasNoErrors();
 
     $objReport = MonthlyArrivalReport::query()->where('lst_id', $objListing->lst_id)->sole();
-    expect($objReport->only(['mar_total_visitors', 'mar_party_male', 'mar_party_female', 'mar_party_adults', 'mar_party_local', 'mar_party_foreign']))
-        ->toBe(['mar_total_visitors' => 50, 'mar_party_male' => 20, 'mar_party_female' => 10, 'mar_party_adults' => 0, 'mar_party_local' => 45, 'mar_party_foreign' => 0]);
+    expect($objReport->only(['mar_total_visitors', 'mar_party_male', 'mar_party_female', 'mar_party_local', 'mar_party_foreign']))
+        ->toBe(['mar_total_visitors' => 50, 'mar_party_male' => 20, 'mar_party_female' => 10, 'mar_party_local' => 45, 'mar_party_foreign' => 0]);
 
     $arrRow = OfficialReportBuilder::breakdownRows(collect([$objReport->load('listing.categoryRecord')]))->first();
     expect(OfficialReportBuilder::validateColumnSums(collect([$arrRow])))->toBe([])
-        ->and(OfficialReportBuilder::unspecifiedCounts($arrRow))->toBe(['sex' => 20, 'age' => 50, 'residence' => 5]);
+        ->and(OfficialReportBuilder::unspecifiedCounts($arrRow))->toBe(['sex' => 20, 'residence' => 5]);
 
     test()->actingAs($objLgu)->get(route('lgu.monthlyReports.preview', $objReport))
         ->assertOk()
@@ -432,8 +432,12 @@ test('a paper report with an incomplete breakdown keeps its reported total and s
 
 test('the paper breakdown rule is shared with the LGU correction form', function () {
     expect(ManualReportForm::breakdownErrors(['total_visitors' => 10, 'party_male' => 6, 'party_female' => 3]))->toBe([])
-        ->and(ManualReportForm::breakdownErrors(['total_visitors' => 10, 'party_adults' => 8, 'party_children' => 3]))
-        ->toBe(['party_adults' => 'Adults + Children + Seniors (11) is more than the Total Visitors (10).'])
+        // Obsolete age keys are not checked and not stored.
+        ->and(ManualReportForm::breakdownErrors(['total_visitors' => 10, 'party_adults' => 8, 'party_children' => 3]))->toBe([])
+        ->and(ManualReportForm::figures(['total_visitors' => 10, 'party_adults' => 8, 'party_children' => 3, 'party_seniors' => 1]))
+        ->not->toHaveKeys(['mar_party_adults', 'mar_party_children', 'mar_party_seniors'])
+        ->and(array_keys(ManualReportForm::fields()))->not->toContain('party_adults')
+        ->and(array_keys(ManualReportForm::groups()))->not->toContain('By age group')
         ->and(ManualReportForm::figures(['total_visitors' => 7, 'party_male' => 2]))
         ->toMatchArray(['mar_total_visitors' => 7, 'mar_party_male' => 2, 'mar_party_female' => 0]);
 });
@@ -468,7 +472,7 @@ test('Manual Entry lists every problem in an error summary linked to its box, an
         ->assertOk()
         ->assertSee('href="#residence-breakdown"', false)
         ->assertSee('id="residence-breakdown"', false)
-        ->assertSee('href="#party_adults"', false)
+        ->assertDontSee('href="#party_adults"', false)
         ->assertSee('href="#party_male"', false);
 
     expect(MonthlyArrivalReport::query()->where('lst_id', $objListing->lst_id)->exists())->toBeFalse();
@@ -498,4 +502,190 @@ test('Manual Entry keeps a blank box blank and an entered 0 as 0, with the same 
     expect($strPage)->toMatch('/id="res_foreign_total"[^>]*value=""/s');
     expect($strPage)->toContain('Both buttons save a draft.');
     expect($strPage)->toContain('data-button-label');
+});
+
+// --- Place-of-residence Total calculated as Male + Female (resources/js/manual_entry_form.js) ---
+
+test('a residence Total calculated in the form as Male + Female stores the same figures as the server\'s own default', function () {
+    $objMati = manualEntryMunicipality('City of Mati', 'MATI');
+    $objLgu = manualEntryLgu($objMati);
+    $objCalculated = manualEntryEstablishment($objMati, 'Calculated Total Inn');
+    $objBlank = manualEntryEstablishment($objMati, 'Blank Total Inn');
+    $arrPayload = ['period_month' => '2026-09', 'intent' => 'draft', 'total_visitors' => 300, 'res_this_mun_male' => 123, 'res_this_mun_female' => 43, 'res_other_prov_male' => 100, 'res_other_prov_female' => 0];
+
+    // As the form submits it (the read-only Total boxes filled in) ...
+    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objCalculated), [...$arrPayload, 'res_this_mun_total' => 166, 'res_other_prov_total' => 100])
+        ->assertSessionHasNoErrors();
+    // ... and with the Total boxes blank (no JavaScript).
+    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objBlank), $arrPayload)
+        ->assertSessionHasNoErrors();
+
+    $arrColumns = ['mar_res_this_mun_male', 'mar_res_this_mun_female', 'mar_res_this_mun_total', 'mar_res_other_prov_total', 'mar_res_foreign_total', 'mar_party_male', 'mar_party_female', 'mar_party_local', 'mar_party_foreign', 'mar_total_visitors'];
+    $arrCalculated = MonthlyArrivalReport::query()->where('lst_id', $objCalculated->lst_id)->sole()->only($arrColumns);
+
+    expect($arrCalculated)->toBe([
+        'mar_res_this_mun_male' => 123, 'mar_res_this_mun_female' => 43, 'mar_res_this_mun_total' => 166,
+        'mar_res_other_prov_total' => 100, 'mar_res_foreign_total' => null,
+        'mar_party_male' => 223, 'mar_party_female' => 43, 'mar_party_local' => 266, 'mar_party_foreign' => 0,
+        'mar_total_visitors' => 300,
+    ])->and(MonthlyArrivalReport::query()->where('lst_id', $objBlank->lst_id)->sole()->only($arrColumns))->toBe($arrCalculated);
+});
+
+test('the derived Grand Total by sex the form submits saves exactly what the server derives on its own', function () {
+    $objMati = manualEntryMunicipality('City of Mati', 'MATI');
+    $objLgu = manualEntryLgu($objMati);
+    $arrColumns = ['mar_party_male', 'mar_party_female', 'mar_party_local', 'mar_party_foreign', 'mar_res_this_mun_total', 'mar_res_other_mun_total', 'mar_res_other_prov_total', 'mar_res_foreign_total', 'mar_total_visitors'];
+    $arrCases = [
+        'fully populated' => [['res_this_mun_male' => 1, 'res_this_mun_female' => 5, 'res_other_mun_male' => 2, 'res_other_mun_female' => 6, 'res_other_prov_male' => 3, 'res_other_prov_female' => 7, 'res_foreign_male' => 4, 'res_foreign_female' => 8], ['party_male' => 10, 'party_female' => 26]],
+        'partial' => [['res_this_mun_male' => 10, 'res_other_mun_female' => 5, 'res_other_prov_female' => 0], ['party_male' => 10, 'party_female' => 5]],
+        'zeros' => [['res_this_mun_male' => 0, 'res_this_mun_female' => 0], ['party_male' => 0, 'party_female' => 0]],
+        'all blank' => [[], ['party_male' => '', 'party_female' => '']],
+    ];
+
+    foreach ($arrCases as $strCase => [$arrResidence, $arrDerived]) {
+        // The residence Totals as the form fills them in.
+        foreach (['this_mun', 'other_mun', 'other_prov', 'foreign'] as $strGroup) {
+            $arrParts = array_filter([$arrResidence["res_{$strGroup}_male"] ?? null, $arrResidence["res_{$strGroup}_female"] ?? null], fn ($mixValue) => $mixValue !== null);
+            $arrResidence["res_{$strGroup}_total"] = $arrParts === [] ? '' : array_sum($arrParts);
+        }
+
+        $arrPayload = ['period_month' => '2026-09', 'intent' => 'draft', 'total_visitors' => 100, ...$arrResidence];
+        $objWithDerived = manualEntryEstablishment($objMati, "Derived {$strCase}");
+        $objWithoutSex = manualEntryEstablishment($objMati, "Server {$strCase}");
+
+        test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objWithDerived), [...$arrPayload, ...$arrDerived])->assertSessionHasNoErrors();
+        test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objWithoutSex), $arrPayload)->assertSessionHasNoErrors();
+
+        expect(MonthlyArrivalReport::query()->where('lst_id', $objWithDerived->lst_id)->sole()->only($arrColumns))
+            ->toBe(MonthlyArrivalReport::query()->where('lst_id', $objWithoutSex->lst_id)->sole()->only($arrColumns), $strCase);
+    }
+
+    $objFull = MonthlyArrivalReport::query()->where('lst_id', Listing::query()->where('lst_name', 'Derived fully populated')->value('lst_id'))->sole();
+    expect($objFull->only(['mar_party_male', 'mar_party_female']))->toBe(['mar_party_male' => 10, 'mar_party_female' => 26]);
+});
+
+test('the server rules for the Grand Total by sex are unchanged (for requests not sent by the form)', function () {
+    $objMati = manualEntryMunicipality('City of Mati', 'MATI');
+    $objLgu = manualEntryLgu($objMati);
+    $objListing = manualEntryEstablishment($objMati, 'Server Rule Inn');
+    $strFormUrl = route('lgu.monthlyReports.manualEntry', ['listing' => $objListing, 'period' => '2026-09']);
+    $arrPayload = ['period_month' => '2026-09', 'intent' => 'draft', 'total_visitors' => 200, 'res_this_mun_male' => 123, 'res_this_mun_female' => 43, 'res_this_mun_total' => 166];
+
+    // Less than the residence groups' Male: refused, as before.
+    test()->actingAs($objLgu)->from($strFormUrl)
+        ->post(route('lgu.monthlyReports.manualEntry.store', $objListing), [...$arrPayload, 'party_male' => 100])
+        ->assertSessionHasErrors(['party_male']);
+
+    // Given for Male, blank for Female: Male as given, Female from the residence groups.
+    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), [...$arrPayload, 'party_male' => 150, 'party_female' => ''])
+        ->assertSessionHasNoErrors();
+
+    $objReport = MonthlyArrivalReport::query()->where('lst_id', $objListing->lst_id)->sole();
+    expect($objReport->only(['mar_party_male', 'mar_party_female', 'mar_res_this_mun_total']))
+        ->toBe(['mar_party_male' => 150, 'mar_party_female' => 43, 'mar_res_this_mun_total' => 166]);
+
+    // The saved figure comes back as saved, in a read-only box (kept by the form's script until a residence figure is edited).
+    $strPage = test()->actingAs($objLgu)->get($strFormUrl)->assertOk()->getContent();
+    expect($strPage)->toMatch('/<input[^>]*id="party_male"[^>]*value="150"[^>]*\sreadonly\s/s');
+});
+
+test('Manual Entry and Correct Report show read-only, calculated Totals for each residence group and the Grand Total by sex, with no override', function () {
+    $objMati = manualEntryMunicipality('City of Mati', 'MATI');
+    $objLgu = manualEntryLgu($objMati);
+    $objNewListing = manualEntryEstablishment($objMati, 'Total Note Inn');
+    $objReport = manualEntryReport(manualEntryEstablishment($objMati, 'Correct Total Inn'), MonthlyReportStatus::ForReview, 20);
+
+    $arrPages = [
+        'Manual Entry' => route('lgu.monthlyReports.manualEntry', ['listing' => $objNewListing, 'period' => '2026-09']),
+        'Correct Report' => route('lgu.monthlyReports.edit', $objReport),
+    ];
+
+    foreach ($arrPages as $strForm => $strUrl) {
+        $strPage = test()->actingAs($objLgu)->get($strUrl)
+            ->assertOk()
+            ->assertSee('id="residence-total-note"', false)
+            ->assertSee('Each group\'s Total is calculated from its Male and Female: their sum, or the one figure entered. It can\'t be typed.', false)
+            ->assertDontSee('data-total-override', false)
+            ->assertDontSee('Paper report gives a different total')
+            ->getContent();
+
+        // Residence Totals: read-only in the page itself, still submitted (named) so the saved figure is what was shown.
+        foreach (['this_mun', 'other_mun', 'other_prov', 'foreign'] as $strGroup) {
+            expect($strPage)->toMatch("/<input[^>]*id=\"res_{$strGroup}_total\"[^>]*name=\"res_{$strGroup}_total\"[^>]*data-part=\"total\"[^>]*residence-total-note[^>]*\sreadonly\s[^>]*read-only:bg-sand-50/s", "{$strForm}: {$strGroup}");
+        }
+
+        // Residence Male / Female stay editable.
+        expect($strPage)->not->toMatch('/<input[^>]*id="res_this_mun_male"[^>]*\sreadonly[\s>]/U', $strForm)
+            ->and($strPage)->not->toMatch('/<input[^>]*id="res_this_mun_female"[^>]*\sreadonly[\s>]/U', $strForm);
+
+        // Grand Total by sex: derived, read-only Male and Female (submitted) and Total (no name, never submitted).
+        expect($strPage)->toMatch('/<input[^>]*id="party_male"[^>]*name="party_male"[^>]*sex-total-note[^>]*\sreadonly\s[^>]*read-only:bg-sand-50/s', $strForm)
+            ->and($strPage)->toMatch('/<input[^>]*id="party_female"[^>]*name="party_female"[^>]*sex-total-note[^>]*\sreadonly\s[^>]*read-only:bg-sand-50/s', $strForm)
+            ->and($strPage)->toMatch('/<input id="party_total" type="number" placeholder="—" readonly data-sex-total aria-describedby="sex-total-note"/', $strForm)
+            ->and($strPage)->not->toMatch('/<input[^>]*name="party_total"/', $strForm)
+            ->and($strPage)->toContain('id="sex-total-note"')
+            ->and($strPage)->toContain('Calculated from the place-of-residence figures above')
+            ->and($strPage)->not->toContain('Leave blank to use the Male and Female figures');
+
+        // No age groups.
+        expect($strPage)->not->toContain('By age group')
+            ->and($strPage)->not->toContain('party_adults')
+            ->and($strPage)->not->toContain('data-breakdown-group="age"')
+            ->and($strPage)->not->toMatch('/>\s*(Adults|Children|Seniors)\s*</', $strForm);
+    }
+});
+
+test('the server still saves a residence Total as submitted (e.g. a paper total saved earlier), also when it is more than Male + Female or one of them is blank', function () {
+    $objMati = manualEntryMunicipality('City of Mati', 'MATI');
+    $objLgu = manualEntryLgu($objMati);
+    $objListing = manualEntryEstablishment($objMati, 'Paper Total Inn');
+    $strFormUrl = route('lgu.monthlyReports.manualEntry', ['listing' => $objListing, 'period' => '2026-09']);
+
+    test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), [
+        'period_month' => '2026-09', 'intent' => 'draft', 'total_visitors' => 200,
+        'res_this_mun_male' => 20, 'res_this_mun_female' => 25, 'res_this_mun_total' => 50,
+        'res_other_prov_male' => 25, 'res_other_prov_female' => '', 'res_other_prov_total' => 60,
+    ])->assertSessionHasNoErrors();
+
+    $objReport = MonthlyArrivalReport::query()->where('lst_id', $objListing->lst_id)->sole();
+    expect($objReport->only(['mar_res_this_mun_male', 'mar_res_this_mun_female', 'mar_res_this_mun_total', 'mar_res_other_prov_male', 'mar_res_other_prov_female', 'mar_res_other_prov_total', 'mar_party_male', 'mar_party_female']))
+        ->toBe([
+            'mar_res_this_mun_male' => 20, 'mar_res_this_mun_female' => 25, 'mar_res_this_mun_total' => 50,
+            'mar_res_other_prov_male' => 25, 'mar_res_other_prov_female' => null, 'mar_res_other_prov_total' => 60,
+            'mar_party_male' => 45, 'mar_party_female' => 25,
+        ]);
+
+    // The saved figures come back unchanged when the report is opened again.
+    $strPage = test()->actingAs($objLgu)->get($strFormUrl)->assertOk()->getContent();
+    expect($strPage)->toMatch('/id="res_this_mun_total"[^>]*value="50"/s')
+        ->and($strPage)->toMatch('/id="res_other_prov_female"[^>]*value=""/s')
+        ->and($strPage)->toMatch('/id="res_other_prov_total"[^>]*value="60"/s');
+
+    // A Total less than Male + Female is still refused, as before.
+    test()->actingAs($objLgu)->from($strFormUrl)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), [
+        'period_month' => '2026-09', 'intent' => 'draft', 'total_visitors' => 200,
+        'res_this_mun_male' => 20, 'res_this_mun_female' => 25, 'res_this_mun_total' => 40,
+    ])->assertSessionHasErrors(['res_this_mun_total']);
+});
+
+test('the report review pages and the official report preview show no age groups', function () {
+    $objMati = manualEntryMunicipality('City of Mati', 'MATI');
+    $objLgu = manualEntryLgu($objMati);
+    $objListing = manualEntryEstablishment($objMati, 'No Ages Inn');
+    $objReport = manualEntryReport($objListing, MonthlyReportStatus::ForReview, 12);
+
+    $arrPages = [
+        'LGU report page' => route('lgu.monthlyReports.show', $objReport),
+        'LGU report preview' => route('lgu.monthlyReports.preview', $objReport),
+        'LGU reports list (with its modal)' => route('lgu.monthlyReports.index', ['period' => '2026-09']),
+        'LGU municipal page' => route('lgu.monthlyReports.municipal.show', '2026-09'),
+    ];
+
+    foreach ($arrPages as $strPage => $strUrl) {
+        $strContent = test()->actingAs($objLgu)->get($strUrl)->assertOk()->getContent();
+
+        expect($strContent)->not->toMatch('/age group|age not specified/i', $strPage)
+            ->and($strContent)->not->toMatch('/>\s*(Adults|Children|Kids|Seniors)\s*</', $strPage)
+            ->and($strContent)->not->toContain('mar_party_adults', $strPage);
+    }
 });

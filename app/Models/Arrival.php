@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * (establishment "Record Arrival" Manual Entry) or `self_checkin` (public
  * QR Check-in). arr_party_size is the group's reported total (DOT DTA-1:
  * "Total number must be reported"); every breakdown — DTA-1 place of
- * residence by sex (arr_res_*), age groups, and the derived
+ * residence by sex (arr_res_*) and the derived
  * arr_party_male/female/local/foreign totals — is optional, with NULL
  * meaning "not provided", never zero visitors. See the create_arrivals_table
  * migration for the legacy single-visitor columns still on this table.
@@ -38,8 +38,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Table('tbl_arrivals', key: 'arr_id')]
 #[Fillable([
     'arr_date', 'arr_visitor_name', 'arr_visitor_contact', 'arr_gender', 'arr_classification',
-    'arr_visit_type', 'arr_remarks', 'arr_party_male', 'arr_party_female', 'arr_party_adults',
-    'arr_party_children', 'arr_party_seniors', 'arr_party_local', 'arr_party_foreign', 'arr_party_size',
+    'arr_visit_type', 'arr_remarks', 'arr_party_male', 'arr_party_female',
+    'arr_party_local', 'arr_party_foreign', 'arr_party_size',
     'arr_local_origin_scope', 'arr_local_origin_place', 'arr_foreign_country',
     'arr_res_this_mun_male', 'arr_res_this_mun_female', 'arr_res_this_mun_total',
     'arr_res_other_mun_male', 'arr_res_other_mun_female', 'arr_res_other_mun_total',
@@ -164,7 +164,7 @@ class Arrival extends Model
      * total, per breakdown. Residence uses the DTA-1 columns when the row
      * has them, else the legacy Local/Foreign totals.
      *
-     * @return array{total: int, residence: int, sex: int, age: int, residenceUnspecified: int, sexUnspecified: int, ageUnspecified: int}
+     * @return array{total: int, residence: int, sex: int, residenceUnspecified: int, sexUnspecified: int}
      */
     public function breakdownSummary(): array
     {
@@ -175,16 +175,13 @@ class Arrival extends Model
             ? (int) collect($this->residenceBreakdown())->sum(fn (array $arrPart) => (int) $arrPart['total'])
             : (int) $this->arr_party_local + (int) $this->arr_party_foreign;
         $intSex = (int) $this->arr_party_male + (int) $this->arr_party_female;
-        $intAge = (int) $this->arr_party_adults + (int) $this->arr_party_children + (int) $this->arr_party_seniors;
 
         return [
             'total' => $intTotal,
             'residence' => $intResidence,
             'sex' => $intSex,
-            'age' => $intAge,
             'residenceUnspecified' => max(0, $intTotal - $intResidence),
             'sexUnspecified' => max(0, $intTotal - $intSex),
-            'ageUnspecified' => max(0, $intTotal - $intAge),
         ];
     } // end breakdownSummary
 
@@ -199,8 +196,7 @@ class Arrival extends Model
 
         return $arrSummary['total'] < 1
             || $arrSummary['residence'] > $arrSummary['total']
-            || $arrSummary['sex'] > $arrSummary['total']
-            || $arrSummary['age'] > $arrSummary['total'];
+            || $arrSummary['sex'] > $arrSummary['total'];
     } // end hasCountDiscrepancy
 
     /**
@@ -223,9 +219,6 @@ class Arrival extends Model
             'arr_visitor_name' => 'Lead visitor name',
             'arr_party_male' => 'Male (all residences)',
             'arr_party_female' => 'Female (all residences)',
-            'arr_party_adults' => 'Adults',
-            'arr_party_children' => 'Kids',
-            'arr_party_seniors' => 'Seniors',
             'arr_party_local' => 'Philippine residents',
             'arr_party_foreign' => 'Foreign residents',
             'arr_local_origin_scope' => 'Origin scope',

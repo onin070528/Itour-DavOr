@@ -335,7 +335,7 @@ test('the Record Arrival form saves the contact number and remarks and shows eve
 
     test()->actingAs($objUser)->postJson(route('establishment.arrivals.store'), [
         'date' => '2026-10-09', 'visitorName' => 'Juan Dela Cruz', 'visitorContact' => '09171234567',
-        'remarks' => 'Birthday group', 'visitType' => 'Daytour', 'male' => 2, 'female' => 1, 'adults' => 3, 'local' => 3,
+        'remarks' => 'Birthday group', 'visitType' => 'Daytour', 'male' => 2, 'female' => 1, 'local' => 3,
         'localOriginScope' => 'outside_province', 'localOriginPlace' => 'Davao del Sur',
     ])->assertOk();
 
@@ -363,7 +363,7 @@ test('the public QR check-in form has the same fields as the Record Arrival form
 
     test()->postJson(route('checkin.store', $objListing->lst_uuid), [
         'visitorName' => 'Ana Reyes', 'visitorContact' => '09171234567', 'visitType' => 'Overnight',
-        'remarks' => 'Honeymoon', 'male' => 1, 'female' => 1, 'adults' => 2, 'local' => 2,
+        'remarks' => 'Honeymoon', 'male' => 1, 'female' => 1, 'local' => 2,
         'localOriginScope' => 'outside_province', 'localOriginPlace' => 'Davao del Sur',
     ])->assertOk();
 

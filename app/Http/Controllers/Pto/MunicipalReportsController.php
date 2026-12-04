@@ -282,7 +282,7 @@ class MunicipalReportsController extends PtoController
 
         [$objBreakdown] = $this->loadBreakdown($municipalReport);
         $arrErrors = OfficialReportBuilder::validateColumnSums($this->breakdownToRows($objBreakdown));
-        abort_if($arrErrors !== [], 422, 'This report cannot be verified until its Male/Female, Adults/Children/Seniors, and Local/Foreign columns none adds up to more than the Total for any establishment: '.implode(' ', $arrErrors));
+        abort_if($arrErrors !== [], 422, 'This report cannot be verified until its Male/Female and Local/Foreign columns none adds up to more than the Total for any establishment: '.implode(' ', $arrErrors));
 
         $arrBefore = $municipalReport->getOriginal();
 

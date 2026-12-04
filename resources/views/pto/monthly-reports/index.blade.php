@@ -195,7 +195,6 @@
                         <div class="mt-4 flex flex-col gap-5">
                             @foreach ([
                                 'Gender' => ['Male' => $visitors['male'], 'Female' => $visitors['female']],
-                                'Age Group' => ['Adults' => $visitors['adults'], 'Children' => $visitors['children'], 'Seniors' => $visitors['seniors']],
                                 'Origin' => ['Local' => $visitors['local'], 'Foreign' => $visitors['foreign']],
                             ] as $groupLabel => $groupValues)
                                 <div>

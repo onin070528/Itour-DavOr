@@ -57,8 +57,8 @@
         @php($visitors = $monthRow['visitorBreakdown'])
         <div class="mt-4">
             <h3 class="text-xs font-semibold text-sand-500 uppercase">Visitor Classifications (verified LGU reports)</h3>
-            <dl class="mt-2 grid grid-cols-4 gap-3 text-sm sm:grid-cols-7">
-                @foreach (['Male' => 'male', 'Female' => 'female', 'Adults' => 'adults', 'Children' => 'children', 'Seniors' => 'seniors', 'Local' => 'local', 'Foreign' => 'foreign'] as $label => $key)
+            <dl class="mt-2 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                @foreach (['Male' => 'male', 'Female' => 'female', 'Local' => 'local', 'Foreign' => 'foreign'] as $label => $key)
                     <div>
                         <dt class="text-xs text-sand-500">{{ $label }}</dt>
                         <dd class="font-semibold text-sand-900">{{ number_format($visitors[$key]) }}</dd>

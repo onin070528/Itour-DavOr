@@ -73,9 +73,9 @@ class CheckinController extends Controller
     }
 
     /**
-     * Submits the self check-in form (called via fetch by
-     * initEstablishmentQrForm() in resources/js/app.js, which then shows
-     * the JS-driven success step rather than reloading the page).
+     * Submits the self check-in form (called via fetch by the arrivalForm
+     * component in resources/js/establishment.js, which then shows the
+     * JS-driven success step rather than reloading the page).
      * Persists one `self_checkin` arrival row — one group, with its
      * required reported total and optional DOT DTA-1 breakdown — dated
      * today, with no encoder (the tourist has no account), and status

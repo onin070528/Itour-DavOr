@@ -32,13 +32,13 @@ test('an establishment can digitally submit a month, aggregating its recorded ar
 
     $listing->arrivals()->forceCreate([
         'arr_source' => 'staff', 'arr_date' => '2026-09-05', 'arr_visit_type' => 'Daytour',
-        'arr_party_male' => 2, 'arr_party_female' => 1, 'arr_party_adults' => 3, 'arr_party_children' => 0,
-        'arr_party_seniors' => 0, 'arr_party_local' => 3, 'arr_party_foreign' => 0, 'arr_party_size' => 3, 'arr_status' => 'Recorded',
+        'arr_party_male' => 2, 'arr_party_female' => 1,
+        'arr_party_local' => 3, 'arr_party_foreign' => 0, 'arr_party_size' => 3, 'arr_status' => 'Recorded',
     ]);
     $listing->arrivals()->forceCreate([
         'arr_source' => 'self_checkin', 'arr_date' => '2026-09-20', 'arr_visit_type' => 'Overnight',
-        'arr_party_male' => 1, 'arr_party_female' => 1, 'arr_party_adults' => 1, 'arr_party_children' => 1,
-        'arr_party_seniors' => 0, 'arr_party_local' => 1, 'arr_party_foreign' => 1, 'arr_party_size' => 2, 'arr_status' => 'Recorded',
+        'arr_party_male' => 1, 'arr_party_female' => 1,
+        'arr_party_local' => 1, 'arr_party_foreign' => 1, 'arr_party_size' => 2, 'arr_status' => 'Recorded',
     ]);
 
     test()->actingAs($user)
@@ -104,8 +104,8 @@ test('LGU can encode a manual/paper report for an establishment in its own munic
 
     test()->actingAs($lgu)->post(route('lgu.monthlyReports.manualEntry.store', $listing), [
         'period_month' => '2026-09', 'total_visitors' => 230,
-        'party_male' => 100, 'party_female' => 130, 'party_adults' => 200,
-        'party_children' => 20, 'party_seniors' => 10, 'party_local' => 220, 'party_foreign' => 10,
+        'party_male' => 100, 'party_female' => 130,
+        'party_local' => 220, 'party_foreign' => 10,
     ])->assertRedirect();
 
     // Saved as a Draft first — nothing reaches the review queue yet.
@@ -133,8 +133,8 @@ test('LGU cannot encode a manual/paper report for an establishment outside its m
 
     test()->actingAs($lgu)->post(route('lgu.monthlyReports.manualEntry.store', $listing), [
         'period_month' => '2026-09', 'total_visitors' => 2,
-        'party_male' => 1, 'party_female' => 1, 'party_adults' => 1,
-        'party_children' => 0, 'party_seniors' => 0, 'party_local' => 2, 'party_foreign' => 0,
+        'party_male' => 1, 'party_female' => 1,
+        'party_local' => 2, 'party_foreign' => 0,
     ])->assertForbidden();
 });
 
@@ -409,13 +409,13 @@ test('LGU can correct a For Review report and the reason is required', function 
     ]);
 
     test()->actingAs($lgu)->put(route('lgu.monthlyReports.update', $report), [
-        'total_visitors' => 25, 'party_male' => 20, 'party_female' => 5, 'party_adults' => 0, 'party_children' => 0,
-        'party_seniors' => 0, 'party_local' => 0, 'party_foreign' => 0,
+        'total_visitors' => 25, 'party_male' => 20, 'party_female' => 5,
+        'party_local' => 0, 'party_foreign' => 0,
     ])->assertSessionHasErrors('reason');
 
     test()->actingAs($lgu)->put(route('lgu.monthlyReports.update', $report), [
-        'total_visitors' => 25, 'party_male' => 20, 'party_female' => 5, 'party_adults' => 0, 'party_children' => 0,
-        'party_seniors' => 0, 'party_local' => 0, 'party_foreign' => 0,
+        'total_visitors' => 25, 'party_male' => 20, 'party_female' => 5,
+        'party_local' => 0, 'party_foreign' => 0,
         'reason' => 'Miscounted male visitors on the paper report.',
     ])->assertRedirect();
 
@@ -443,8 +443,8 @@ test('correcting a Verified report reverts it to For Review', function () {
     ]);
 
     test()->actingAs($lgu)->put(route('lgu.monthlyReports.update', $report), [
-        'total_visitors' => 2, 'party_male' => 1, 'party_female' => 1, 'party_adults' => 0, 'party_children' => 0,
-        'party_seniors' => 0, 'party_local' => 0, 'party_foreign' => 0,
+        'total_visitors' => 2, 'party_male' => 1, 'party_female' => 1,
+        'party_local' => 0, 'party_foreign' => 0,
         'reason' => 'Correcting after PTO returned the consolidated report.',
     ])->assertRedirect();
 
@@ -492,8 +492,8 @@ test('verification history shows on both the LGU and PTO report detail pages', f
 
     test()->actingAs($lgu)->post(route('lgu.monthlyReports.manualEntry.store', $listing), [
         'period_month' => '2026-09', 'total_visitors' => 10,
-        'party_male' => 5, 'party_female' => 5, 'party_adults' => 10,
-        'party_children' => 0, 'party_seniors' => 0, 'party_local' => 10, 'party_foreign' => 0,
+        'party_male' => 5, 'party_female' => 5,
+        'party_local' => 10, 'party_foreign' => 0,
     ]);
     $report = MonthlyArrivalReport::query()->where('lst_id', $listing->lst_id)->sole();
 
@@ -732,7 +732,7 @@ test('a paper report enters the same Review -> Verify path as a digital one, and
     $municipality = $listing->municipalityRecord;
     $lgu = makeLguUser($municipality);
 
-    $figures = ['party_adults' => 10, 'party_children' => 0, 'party_seniors' => 0, 'party_local' => 10, 'party_foreign' => 0];
+    $figures = ['party_local' => 10, 'party_foreign' => 0];
 
     test()->actingAs($lgu)->post(route('lgu.monthlyReports.manualEntry.store', $listing), [
         'period_month' => '2026-09', 'total_visitors' => 10, 'party_male' => 5, 'party_female' => 5, ...$figures,
@@ -749,8 +749,8 @@ test('a paper report enters the same Review -> Verify path as a digital one, and
     test()->actingAs($lgu)->patch(route('lgu.monthlyReports.return', $report), ['remarks' => 'x'])->assertForbidden();
 
     test()->actingAs($lgu)->put(route('lgu.monthlyReports.update', $report), [
-        'total_visitors' => 11, 'party_male' => 6, 'party_female' => 5, 'party_adults' => 11, 'party_children' => 0,
-        'party_seniors' => 0, 'party_local' => 11, 'party_foreign' => 0,
+        'total_visitors' => 11, 'party_male' => 6, 'party_female' => 5,
+        'party_local' => 11, 'party_foreign' => 0,
         'reason' => 'Mis-encoded male count from the paper form.',
     ])->assertRedirect();
     expect($report->fresh()->mar_total_visitors)->toBe(11);
@@ -770,8 +770,8 @@ function makeVerifiedMonthlyReport(Listing $listing, User $lgu, int $total): Mon
         'lst_id' => $listing->lst_id, 'mun_id' => $listing->mun_id,
         'mar_period_month' => '2026-09-01', 'mar_submission_source' => ReportSubmissionSource::ManualPaper,
         'mar_status' => MonthlyReportStatus::Verified,
-        'mar_party_male' => $total, 'mar_party_female' => 0, 'mar_party_adults' => $total, 'mar_party_children' => 0,
-        'mar_party_seniors' => 0, 'mar_party_local' => $total, 'mar_party_foreign' => 0, 'mar_total_visitors' => $total,
+        'mar_party_male' => $total, 'mar_party_female' => 0,
+        'mar_party_local' => $total, 'mar_party_foreign' => 0, 'mar_total_visitors' => $total,
         'mar_submitted_by' => $lgu->usr_id, 'mar_submitted_at' => now(), 'mar_verified_by' => $lgu->usr_id, 'mar_verified_at' => now(),
     ]);
 }
@@ -928,8 +928,8 @@ function makeVerifiedReportFor(Listing $listing, User $lgu, string $month, int $
         'lst_id' => $listing->lst_id, 'mun_id' => $listing->mun_id,
         'mar_period_month' => $month, 'mar_submission_source' => ReportSubmissionSource::Digital,
         'mar_status' => MonthlyReportStatus::Verified,
-        'mar_party_male' => $total, 'mar_party_female' => 0, 'mar_party_adults' => $total, 'mar_party_children' => 0,
-        'mar_party_seniors' => 0, 'mar_party_local' => $total, 'mar_party_foreign' => 0, 'mar_total_visitors' => $total,
+        'mar_party_male' => $total, 'mar_party_female' => 0,
+        'mar_party_local' => $total, 'mar_party_foreign' => 0, 'mar_total_visitors' => $total,
         'mar_submitted_by' => $lgu->usr_id, 'mar_submitted_at' => now(), 'mar_verified_by' => $lgu->usr_id, 'mar_verified_at' => now(),
     ]);
 }

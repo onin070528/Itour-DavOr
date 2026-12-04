@@ -279,7 +279,7 @@ test('a group with no breakdown at all is accepted, and its breakdown stays not 
     expect($arrival->arr_party_size)->toBe(4)
         ->and($arrival->arr_party_male)->toBeNull()
         ->and($arrival->arr_party_local)->toBeNull()
-        ->and($arrival->arr_party_adults)->toBeNull()
+        ->and(array_key_exists('arr_party_adults', $arrival->getAttributes()))->toBeFalse()
         ->and($arrival->arr_res_this_mun_total)->toBeNull()
         ->and($arrival->arr_local_origin_place)->toBeNull();
 });

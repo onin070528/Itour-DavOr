@@ -34,11 +34,11 @@ class OfficialReportExport implements FromCollection, WithHeadings, WithStrictNu
     public function headings(): array
     {
         if (! OfficialReportBuilder::hasUnspecified($this->report)) {
-            return ['Establishment', 'Category', 'Source', 'Male', 'Female', 'Total', 'Adults', 'Children', 'Seniors', 'Local', 'Foreign'];
+            return ['Establishment', 'Category', 'Source', 'Male', 'Female', 'Total', 'Local', 'Foreign'];
         }
 
         // Same "Not Specified" columns as the PDF, only when the report has any.
-        return ['Establishment', 'Category', 'Source', 'Male', 'Female', 'Sex Not Specified', 'Total', 'Adults', 'Children', 'Seniors', 'Age Not Specified', 'Local', 'Foreign', 'Residence Not Specified'];
+        return ['Establishment', 'Category', 'Source', 'Male', 'Female', 'Sex Not Specified', 'Total', 'Local', 'Foreign', 'Residence Not Specified'];
     }
 
     /**
@@ -70,14 +70,13 @@ class OfficialReportExport implements FromCollection, WithHeadings, WithStrictNu
     private function _figures(array $arrRow): array
     {
         if (! OfficialReportBuilder::hasUnspecified($this->report)) {
-            return [$arrRow['male'], $arrRow['female'], $arrRow['total'], $arrRow['adults'], $arrRow['children'], $arrRow['seniors'], $arrRow['local'], $arrRow['foreign']];
+            return [$arrRow['male'], $arrRow['female'], $arrRow['total'], $arrRow['local'], $arrRow['foreign']];
         }
 
         $arrUnspecified = OfficialReportBuilder::unspecifiedCounts($arrRow);
 
         return [
             $arrRow['male'], $arrRow['female'], $arrUnspecified['sex'], $arrRow['total'],
-            $arrRow['adults'], $arrRow['children'], $arrRow['seniors'], $arrUnspecified['age'],
             $arrRow['local'], $arrRow['foreign'], $arrUnspecified['residence'],
         ];
     } // end _figures

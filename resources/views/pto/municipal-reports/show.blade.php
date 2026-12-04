@@ -3,8 +3,8 @@
 
     Purpose: PTO review of one municipal report — status, next action
     (Verify / Return for Clarification), warnings, the stored and document
-    totals side by side, the establishment reports, the documents, details
-    and history. PTO never re-encodes establishment data.
+    totals side by side with the report details, the establishment
+    reports, the documents, and the history. PTO never re-encodes establishment data.
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
@@ -35,7 +35,7 @@
     $totalsDiffer = $documentTotal !== null && $documentTotal !== (int) $report->mrp_total_arrivals;
     $excluded = $documentIds === null ? collect() : $establishmentReports->reject(fn ($item) => in_array($item->mar_id, $documentIds, true));
     $excludedReason = $isVerified ? 'Not listed in the frozen copy' : 'Not eligible under the current QR check-in eligibility rule';
-    $secondaryButton = 'inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300';
+    $secondaryButton = 'btn-secondary';
 @endphp
 
 <x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('pto.settings')" :trail="[['Reports', null], ['LGU Submissions', route('pto.municipalReports.index', [...$monthQuery, ...$listQuery])], [$report->mrp_municipality.' — '.$monthName, null]]">
@@ -95,7 +95,7 @@
                         data-confirm-message="{{ $report->mrp_municipality }}'s report for {{ $monthName }} will be marked Verified and accepted into the official provincial totals.{{ $totalsDiffer ? ' Note: its stored total ('.number_format($report->mrp_total_arrivals).') and document total ('.number_format($documentTotal).') differ.' : '' }}"
                         data-confirm-label="Verify"
                         @disabled($balanceErrors !== [])
-                        class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-5 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900 disabled:cursor-not-allowed disabled:opacity-50"
+                        class="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         <i class="ti ti-check" aria-hidden="true"></i>
                         Verify
@@ -120,7 +120,7 @@
             @if ($nextReport)
                 <a href="{{ route('pto.municipalReports.show', ['municipalReport' => $nextReport, ...$listQuery]) }}" class="font-semibold text-primary-700 hover:underline">Next report to review: {{ $nextReport->mrp_municipality }}</a>
             @endif
-            <a href="{{ route('pto.monthlyReports.index', ['period' => $period, 'municipality_id' => $report->mun_id]) }}" class="font-semibold text-primary-700 hover:underline">View in Provincial Reports</a>
+            <a href="{{ route('pto.monthlyReports.index', ['period' => $period, 'municipality_id' => $report->mun_id]) }}" class="font-semibold text-primary-700 hover:underline">Provincial Reports</a>
         </p>
     </section>
 
@@ -159,10 +159,30 @@
         @endif
     </section>
 
+    <section class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5" aria-labelledby="details-heading">
+        <h2 id="details-heading" class="font-display text-base font-bold text-sand-900">Report Details</h2>
+        <dl class="mt-4 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            @foreach (array_filter([
+                'Reference No.' => sprintf('MRP-%06d', $report->mrp_id),
+                'Revision' => 'No. '.$report->mrp_revision_number,
+                'Verification Code' => $report->mrp_verification_code,
+                'Submitted By' => $report->submitter->usr_name ?? '—',
+                'First Submitted' => $report->mrp_created_at->format('M j, Y g:i A'),
+                'Last Updated' => $report->mrp_updated_at->format('M j, Y g:i A'),
+                'Reviewed' => $report->mrp_reviewed_at ? ($report->reviewer->usr_name ?? '—').' · '.$report->mrp_reviewed_at->format('M j, Y g:i A') : null,
+            ]) as $label => $value)
+                <div>
+                    <dt class="text-xs font-semibold text-sand-500 uppercase">{{ $label }}</dt>
+                    <dd class="mt-1 text-sand-800">{{ $value }}</dd>
+                </div>
+            @endforeach
+        </dl>
+    </section>
+
     <div class="mt-6 overflow-x-auto rounded-md border border-sand-200 bg-sand-0 shadow-sm">
         <div class="border-b border-sand-200 px-5 py-4">
             <h2 class="font-display text-base font-bold text-sand-900">Breakdown by Establishment ({{ $establishmentReports->count() }})</h2>
-            <p class="text-xs text-sand-500">The establishment reports attached to this submission. Opening one changes nothing.</p>
+            <p class="text-xs text-sand-500">The establishment reports attached to this submission.</p>
         </div>
         @if ($establishmentReports->isEmpty())
             <x-dashboard.empty-state icon="ti-building-store" title="No establishment reports attached" description="Nothing to break down for this report." />
@@ -237,26 +257,6 @@
         </div>
     </section>
 
-    <section class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5" aria-labelledby="details-heading">
-        <h2 id="details-heading" class="font-display text-base font-bold text-sand-900">Report Details</h2>
-        <dl class="mt-4 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            @foreach (array_filter([
-                'Reference No.' => sprintf('MRP-%06d', $report->mrp_id),
-                'Revision' => 'No. '.$report->mrp_revision_number,
-                'Verification Code' => $report->mrp_verification_code,
-                'Submitted By' => $report->submitter->usr_name ?? '—',
-                'First Submitted' => $report->mrp_created_at->format('M j, Y g:i A'),
-                'Last Updated' => $report->mrp_updated_at->format('M j, Y g:i A'),
-                'Reviewed' => $report->mrp_reviewed_at ? ($report->reviewer->usr_name ?? '—').' · '.$report->mrp_reviewed_at->format('M j, Y g:i A') : null,
-            ]) as $label => $value)
-                <div>
-                    <dt class="text-xs font-semibold text-sand-500 uppercase">{{ $label }}</dt>
-                    <dd class="mt-1 text-sand-800">{{ $value }}</dd>
-                </div>
-            @endforeach
-        </dl>
-    </section>
-
     <section class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5" aria-labelledby="history-heading">
         <h2 id="history-heading" class="font-display text-base font-bold text-sand-900">Status History</h2>
         @if ($history->isEmpty())
@@ -284,7 +284,7 @@
             <form id="return-report-form" method="POST" action="{{ route('pto.municipalReports.return', $report) }}" class="flex flex-col gap-4" data-submit-once>
                 @csrf
                 @method('PATCH')
-                <p class="text-sm text-sand-600">Explain what needs clarifying or correcting. The LGU can review, correct, re-verify, and resubmit — this does not let PTO edit the establishment data directly.</p>
+                <p class="text-sm text-sand-600">Say what the LGU should clarify or correct. The LGU corrects and resubmits the report.</p>
                 <div>
                     <label for="return-remarks" class="mb-1 block text-xs font-semibold text-sand-700">Comment <span class="text-danger" aria-hidden="true">*</span></label>
                     <textarea id="return-remarks" name="remarks" rows="4" required maxlength="2000" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">{{ old('remarks') }}</textarea>
@@ -295,7 +295,7 @@
             </form>
 
             <x-slot:footer>
-                <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
+                <button type="button" data-modal-close class="btn-secondary">Cancel</button>
                 <button type="submit" form="return-report-form" class="btn-warning bg-warning-bg px-4 py-2 text-sm">Return for Clarification</button>
             </x-slot:footer>
         </x-dashboard.modal>

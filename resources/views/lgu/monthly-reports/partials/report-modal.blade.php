@@ -41,8 +41,8 @@
     </dl>
 
     <h3 class="mt-5 text-xs font-semibold text-sand-500 uppercase">Visitor Classifications</h3>
-    <dl class="mt-2 grid grid-cols-4 gap-3 rounded-md border border-sand-200 p-3 text-sm sm:grid-cols-7">
-        @foreach (['Male' => 'mar_party_male', 'Female' => 'mar_party_female', 'Adults' => 'mar_party_adults', 'Children' => 'mar_party_children', 'Seniors' => 'mar_party_seniors', 'Local' => 'mar_party_local', 'Foreign' => 'mar_party_foreign'] as $label => $column)
+    <dl class="mt-2 grid grid-cols-2 gap-3 rounded-md border border-sand-200 p-3 text-sm sm:grid-cols-4">
+        @foreach (['Male' => 'mar_party_male', 'Female' => 'mar_party_female', 'Local' => 'mar_party_local', 'Foreign' => 'mar_party_foreign'] as $label => $column)
             <div>
                 <dt class="text-xs text-sand-500">{{ $label }}</dt>
                 <dd class="font-semibold text-sand-900">{{ number_format($report->{$column}) }}</dd>

@@ -172,7 +172,8 @@ test('a Manual Entry with only a total is recorded, counted, and leaves the brea
         ->and($objArrival->arr_party_size)->toBe(7)
         ->and($objArrival->arr_party_male)->toBeNull()
         ->and($objArrival->arr_party_local)->toBeNull()
-        ->and($objArrival->breakdownSummary())->toMatchArray(['residenceUnspecified' => 7, 'sexUnspecified' => 7, 'ageUnspecified' => 7]);
+        ->and($objArrival->breakdownSummary())->toMatchArray(['residenceUnspecified' => 7, 'sexUnspecified' => 7])
+        ->and($objArrival->breakdownSummary())->not->toHaveKeys(['age', 'ageUnspecified']);
 
     expect(OperationLog::query()->where('opl_entity_type', 'arrival')->where('opl_action', 'create')->where('opl_entity_id', $objArrival->arr_id)->count())->toBe(1);
 });
@@ -189,11 +190,10 @@ test('a Manual Entry with a complete breakdown has nothing unspecified', functio
             'other_prov' => ['male' => 1, 'female' => 0],
             'foreign' => ['male' => 0, 'female' => 1],
         ],
-        'adults' => 2, 'children' => 1, 'seniors' => 1,
     ]))->assertOk();
 
     $objArrival = Arrival::query()->sole();
-    expect($objArrival->breakdownSummary())->toMatchArray(['total' => 4, 'residence' => 4, 'sex' => 4, 'age' => 4, 'residenceUnspecified' => 0, 'sexUnspecified' => 0, 'ageUnspecified' => 0])
+    expect($objArrival->breakdownSummary())->toBe(['total' => 4, 'residence' => 4, 'sex' => 4, 'residenceUnspecified' => 0, 'sexUnspecified' => 0])
         ->and($objArrival->arr_res_other_mun_total)->toBe(0)
         ->and($objArrival->arr_party_local)->toBe(3)
         ->and($objArrival->arr_party_foreign)->toBe(1);
@@ -206,12 +206,11 @@ test('a Manual Entry with a partial breakdown keeps the reported total and the u
     test()->actingAs($objUser)->postJson(route('establishment.arrivals.store'), verificationStaffPayload([
         'totalVisitors' => 10,
         'residence' => ['other_prov' => ['total' => 6], 'foreign' => ['female' => 1]],
-        'adults' => 5,
     ]))->assertOk();
 
     $objArrival = Arrival::query()->sole();
     expect($objArrival->arr_party_size)->toBe(10)
-        ->and($objArrival->breakdownSummary())->toMatchArray(['residence' => 7, 'residenceUnspecified' => 3, 'sex' => 1, 'sexUnspecified' => 9, 'ageUnspecified' => 5]);
+        ->and($objArrival->breakdownSummary())->toMatchArray(['residence' => 7, 'residenceUnspecified' => 3, 'sex' => 1, 'sexUnspecified' => 9]);
 });
 
 test('inconsistent or invalid counts are rejected and save nothing', function (array $arrOverrides, string $strErrorKey) {
@@ -225,7 +224,6 @@ test('inconsistent or invalid counts are rejected and save nothing', function (a
     expect(Arrival::query()->count())->toBe(0);
 })->with([
     'residence above total' => [['totalVisitors' => 3, 'residence' => ['this_mun' => ['total' => 2], 'foreign' => ['male' => 2]]], 'residence'],
-    'age groups above total' => [['totalVisitors' => 2, 'adults' => 2, 'seniors' => 1], 'adults'],
     'missing total' => [['totalVisitors' => null], 'totalVisitors'],
     'negative count' => [['residence' => ['this_mun' => ['male' => -1]]], 'residence.this_mun.male'],
     'fractional total' => [['totalVisitors' => 2.5], 'totalVisitors'],
@@ -508,7 +506,7 @@ test('monthly figures sum reported totals, and breakdowns only from known values
     $objUser = verificationStaff($objListing);
 
     test()->actingAs($objUser)->postJson(route('establishment.arrivals.store'), verificationStaffPayload([
-        'totalVisitors' => 5, 'residence' => ['this_mun' => ['male' => 2, 'female' => 1]], 'adults' => 3,
+        'totalVisitors' => 5, 'residence' => ['this_mun' => ['male' => 2, 'female' => 1]],
     ]))->assertOk();
     test()->actingAs($objUser)->postJson(route('establishment.arrivals.store'), verificationStaffPayload(['totalVisitors' => 4]))->assertOk();
     $objQr = verificationQrArrival($objListing, ['totalVisitors' => 2, 'residence' => ['foreign' => ['female' => 2]]]);
@@ -516,13 +514,13 @@ test('monthly figures sum reported totals, and breakdowns only from known values
 
     $objReport = verificationSaveDraft($objUser);
 
-    expect($objReport->only(['mar_total_visitors', 'mar_party_male', 'mar_party_female', 'mar_party_adults', 'mar_party_local', 'mar_party_foreign']))
-        ->toBe(['mar_total_visitors' => 11, 'mar_party_male' => 2, 'mar_party_female' => 3, 'mar_party_adults' => 3, 'mar_party_local' => 3, 'mar_party_foreign' => 2])
+    expect($objReport->only(['mar_total_visitors', 'mar_party_male', 'mar_party_female', 'mar_party_local', 'mar_party_foreign']))
+        ->toBe(['mar_total_visitors' => 11, 'mar_party_male' => 2, 'mar_party_female' => 3, 'mar_party_local' => 3, 'mar_party_foreign' => 2])
         ->and($objReport->arrivals()->count())->toBe(3);
 
     $arrRow = OfficialReportBuilder::breakdownRows(collect([$objReport]))->first();
     expect(OfficialReportBuilder::validateColumnSums(collect([$arrRow])))->toBe([])
-        ->and(OfficialReportBuilder::unspecifiedCounts($arrRow))->toBe(['sex' => 6, 'age' => 8, 'residence' => 6]);
+        ->and(OfficialReportBuilder::unspecifiedCounts($arrRow))->toBe(['sex' => 6, 'residence' => 6]);
 
     test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.preview', $objReport))
         ->assertOk()
@@ -531,7 +529,7 @@ test('monthly figures sum reported totals, and breakdowns only from known values
 });
 
 test('the official report still rejects a breakdown larger than the total, and shows no Not Specified columns when complete', function () {
-    $arrRow = ['establishment' => 'Inn', 'male' => 3, 'female' => 1, 'total' => 3, 'adults' => 3, 'children' => 0, 'seniors' => 0, 'local' => 3, 'foreign' => 0];
+    $arrRow = ['establishment' => 'Inn', 'male' => 3, 'female' => 1, 'total' => 3, 'local' => 3, 'foreign' => 0];
 
     expect(OfficialReportBuilder::validateColumnSums(collect([$arrRow])))->toContain('Inn: Male + Female (4) is more than the Total (3).');
 
@@ -551,7 +549,7 @@ test('an LGU correction keeps the reported total independent of the breakdown an
         'lst_id' => $objListing->lst_id, 'mun_id' => $objMunicipality->mun_id, 'mar_period_month' => '2026-09-01',
         'mar_submission_source' => ReportSubmissionSource::Digital, 'mar_status' => MonthlyReportStatus::ForReview, 'mar_total_visitors' => 10,
     ]);
-    $arrPayload = ['total_visitors' => 10, 'party_male' => 4, 'party_female' => 3, 'party_adults' => 7, 'party_children' => 0, 'party_seniors' => 0, 'party_local' => 6, 'party_foreign' => 0, 'reason' => 'Matched the guest log.'];
+    $arrPayload = ['total_visitors' => 10, 'party_male' => 4, 'party_female' => 3, 'party_local' => 6, 'party_foreign' => 0, 'reason' => 'Matched the guest log.'];
 
     test()->actingAs($objLgu)->get(route('lgu.monthlyReports.edit', $objReport))->assertOk()->assertSee('value="10"', false);
     test()->actingAs($objLgu)->put(route('lgu.monthlyReports.update', $objReport), [...$arrPayload, 'party_male' => 8])->assertSessionHasErrors('party_male');
@@ -730,7 +728,6 @@ test('a QR check-in with only a total is Pending, has no breakdown, and counts o
         ->and($objArrival->arr_party_size)->toBe(4)
         ->and($objArrival->arr_res_this_mun_total)->toBeNull()
         ->and($objArrival->arr_party_male)->toBeNull()
-        ->and($objArrival->arr_party_adults)->toBeNull()
         ->and($objListing->arrivals()->counted()->count())->toBe(0);
 
     test()->actingAs($objUser)->post(route('establishment.arrivals.approve', $objArrival))->assertRedirect();
@@ -739,35 +736,37 @@ test('a QR check-in with only a total is Pending, has no breakdown, and counts o
         ->and($objListing->arrivals()->counted()->sum('arr_party_size'))->toBe(4);
 });
 
-test('editing an arrival without age fields keeps its stored age groups', function () {
+test('obsolete age keys in an old arrival request are ignored: no error, nothing stored, and an edit does not bring ages back', function () {
     $objListing = verificationListing();
     $objUser = verificationStaff($objListing);
-    // An older record saved while the form still asked for age groups.
-    test()->actingAs($objUser)->postJson(route('establishment.arrivals.store'), verificationStaffPayload(['adults' => 2, 'children' => 1, 'seniors' => 1]))->assertOk();
+
+    expect(Schema::hasColumns('tbl_arrivals', ['arr_party_adults', 'arr_party_children', 'arr_party_seniors']))->toBeFalse()
+        ->and(Schema::hasColumn('tbl_arrivals', 'arr_party_children'))->toBeFalse();
+
+    // An old client still sends age groups, even ones larger than the total.
+    test()->actingAs($objUser)->postJson(route('establishment.arrivals.store'), verificationStaffPayload(['totalVisitors' => 3, 'adults' => 9, 'children' => 'x', 'seniors' => -1]))
+        ->assertOk()
+        ->assertJsonMissingValidationErrors(['adults', 'children', 'seniors']);
     $objArrival = $objListing->arrivals()->sole();
 
-    // The form no longer sends ages: correct the total and the residence only.
     test()->actingAs($objUser)->putJson(route('establishment.arrivals.update', $objArrival), verificationEditPayload($objArrival, [
         'totalVisitors' => 5,
         'residence' => ['this_mun' => ['male' => 2, 'female' => 0, 'total' => null]],
+        'adults' => 5,
     ]))->assertOk();
 
     $objArrival->refresh();
+    $arrLoggedKeys = OperationLog::query()->where('opl_entity_type', 'arrival')->get()
+        ->flatMap(fn (OperationLog $objLog) => [...array_keys((array) $objLog->opl_old_values), ...array_keys((array) $objLog->opl_new_values)]);
+
     expect($objArrival->arr_party_size)->toBe(5)
         ->and($objArrival->arr_res_this_mun_total)->toBe(2)
-        ->and($objArrival->arr_party_adults)->toBe(2)
-        ->and($objArrival->arr_party_children)->toBe(1)
-        ->and($objArrival->arr_party_seniors)->toBe(1);
-
-    // Ages are still accepted and validated when a client does send them.
-    test()->actingAs($objUser)->putJson(route('establishment.arrivals.update', $objArrival), verificationEditPayload($objArrival, ['totalVisitors' => 5, 'adults' => 3]))->assertOk();
-    expect($objArrival->fresh()->arr_party_adults)->toBe(3);
-    test()->actingAs($objUser)->putJson(route('establishment.arrivals.update', $objArrival), verificationEditPayload($objArrival, ['totalVisitors' => 5, 'adults' => 9]))
-        ->assertJsonValidationErrors('adults');
+        ->and(array_intersect(['arr_party_adults', 'arr_party_children', 'arr_party_seniors'], array_keys($objArrival->getAttributes())))->toBe([])
+        ->and($arrLoggedKeys->filter(fn (string $strKey) => str_contains($strKey, 'adults') || str_contains($strKey, 'children') || str_contains($strKey, 'seniors')))->toBeEmpty();
 });
 
 test('the official Excel export writes zero figures as 0, not as blank cells', function () {
-    $arrRow = ['establishment' => 'Zero Inn', 'category' => 'Accommodation', 'source' => 'Digital Submission', 'male' => 3, 'female' => 0, 'total' => 5, 'adults' => 5, 'children' => 0, 'seniors' => 0, 'local' => 5, 'foreign' => 0];
+    $arrRow = ['establishment' => 'Zero Inn', 'category' => 'Accommodation', 'source' => 'Digital Submission', 'male' => 3, 'female' => 0, 'total' => 5, 'local' => 5, 'foreign' => 0];
     $objRows = collect([$arrRow]);
     $arrReport = ['reference_number' => 'MAR-000001', 'groups' => OfficialReportBuilder::groupByCategory($objRows), 'grand_total' => OfficialReportBuilder::sumRows($objRows)];
 
@@ -781,7 +780,10 @@ test('the official Excel export writes zero figures as 0, not as blank cells', f
         ->and($objSheet->getCell('E2')->getValue())->toBe(0)
         ->and($objSheet->getCell('F2')->getValue())->toBe(2)
         ->and($objSheet->getCell('I2')->getValue())->toBe(0)
-        ->and($objSheet->getCell('N2')->getValue())->toBe(0);
+        ->and($objSheet->getCell('J2')->getValue())->toBe(0)
+        // No Age Group columns: Total, then Local / Foreign / Residence Not Specified.
+        ->and([$objSheet->getCell('G1')->getValue(), $objSheet->getCell('H1')->getValue(), $objSheet->getCell('I1')->getValue(), $objSheet->getCell('J1')->getValue()])->toBe(['Total', 'Local', 'Foreign', 'Residence Not Specified'])
+        ->and($objSheet->getHighestColumn())->toBe('J');
 });
 
 test('only a report with a Not Specified part uses the compact wide official table', function () {
@@ -791,7 +793,6 @@ test('only a report with a Not Specified part uses the compact wide official tab
     test()->actingAs($objUser)->postJson(route('establishment.arrivals.store'), verificationStaffPayload([
         'totalVisitors' => 2,
         'residence' => ['this_mun' => ['male' => 1, 'female' => 1]],
-        'adults' => 2,
     ]))->assertOk();
     $objReport = verificationSaveDraft($objUser);
 
@@ -940,8 +941,7 @@ test('including a late group goes through the LGU report correction with a reaso
     expect($objReport->fresh()->mar_total_visitors)->toBe(12);
 
     test()->actingAs($objLgu)->put(route('lgu.monthlyReports.update', $objReport), [
-        'total_visitors' => 16, 'party_male' => 0, 'party_female' => 0, 'party_adults' => 0, 'party_children' => 0,
-        'party_seniors' => 0, 'party_local' => 0, 'party_foreign' => 0,
+        'total_visitors' => 16, 'party_male' => 0, 'party_female' => 0, 'party_local' => 0, 'party_foreign' => 0,
         'reason' => 'Adding a late QR group of 4 confirmed by the establishment.',
     ])->assertRedirect();
 

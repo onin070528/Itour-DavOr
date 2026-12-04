@@ -56,8 +56,8 @@ class ArrivalsController extends EstablishmentController
 
     /**
      * Record Arrival: the two-column, Alpine.js-driven Manual Entry form —
-     * required reported total plus the optional DTA-1 residence and age
-     * breakdowns, with a live Registration Summary.
+     * required reported total plus the optional DTA-1 residence breakdown,
+     * with a live Registration Summary.
      */
     public function record(Request $objRequest): View
     {
@@ -563,9 +563,6 @@ class ArrivalsController extends EstablishmentController
                 COALESCE(SUM(arr_party_size), 0) AS total_visitors,
                 COALESCE(SUM(arr_party_male), 0) AS party_male,
                 COALESCE(SUM(arr_party_female), 0) AS party_female,
-                COALESCE(SUM(arr_party_adults), 0) AS party_adults,
-                COALESCE(SUM(arr_party_children), 0) AS party_children,
-                COALESCE(SUM(arr_party_seniors), 0) AS party_seniors,
                 COALESCE(SUM(arr_party_local), 0) AS party_local,
                 COALESCE(SUM(arr_party_foreign), 0) AS party_foreign,
             '.$strResidenceSums)
@@ -574,9 +571,6 @@ class ArrivalsController extends EstablishmentController
         return [
             'mar_party_male' => (int) $objTotals->party_male,
             'mar_party_female' => (int) $objTotals->party_female,
-            'mar_party_adults' => (int) $objTotals->party_adults,
-            'mar_party_children' => (int) $objTotals->party_children,
-            'mar_party_seniors' => (int) $objTotals->party_seniors,
             'mar_party_local' => (int) $objTotals->party_local,
             'mar_party_foreign' => (int) $objTotals->party_foreign,
             'mar_total_visitors' => (int) $objTotals->total_visitors,

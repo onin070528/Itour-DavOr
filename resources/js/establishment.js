@@ -64,7 +64,7 @@ function initQrActions() {
  * null — never as zero. The live summary mirrors the server rule
  * (App\Services\ArrivalRecorder, shared by both forms): a breakdown may be
  * partial but never larger than the reported total. The server stays
- * authoritative. Age groups are no longer asked for.
+ * authoritative.
  *
  * `config` comes from the view: actionUrl, method (POST to record, PUT to
  * edit), isEdit, isPublic, reasonRequired, defaultDate, openSections (which

@@ -1,7 +1,10 @@
 {{--
     iTOUR — Davao Oriental Tourism Information System
 
-    Purpose: LGU monthly arrival report detail, verification and history.
+    Purpose: LGU monthly arrival report detail, verification and history:
+    the status and next action, one summary strip (the shared
+    x-dashboard.report-summary), the place-of-residence table, the guests'
+    origin, the underlying arrivals, the Report Preview, and the history.
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
@@ -25,9 +28,9 @@
     };
     $steps = array_map(fn ($label, $state) => ['label' => $label, 'state' => $state], $stepLabels, $stepStates);
     $description = match (true) {
-        $isDraft => 'A paper report your office is encoding. Check it against the paper, then submit it.',
-        $isForCorrection => 'Returned to the establishment. It comes back to you when it is resubmitted.',
-        $isSubmitted => 'Newly received. Looking at it changes nothing; Start Review begins your review.',
+        $isDraft => 'A paper report your office is encoding.',
+        $isForCorrection => 'With the establishment.',
+        $isSubmitted => 'Newly received.',
         $isVerified => 'Verified establishment report.',
         default => 'Under your review. Check the figures, then decide.',
     };
@@ -41,13 +44,13 @@
         <x-slot:actions>
             <x-dashboard.status-badge :tone="$report->mar_status->badgeTone()">{{ $report->mar_status->label() }}</x-dashboard.status-badge>
             @unless ($locked)
-                <a href="{{ route('lgu.monthlyReports.edit', ['monthlyArrivalReport' => $report, 'show' => $show]) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
+                <a href="{{ route('lgu.monthlyReports.edit', ['monthlyArrivalReport' => $report, 'show' => $show]) }}" class="btn-secondary">
                     <i class="ti ti-edit" aria-hidden="true"></i>
                     Edit / Correct
                 </a>
             @endunless
             @if (! $isStranded && auth()->user()->can('editDraft', $report))
-                <a href="{{ route('lgu.monthlyReports.manualEntry', ['listing' => $report->listing, 'period' => $report->mar_period_month->format('Y-m'), ...$listQuery]) }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
+                <a href="{{ route('lgu.monthlyReports.manualEntry', ['listing' => $report->listing, 'period' => $report->mar_period_month->format('Y-m'), ...$listQuery]) }}" class="btn-secondary">
                     <i class="ti ti-edit" aria-hidden="true"></i>
                     Edit Draft
                 </a>
@@ -78,7 +81,7 @@
                 <form method="POST" action="{{ route('lgu.monthlyReports.review', ['monthlyArrivalReport' => $report, 'show' => $show]) }}" data-submit-once>
                     @csrf
                     @method('PATCH')
-                    <button type="submit" class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-5 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">
+                    <button type="submit" class="btn-primary">
                         <i class="ti ti-eye-check" aria-hidden="true"></i>
                         Start Review
                     </button>
@@ -105,7 +108,7 @@
                         data-confirm-title="Submit this encoded report?"
                         data-confirm-message="Confirm the encoded numbers match the physical report. After submitting, the draft can no longer be edited and the report still needs to be verified."
                         data-confirm-label="Submit"
-                        class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-5 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900"
+                        class="btn-primary"
                     >
                         <i class="ti ti-send" aria-hidden="true"></i>
                         Submit
@@ -127,7 +130,7 @@
                             data-confirm-message="Confirm the encoded numbers match {{ $isManualPaper ? 'the physical report' : 'the recorded arrivals below' }} before verifying."
                             data-confirm-label="Verify Report"
                             data-confirm-tone="success"
-                            class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-5 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900"
+                            class="btn-primary"
                         >
                             <i class="ti ti-check" aria-hidden="true"></i>
                             Verify Report
@@ -160,7 +163,7 @@
                     @enderror
                 </form>
                 <x-slot:footer>
-                    <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
+                    <button type="button" data-modal-close class="btn-secondary">Cancel</button>
                     <button type="submit" form="return-report-form" class="btn-warning bg-warning-bg px-4 py-2 text-sm">Return</button>
                 </x-slot:footer>
             </x-dashboard.modal>
@@ -210,35 +213,10 @@
         </div>
     @endif
 
-    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <x-dashboard.kpi-card label="Total Visitors" :value="number_format($report->mar_total_visitors)" tone="neutral" />
-        <div class="rounded-md border border-sand-200 bg-sand-0 p-4">
-            <p class="text-xs font-medium text-sand-500">Source</p>
-            <p class="mt-1.5"><x-dashboard.status-badge :tone="$report->mar_submission_source->badgeTone()">{{ $report->mar_submission_source->label() }}</x-dashboard.status-badge></p>
-        </div>
-    </div>
+    <x-dashboard.report-summary :report="$report" />
 
     <div class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5">
         <h2 class="font-display text-base font-bold text-sand-900">Visitor Breakdown</h2>
-        <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
-            @foreach ([
-                'Sex' => ['Male' => $report->mar_party_male, 'Female' => $report->mar_party_female],
-                'Origin' => ['Local' => $report->mar_party_local, 'Foreign' => $report->mar_party_foreign],
-                'Age group' => ['Adults' => $report->mar_party_adults, 'Children' => $report->mar_party_children, 'Seniors' => $report->mar_party_seniors],
-            ] as $groupLabel => $groupValues)
-                <div class="rounded-md border border-sand-200 p-4">
-                    <h3 class="text-xs font-semibold text-sand-500 uppercase">{{ $groupLabel }}</h3>
-                    <dl class="mt-2 space-y-1 text-sm">
-                        @foreach ($groupValues as $label => $value)
-                            <div class="flex justify-between gap-3">
-                                <dt class="text-sand-700">{{ $label }}</dt>
-                                <dd class="font-semibold text-sand-900">{{ number_format($value) }}</dd>
-                            </div>
-                        @endforeach
-                    </dl>
-                </div>
-            @endforeach
-        </div>
 
         <x-dashboard.residence-breakdown :report="$report" />
 

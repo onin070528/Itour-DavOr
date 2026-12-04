@@ -39,7 +39,7 @@ use Illuminate\Support\Collection;
 #[Table('tbl_monthly_arrival_reports', key: 'mar_id')]
 #[Fillable([
     'lst_id', 'mun_id', 'mar_period_month', 'mar_submission_source', 'mar_status',
-    'mar_party_male', 'mar_party_female', 'mar_party_adults', 'mar_party_children', 'mar_party_seniors',
+    'mar_party_male', 'mar_party_female',
     'mar_party_local', 'mar_party_foreign', 'mar_total_visitors',
     'mar_res_this_mun_male', 'mar_res_this_mun_female', 'mar_res_this_mun_total',
     'mar_res_other_mun_male', 'mar_res_other_mun_female', 'mar_res_other_mun_total',
@@ -217,9 +217,6 @@ class MonthlyArrivalReport extends Model
             'mar_total_visitors' => 'Total visitors',
             'mar_party_male' => 'Male (all residences)',
             'mar_party_female' => 'Female (all residences)',
-            'mar_party_adults' => 'Adults',
-            'mar_party_children' => 'Children',
-            'mar_party_seniors' => 'Seniors',
             'mar_party_local' => 'Philippine residents',
             'mar_party_foreign' => 'Foreign residents',
             default => null,

@@ -31,8 +31,7 @@
     $legacyLocalCount = $isLegacyRecord ? (int) $arrival->arr_party_local : 0;
 
     // The residence section starts closed, except when editing a record
-    // that already has figures in it (so nothing recorded is hidden). Age
-    // groups are no longer asked for; an edit keeps any stored ones.
+    // that already has figures in it (so nothing recorded is hidden).
     $hasResidenceValues = collect($initialResidence)->flatten()->contains(fn ($value) => $value !== '') || $legacyLocalCount > 0;
 
     $formConfig = [

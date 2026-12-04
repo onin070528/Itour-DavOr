@@ -5,7 +5,7 @@
  *
  * Purpose: Builds the generic data shape resources/views/pdf/official-report
  * .blade.php renders from, and validates that none of each row's
- * Male/Female, Adults/Children/Seniors, or Local/Foreign column groups adds
+ * Male/Female or Local/Foreign column groups adds
  * up to more than that row's Total before a report is allowed to generate
  * (a smaller sum is the "Not specified" part — DOT DTA-1 makes sex and
  * residence optional, the total mandatory) — shared by the
@@ -76,9 +76,6 @@ class OfficialReportBuilder
             'male' => (int) $objMonthlyReport->mar_party_male,
             'female' => (int) $objMonthlyReport->mar_party_female,
             'total' => (int) $objMonthlyReport->mar_total_visitors,
-            'adults' => (int) $objMonthlyReport->mar_party_adults,
-            'children' => (int) $objMonthlyReport->mar_party_children,
-            'seniors' => (int) $objMonthlyReport->mar_party_seniors,
             'local' => (int) $objMonthlyReport->mar_party_local,
             'foreign' => (int) $objMonthlyReport->mar_party_foreign,
             ...array_map(
@@ -89,7 +86,7 @@ class OfficialReportBuilder
     } // end breakdownRows
 
     /**
-     * A breakdown figure stored in a non-nullable column (sex, age group),
+     * A breakdown figure stored in a non-nullable column (sex),
      * or NULL when it can't be told apart from "not recorded": a 0 whose
      * group adds up to less than the total. A complete group's 0 is a real
      * zero; a partial group's 0 might only mean nobody counted it.
@@ -316,8 +313,8 @@ class OfficialReportBuilder
     // end _lguLetterhead
     /**
      * @param  Collection<int, array<string, mixed>>  $objRows  Each row must carry
-     *                                                          'establishment', 'category', 'male', 'female', 'total', 'adults',
-     *                                                          'children', 'seniors', 'local', 'foreign'.
+     *                                                          'establishment', 'category', 'male', 'female', 'total',
+     *                                                          'local', 'foreign'.
      * @return array<int, string> One message per row/total whose known
      *                            breakdown exceeds its Total — empty when
      *                            every row is consistent, which is the only
@@ -348,15 +345,10 @@ class OfficialReportBuilder
         $arrErrors = [];
         $intTotal = (int) $arrRow['total'];
         $intSex = (int) $arrRow['male'] + (int) $arrRow['female'];
-        $intAge = (int) $arrRow['adults'] + (int) $arrRow['children'] + (int) $arrRow['seniors'];
         $intResidence = (int) $arrRow['local'] + (int) $arrRow['foreign'];
 
         if ($intSex > $intTotal) {
             $arrErrors[] = "{$strLabel}: Male + Female ({$intSex}) is more than the Total ({$intTotal}).";
-        }
-
-        if ($intAge > $intTotal) {
-            $arrErrors[] = "{$strLabel}: Adults + Children + Seniors ({$intAge}) is more than the Total ({$intTotal}).";
         }
 
         if ($intResidence > $intTotal) {
@@ -368,12 +360,12 @@ class OfficialReportBuilder
 
     /**
      * The "Not specified" part of a report row: how much of its Total has no
-     * sex, age group, or residence on record. Computed from the row itself,
+     * sex or residence on record. Computed from the row itself,
      * so it also works for frozen snapshots saved before these figures
      * existed (where it is simply zero).
      *
      * @param  array<string, mixed>  $arrRow
-     * @return array{sex: int, age: int, residence: int}
+     * @return array{sex: int, residence: int}
      */
     public static function unspecifiedCounts(array $arrRow): array
     {
@@ -381,7 +373,6 @@ class OfficialReportBuilder
 
         return [
             'sex' => max(0, $intTotal - (int) ($arrRow['male'] ?? 0) - (int) ($arrRow['female'] ?? 0)),
-            'age' => max(0, $intTotal - (int) ($arrRow['adults'] ?? 0) - (int) ($arrRow['children'] ?? 0) - (int) ($arrRow['seniors'] ?? 0)),
             'residence' => max(0, $intTotal - (int) ($arrRow['local'] ?? 0) - (int) ($arrRow['foreign'] ?? 0)),
         ];
     } // end unspecifiedCounts
@@ -407,9 +398,6 @@ class OfficialReportBuilder
             'male' => (int) $objRows->sum('male'),
             'female' => (int) $objRows->sum('female'),
             'total' => (int) $objRows->sum('total'),
-            'adults' => (int) $objRows->sum('adults'),
-            'children' => (int) $objRows->sum('children'),
-            'seniors' => (int) $objRows->sum('seniors'),
             'local' => (int) $objRows->sum('local'),
             'foreign' => (int) $objRows->sum('foreign'),
         ];

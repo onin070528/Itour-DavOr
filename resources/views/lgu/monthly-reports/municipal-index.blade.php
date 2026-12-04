@@ -248,10 +248,9 @@
         @else
             <div class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5">
                 <h2 class="font-display text-base font-bold text-sand-900">By Visitor Classification — {{ $year }}</h2>
-                <div class="mt-4 grid grid-cols-1 gap-6 md:grid-cols-3">
+                <div class="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2">
                     @foreach ([
                         'Gender' => ['Male' => $visitorBreakdown['male'], 'Female' => $visitorBreakdown['female']],
-                        'Age Group' => ['Adults' => $visitorBreakdown['adults'], 'Children' => $visitorBreakdown['children'], 'Seniors' => $visitorBreakdown['seniors']],
                         'Origin' => ['Local' => $visitorBreakdown['local'], 'Foreign' => $visitorBreakdown['foreign']],
                     ] as $groupLabel => $groupValues)
                         <div>

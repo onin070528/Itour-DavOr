@@ -337,11 +337,11 @@
                             <form id="return-to-lgu-form-{{ $listing->lst_id }}" method="POST" action="{{ route('pto.directory.returnToLgu', $listing) }}" class="flex flex-col gap-3">
                                 @csrf
                                 @method('PATCH')
-                                <label class="text-xs font-semibold text-sand-700">Reason <span class="text-danger" aria-hidden="true">*</span></label>
-                                <textarea name="reason" rows="3" required placeholder="What does the LGU need to fix?" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"></textarea>
+                                <label for="return-to-lgu-reason-{{ $listing->lst_id }}" class="text-xs font-semibold text-sand-700">Reason <span class="text-danger" aria-hidden="true">*</span></label>
+                                <textarea id="return-to-lgu-reason-{{ $listing->lst_id }}" name="reason" rows="3" required placeholder="What does the LGU need to fix?" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"></textarea>
                             </form>
                             <x-slot:footer>
-                                <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
+                                <button type="button" data-modal-close class="btn-secondary">Cancel</button>
                                 <button type="submit" form="return-to-lgu-form-{{ $listing->lst_id }}" class="btn-warning bg-warning-bg px-4 py-2 text-sm">Return to LGU</button>
                             </x-slot:footer>
                         </x-dashboard.modal>
@@ -353,11 +353,11 @@
                                 @csrf
                                 @method('PATCH')
                                 <p class="text-sm text-sand-700">This takes the listing off the public site immediately. It stays unpublished until resubmitted and published again.</p>
-                                <label class="text-xs font-semibold text-sand-700">Reason <span class="text-danger" aria-hidden="true">*</span></label>
-                                <textarea name="reason" rows="3" required placeholder="Why is this being unpublished?" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"></textarea>
+                                <label for="unpublish-reason-{{ $listing->lst_id }}" class="text-xs font-semibold text-sand-700">Reason <span class="text-danger" aria-hidden="true">*</span></label>
+                                <textarea id="unpublish-reason-{{ $listing->lst_id }}" name="reason" rows="3" required placeholder="Why is this being unpublished?" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"></textarea>
                             </form>
                             <x-slot:footer>
-                                <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
+                                <button type="button" data-modal-close class="btn-secondary">Cancel</button>
                                 <button type="submit" form="unpublish-form-{{ $listing->lst_id }}" class="rounded-sm bg-danger px-4 py-2 text-sm font-semibold text-sand-0 hover:opacity-90">Unpublish</button>
                             </x-slot:footer>
                         </x-dashboard.modal>
@@ -573,8 +573,8 @@
         </form>
 
         <x-slot:footer>
-            <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
-            <button type="submit" form="listing-form" class="rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Save Listing</button>
+            <button type="button" data-modal-close class="btn-secondary">Cancel</button>
+            <button type="submit" form="listing-form" class="btn-primary">Save Listing</button>
         </x-slot:footer>
     </x-dashboard.modal>
 
@@ -600,8 +600,8 @@
         </form>
 
         <x-slot:footer>
-            <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>
-            <button type="submit" form="status-form" class="rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Save Status</button>
+            <button type="button" data-modal-close class="btn-secondary">Cancel</button>
+            <button type="submit" form="status-form" class="btn-primary">Save Status</button>
         </x-slot:footer>
     </x-dashboard.modal>
 </x-layouts.dashboard>

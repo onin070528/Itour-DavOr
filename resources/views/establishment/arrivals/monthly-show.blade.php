@@ -191,13 +191,12 @@
         <h2 id="totals-heading" class="font-display text-base font-bold text-sand-900">Report Totals — {{ $monthName }}</h2>
         <p class="mt-3 text-xs font-semibold text-sand-500 uppercase">Total Visitors</p>
         <p class="font-display text-4xl font-extrabold text-sand-900">{{ number_format($report->mar_total_visitors) }}</p>
-        <p class="text-xs text-sand-500">Added up by iTOUR from the arrivals listed below. Nothing is typed in by hand.</p>
+        <p class="text-xs text-sand-500">Added up by iTOUR from the arrivals listed below.</p>
 
-        <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
             @foreach ([
                 'Sex' => ['Male' => $report->mar_party_male, 'Female' => $report->mar_party_female],
                 'Origin' => ['Local' => $report->mar_party_local, 'Foreign' => $report->mar_party_foreign],
-                'Age group' => ['Adults' => $report->mar_party_adults, 'Children' => $report->mar_party_children, 'Seniors' => $report->mar_party_seniors],
             ] as $groupLabel => $groupValues)
                 <div class="rounded-md border border-sand-200 p-4">
                     <h3 class="text-xs font-semibold text-sand-500 uppercase">{{ $groupLabel }}</h3>
@@ -212,7 +211,7 @@
                 </div>
             @endforeach
         </div>
-        <p class="mt-3 text-xs text-sand-500">A group can add up to less than the total when those details were not recorded for some guests. Age groups are no longer asked on the arrival form, so they may be 0.</p>
+        <p class="mt-3 text-xs text-sand-500">A group can add up to less than the total when those details were not recorded for some guests.</p>
 
         <x-dashboard.residence-breakdown :report="$report" />
     </section>

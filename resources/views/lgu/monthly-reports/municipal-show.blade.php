@@ -139,31 +139,30 @@
 
     <section class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5" aria-labelledby="totals-heading">
         <h2 id="totals-heading" class="font-display text-base font-bold text-sand-900">How this total is built</h2>
-        <dl class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div class="rounded-md border border-sand-200 p-4">
+        {{-- The three totals side by side, compact: they should match. --}}
+        <dl class="mt-3 grid grid-cols-1 divide-y divide-sand-200 rounded-md border border-sand-200 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div class="px-4 py-3">
                 <dt class="text-xs font-semibold text-sand-500 uppercase">Live municipal total</dt>
-                <dd class="mt-1 font-display text-2xl font-extrabold text-sand-900">{{ number_format($summary['verifiedTotal']) }}</dd>
-                <dd class="text-xs text-sand-500">All Verified establishment reports right now: {{ $summary['verifiedCount'] }} of {{ $summary['establishmentCount'] }} establishments verified.</dd>
+                <dd class="font-display text-xl font-extrabold text-sand-900">{{ number_format($summary['verifiedTotal']) }}</dd>
+                <dd class="text-xs text-sand-500">{{ $summary['verifiedCount'] }} of {{ $summary['establishmentCount'] }} establishments verified.</dd>
             </div>
-            <div class="rounded-md border border-sand-200 p-4">
+            <div class="px-4 py-3">
                 <dt class="text-xs font-semibold text-sand-500 uppercase">Stored submission total</dt>
-                <dd class="mt-1 font-display text-2xl font-extrabold text-sand-900">{{ $municipalReport ? number_format($municipalReport->mrp_total_arrivals) : '—' }}</dd>
+                <dd class="font-display text-xl font-extrabold text-sand-900">{{ $municipalReport ? number_format($municipalReport->mrp_total_arrivals) : '—' }}</dd>
                 <dd class="text-xs text-sand-500">
                     @if (! $municipalReport)
-                        Captured when you submit to PTO. Not submitted yet.
+                        Captured when you submit to PTO.
                     @elseif ($isReturned)
-                        From the submission PTO returned. Resubmitting captures it again.
+                        From the returned submission.
                     @else
-                        Captured when this report was submitted to PTO.
+                        Captured when submitted to PTO.
                     @endif
                 </dd>
             </div>
-            <div class="rounded-md border border-sand-200 p-4">
+            <div class="px-4 py-3">
                 <dt class="text-xs font-semibold text-sand-500 uppercase">Official document total</dt>
-                <dd class="mt-1 font-display text-2xl font-extrabold text-sand-900">{{ number_format($documentTotal) }}</dd>
-                <dd class="text-xs text-sand-500">
-                    {{ $isApproved ? 'The frozen PTO copy, used by the preview, PDF and DTA-2M.' : 'Used by the preview, PDF and DTA-2M'.($isSent ? ' of the submitted report.' : '; it would be sent as it stands.') }}
-                </dd>
+                <dd class="font-display text-xl font-extrabold text-sand-900">{{ number_format($documentTotal) }}</dd>
+                <dd class="text-xs text-sand-500">{{ $isApproved ? 'The frozen PTO copy.' : 'Used by the preview, PDF and DTA-2M.' }}</dd>
             </div>
         </dl>
 
@@ -318,13 +317,10 @@
     <div class="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div class="rounded-md border border-sand-200 bg-sand-0 p-5">
             <h2 class="font-display text-base font-bold text-sand-900">Visitor Classifications</h2>
-            <dl class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <dl class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-5">
                 @foreach ([
                     'Male' => $visitorBreakdown['male'],
                     'Female' => $visitorBreakdown['female'],
-                    'Adults' => $visitorBreakdown['adults'],
-                    'Children' => $visitorBreakdown['children'],
-                    'Seniors' => $visitorBreakdown['seniors'],
                     'Local' => $visitorBreakdown['local'],
                     'Foreign' => $visitorBreakdown['foreign'],
                     'Total' => $visitorBreakdown['total'],

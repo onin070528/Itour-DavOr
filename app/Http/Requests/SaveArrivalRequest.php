@@ -6,7 +6,7 @@
  * Purpose: Validates and authorizes the establishment Record Arrival form
  * (Manual Entry) and its edit mode (Manual Entry edit / QR Edit on Behalf):
  * the visit date and type, the required reported total, the optional DOT
- * DTA-1 residence and age breakdowns, and the duplicate-submission key.
+ * DTA-1 residence breakdown, and the duplicate-submission key.
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */

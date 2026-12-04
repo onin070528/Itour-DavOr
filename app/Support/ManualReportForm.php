@@ -23,8 +23,9 @@ use App\Models\MonthlyArrivalReport;
  * blank (not recorded); a residence figure left blank is stored as NULL,
  * never as zero. The Grand Total Male / Female default to the sum of the
  * residence groups (the form's own formula) and may be given on their own
- * when the paper report has sex but no residence. The optional age groups
- * mirror the online Record Arrival form.
+ * when the paper report has sex but no residence. Age groups are not
+ * collected; an obsolete party_adults / party_children / party_seniors key
+ * is not in rules(), so validated() drops it.
  *
  * A report saved before the residence groups existed keeps its recorded
  * Local / Foreign totals until residence figures are entered for it — they
@@ -42,9 +43,6 @@ final class ManualReportForm
 
     /** Grand Total by sex (DTA-1 Grand Total Male / Female) => label. */
     private const SEX_FIELDS = ['party_male' => 'Male', 'party_female' => 'Female'];
-
-    /** Optional age groups => label. */
-    private const AGE_FIELDS = ['party_adults' => 'Adults', 'party_children' => 'Children', 'party_seniors' => 'Seniors'];
 
     private const SEX_GROUP = 'Grand Total by sex';
 
@@ -70,7 +68,6 @@ final class ManualReportForm
         return [
             ...$arrGroups,
             self::SEX_GROUP => self::SEX_FIELDS,
-            'By age group' => self::AGE_FIELDS,
         ];
     } // end groups
 
@@ -82,7 +79,7 @@ final class ManualReportForm
     public static function groupHints(): array
     {
         return [
-            self::SEX_GROUP => 'Leave blank to use the Male and Female figures entered by place of residence. Fill in only when the paper report gives the sex of more visitors than that.',
+            self::SEX_GROUP => 'Calculated from the place-of-residence figures above: Male and Female are the sums of the groups\' Male and Female, and Total is Male + Female. They can\'t be typed.',
         ];
     } // end groupHints
 
@@ -143,8 +140,8 @@ final class ManualReportForm
     /**
      * A breakdown may be partial (the rest is "Not Specified") but never
      * add up to more than its total: a residence group's Male + Female
-     * against its own Total, the residence groups, the Grand Total by sex,
-     * and the age groups against the reported Total. The Grand Total Male /
+     * against its own Total, and the residence groups and the Grand Total
+     * by sex against the reported Total. The Grand Total Male /
      * Female, when given, can't be less than the residence groups' Male /
      * Female. Shared by Manual Entry and Correct Report.
      *
@@ -186,16 +183,6 @@ final class ManualReportForm
             $arrErrors['party_male'] = "Male + Female ({$intSexSum}) is more than the Total Visitors ({$intTotal}).";
         }
 
-        $intAgeSum = 0;
-
-        foreach (array_keys(self::AGE_FIELDS) as $strField) {
-            $intAgeSum += (int) ($arrValues[$strField] ?? 0);
-        } // end foreach age field
-
-        if ($intAgeSum > $intTotal) {
-            $arrErrors['party_adults'] = implode(' + ', self::AGE_FIELDS)." ({$intAgeSum}) is more than the Total Visitors ({$intTotal}).";
-        }
-
         if (self::_keepsLegacyResidence($arrResidence, $objExisting)) {
             $intLegacySum = (int) $objExisting->mar_party_local + (int) $objExisting->mar_party_foreign;
 
@@ -212,8 +199,8 @@ final class ManualReportForm
      * as typed, the residence groups (NULL where not recorded, a group's
      * Total defaulting to its Male + Female), the Grand Total by sex
      * (defaulting to the residence groups' sum), the derived Local
-     * (Philippines) / Foreign totals, and the age groups. Blank sex and age
-     * figures are stored as 0 known visitors in their non-nullable columns,
+     * (Philippines) / Foreign totals. Blank sex figures are stored as 0
+     * known visitors in their non-nullable columns,
      * as before; the official report shows the rest as Not Specified.
      *
      * @param  array<string, mixed>  $arrValidated
@@ -244,10 +231,6 @@ final class ManualReportForm
             $arrFigures['mar_party_foreign'] = (int) $arrResidence['foreign'];
         }
 
-        foreach (array_keys(self::AGE_FIELDS) as $strField) {
-            $arrFigures['mar_'.$strField] = (int) ($arrValidated[$strField] ?? 0);
-        } // end foreach age field
-
         $arrFigures['mar_total_visitors'] = (int) $arrValidated[self::TOTAL_FIELD];
 
         return $arrFigures;
@@ -255,8 +238,8 @@ final class ManualReportForm
 
     /**
      * The value a form box starts with for $objReport: a residence figure as
-     * stored (blank when NULL), and a sex or age figure as stored — except a
-     * 0 whose group doesn't cover the total, which is shown blank because
+     * stored (blank when NULL), and a Grand Total by sex figure as stored —
+     * except a 0 whose group doesn't cover the total, which is shown blank because
      * it can't be told apart from "not recorded".
      */
     public static function formValue(?MonthlyArrivalReport $objReport, string $strField): ?int
@@ -271,10 +254,7 @@ final class ManualReportForm
             return $mixValue === null ? null : (int) $mixValue;
         }
 
-        $arrGroupColumns = array_key_exists($strField, self::SEX_FIELDS)
-            ? ['mar_party_male', 'mar_party_female']
-            : ['mar_party_adults', 'mar_party_children', 'mar_party_seniors'];
-        $intKnownSum = array_sum(array_map(fn (string $strColumn) => (int) $objReport->{$strColumn}, $arrGroupColumns));
+        $intKnownSum = (int) $objReport->mar_party_male + (int) $objReport->mar_party_female;
 
         return OfficialReportBuilder::knownPart((int) $objReport->{'mar_'.$strField}, $intKnownSum, (int) $objReport->mar_total_visitors);
     } // end formValue

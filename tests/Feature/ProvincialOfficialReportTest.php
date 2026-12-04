@@ -24,7 +24,6 @@ test('the Provincial Reports Official Report previews as a live Draft when the p
         'mar_period_month' => now()->startOfMonth(), 'mar_submission_source' => ReportSubmissionSource::Digital,
         'mar_status' => MonthlyReportStatus::Verified, 'mar_total_visitors' => 10,
         'mar_party_male' => 6, 'mar_party_female' => 4,
-        'mar_party_adults' => 8, 'mar_party_children' => 1, 'mar_party_seniors' => 1,
         'mar_party_local' => 9, 'mar_party_foreign' => 1,
         'mar_submitted_by' => $pto->usr_id, 'mar_submitted_at' => now(),
     ]);
@@ -50,7 +49,6 @@ test('the Provincial Reports Official Report redirects to the frozen Municipal R
         'mar_period_month' => $report->mrp_period_start, 'mar_submission_source' => ReportSubmissionSource::Digital,
         'mar_status' => MonthlyReportStatus::Verified, 'mar_total_visitors' => 10,
         'mar_party_male' => 6, 'mar_party_female' => 4,
-        'mar_party_adults' => 8, 'mar_party_children' => 1, 'mar_party_seniors' => 1,
         'mar_party_local' => 9, 'mar_party_foreign' => 1,
         'mar_submitted_by' => $submitter->usr_id, 'mar_submitted_at' => now(),
         'mrp_id' => $report->mrp_id,

@@ -32,9 +32,10 @@ use Illuminate\Validation\Validator;
  *  - residence.<category>.male|female|total (optional): DTA-1 place of
  *    residence by sex (see App\Enums\ArrivalResidence). A blank part is
  *    "not provided" (NULL), never zero.
- *  - adults / children / seniors (optional): iTOUR's extra age groups. The
- *    arrival forms no longer ask for them; they are still accepted and
- *    validated when sent, and an edit without them keeps the stored ones.
+ *
+ * Age groups are not collected: an obsolete adults / children / seniors
+ * key in an old request is ignored (it is not in getRules(), so
+ * validated() drops it) and never stored.
  *
  * Known parts may be partial but can never add up to more than the
  * reported total; when they equal it the breakdown is complete. The old
@@ -49,9 +50,6 @@ class ArrivalRecorder
 
     /** Upper bound per count — far above any real group, blocks absurd values. */
     public const MAX_COUNT = 999;
-
-    /** The optional age-group inputs and their columns. */
-    public const AGE_FIELDS = ['adults' => 'arr_party_adults', 'children' => 'arr_party_children', 'seniors' => 'arr_party_seniors'];
 
     /**
      * Validation rules for the visit type, reported total, and optional
@@ -98,10 +96,6 @@ class ArrivalRecorder
             } // end foreach part
         } // end foreach residence category
 
-        foreach (array_keys(self::AGE_FIELDS) as $strField) {
-            $arrRules[$strField] = ['nullable', 'integer', 'min:0', $strCountRule];
-        } // end foreach age field
-
         return $arrRules;
     }
 
@@ -122,8 +116,8 @@ class ArrivalRecorder
 
     /**
      * Counting rules, as an after-validation hook: a residence group's
-     * Male + Female can't exceed its own Total, and no breakdown (residence,
-     * age) can add up to more than the reported total. A partial breakdown
+     * Male + Female can't exceed its own Total, and the residence breakdown
+     * can't add up to more than the reported total. A partial breakdown
      * is fine — the rest is "not specified", never zero. Skipped when field
      * validation already failed.
      */
@@ -151,16 +145,6 @@ class ArrivalRecorder
 
         if ($intResidenceSum > $intTotal) {
             $objValidator->errors()->add('residence', "The place-of-residence counts add up to {$intResidenceSum}, more than the reported total of {$intTotal}.");
-        }
-
-        $intAgeSum = 0;
-
-        foreach (array_keys(self::AGE_FIELDS) as $strField) {
-            $intAgeSum += (int) $objRequest->input($strField, 0);
-        } // end foreach age field
-
-        if ($intAgeSum > $intTotal) {
-            $objValidator->errors()->add('adults', "The age groups add up to {$intAgeSum}, more than the reported total of {$intTotal}.");
         }
     }
 
@@ -196,8 +180,8 @@ class ArrivalRecorder
 
     /**
      * The tbl_arrivals headcount columns for validated input: the reported
-     * total, the DTA-1 residence grid (NULL where not provided), the age
-     * groups, and the derived Male/Female and Local(Philippines)/Foreign
+     * total, the DTA-1 residence grid (NULL where not provided), and the
+     * derived Male/Female and Local(Philippines)/Foreign
      * totals monthly reports aggregate. A derived total is NULL when none of
      * its parts were provided.
      *
@@ -234,15 +218,6 @@ class ArrivalRecorder
         $arrColumns['arr_party_female'] = $intFemale;
         $arrColumns['arr_party_local'] = $intPhilippines;
         $arrColumns['arr_party_foreign'] = $arrColumns[ArrivalResidence::ForeignCountry->column('total')];
-
-        // Age groups only when the input carries them: the arrival forms no
-        // longer ask for ages, so editing an older record keeps its stored
-        // age groups instead of clearing them.
-        foreach (self::AGE_FIELDS as $strField => $strColumn) {
-            if (array_key_exists($strField, $arrData)) {
-                $arrColumns[$strColumn] = $this->_countOrNull($arrData[$strField]);
-            }
-        } // end foreach age field
 
         // Home province / country names feed the reports' "Top Origin
         // Provinces / Countries" lines (MonthlyArrivalReport::originBreakdown()).
