@@ -2,7 +2,8 @@
     iTOUR — Davao Oriental Tourism Information System
 
     Purpose: Public list of upcoming and ongoing festivals and events (published only, end date today
-    or later), grouped by month, with a municipality filter. Reached from Explore, not the main navigation.
+    or later), grouped by month, with a municipality filter; a card opens its details in a modal.
+    Reached from Explore, not the main navigation.
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
@@ -62,6 +63,9 @@
                     </div>
                 </section>
             @endforeach
+
+            {{-- A plain click on a card opens its details here; the card links still open /events/{slug}. --}}
+            <x-event-details-modal :events="collect($eventGroups)->flatten(1)" />
         @endif
     </div>
 </x-layouts.public>

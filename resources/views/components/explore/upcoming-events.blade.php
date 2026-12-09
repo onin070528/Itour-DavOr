@@ -2,7 +2,8 @@
     iTOUR — Davao Oriental Tourism Information System
 
     Purpose: Explore page "Upcoming festivals & events" — the next few published events (end date today
-    or later) as event cards, with a link to the full list. Rendered only when there is at least one.
+    or later) as event cards, with a link to the full list; a card opens its details in a modal.
+    Rendered only when there is at least one.
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
@@ -25,4 +26,7 @@
             <x-event-card :event="$objEvent" />
         @endforeach
     </div>
+
+    {{-- A plain click on a card opens its details here; the card links still open /events/{slug}. --}}
+    <x-event-details-modal :events="$events" />
 </section>

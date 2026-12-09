@@ -211,6 +211,36 @@ class TourismEvent extends Model
         return implode(', ', $arrParts);
     }
 
+    /**
+     * The public fields the event details modal shows (embedded in the
+     * Explore and /events pages, x-event-details-modal). Only what the
+     * public event page already shows: no status, owner, remarks, or other
+     * internal fields. Plain text; the modal sets it with textContent.
+     *
+     * @return array{title: string, dates: string, place: string, description: string, contact: ?string, imageUrl: ?string, credit: ?string, isOngoing: bool, lat: ?float, lng: ?float, url: string}
+     */
+    public function publicDetails(): array
+    {
+        $arrCredit = $this->photoCredit();
+        $blnHasStarted = $this->evt_start_date !== null && $this->evt_start_date->lte(today());
+        $blnHasEnded = $this->evt_end_date !== null && $this->evt_end_date->lt(today());
+
+        return [
+            'title' => (string) $this->evt_title,
+            'dates' => $this->dateRangeLabel(),
+            'place' => $this->placeLabel(),
+            'description' => (string) $this->evt_description,
+            'contact' => filled($this->evt_contact_info) ? (string) $this->evt_contact_info : null,
+            'imageUrl' => $this->imageUrl(),
+            'credit' => $arrCredit !== null ? 'Photo: '.$arrCredit['short'] : null,
+            'isOngoing' => $blnHasStarted && ! $blnHasEnded,
+            // Summary comment: Mapbox order is [lng, lat]; null when the event has no map location.
+            'lat' => $this->hasCoordinates() ? (float) $this->evt_lat : null,
+            'lng' => $this->hasCoordinates() ? (float) $this->evt_lng : null,
+            'url' => route('events.show', $this->evt_slug),
+        ];
+    }
+
     public function imageUrl(): ?string
     {
         return $this->evt_image !== null ? asset('storage/'.$this->evt_image) : null;

@@ -2,7 +2,8 @@
     iTOUR — Davao Oriental Tourism Information System
 
     Purpose: Public festival/event card — poster or photo (cropped to fit), date block, title,
-    municipality, and venue. The whole card is one link to the public event page. The single source
+    municipality, and venue. The whole card is one link to the public event page (a plain click opens
+    the event details modal where the page has one). The single source
     of the card design: the Explore section, /events, and the event form's live preview all use it.
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
@@ -74,8 +75,10 @@
             @if ($preview)
                 <span data-preview-title>{{ $event->evt_title }}</span>
             @else
-                {{-- Stretched link: the ::after layer makes the entire card clickable. --}}
-                <a href="{{ route('events.show', $event->evt_slug) }}" class="after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-primary-700">{{ $event->evt_title }}</a>
+                {{-- Stretched link: the ::after layer makes the entire card clickable. A plain click opens
+                     the event details modal when the page has one (x-event-details-modal); otherwise,
+                     and for new-tab clicks or without JavaScript, it opens the event page. --}}
+                <a href="{{ route('events.show', $event->evt_slug) }}" data-event-details="{{ $event->evt_slug }}" class="after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-primary-700">{{ $event->evt_title }}</a>
             @endif
         </h3>
 

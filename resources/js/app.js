@@ -9,6 +9,7 @@ import { ensureMapbox } from './mapbox_loader';
 import { initConnectionStatus } from './connection_status';
 import { initOfflineSnapshot, startOfflineSnapshot } from './offline_snapshot';
 import { fetchWithTimeout, isRequestTimeout } from './fetch_timeout';
+import { initEventDetailsModal } from './event_details_modal';
 
 // Registers /sw.js (vite.config.js, VitePWA) so iTOUR can be installed and
 // can show offline.html when a page cannot be reached. It caches no iTOUR
@@ -27,6 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initExploreMap();
     initListingDetailMap();
     initEventMap();
+    initEventDetailsModal({ fnRenderMap: (mapContainer, event) => renderVenueMap(mapContainer, { name: event.title, venue: event.place, lat: event.lat, lng: event.lng }, '[event-details-map]') });
     initFindNearMe();
     initExploreNearMe();
     initNearbyMap();
@@ -765,13 +767,29 @@ async function initEventMap() {
         return;
     }
 
-    const venue = JSON.parse(dataEl.textContent);
+    await renderVenueMap(mapContainer, JSON.parse(dataEl.textContent), '[event-map]');
+}
+
+/**
+ * One event venue map with a pin, shared by the event page and the event
+ * details modal (resources/js/event_details_modal.js). `venue` holds only
+ * public fields: { name, venue (the place line), lat, lng }. The frame's
+ * loading placeholder is shown again and its fallback hidden first, so the
+ * modal can draw a new map each time it opens. Returns the map (the modal
+ * removes it on close), or null after showing the "Map can't be displayed"
+ * message. Mapbox order is [lng, lat].
+ */
+async function renderVenueMap(mapContainer, venue, logPrefix) {
+    const frame = mapContainer.closest('[data-map-frame]');
     const mapboxToken = mapContainer.dataset.mapboxToken;
 
+    frame?.querySelector('[data-map-loading]')?.removeAttribute('hidden');
+    frame?.querySelector('[data-map-fallback]')?.setAttribute('hidden', '');
+
     if (!(await ensureMapbox(mapboxToken))) {
-        console.error('[event-map] mapbox-gl unavailable, no public token, or no WebGL.');
+        console.error(`${logPrefix} mapbox-gl unavailable, no public token, or no WebGL.`);
         showMapFallback(mapContainer);
-        return;
+        return null;
     }
 
     let map;
@@ -785,14 +803,14 @@ async function initEventMap() {
             zoom: 14,
         });
     } catch (error) {
-        console.error('[event-map] mapboxgl.Map() threw:', error);
+        console.error(`${logPrefix} mapboxgl.Map() threw:`, error);
         showMapFallback(mapContainer);
-        return;
+        return null;
     }
 
     map.addControl(new MapStyleToggleControl(), 'top-left');
     map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
-    watchMapLoadFailure(map, mapContainer, '[event-map]');
+    watchMapLoadFailure(map, mapContainer, logPrefix);
 
     addPlaceMarker(
         map,
@@ -801,6 +819,8 @@ async function initEventMap() {
         `<p class="font-semibold text-sand-900">${escapeHtml(venue.name)}</p><p class="text-xs text-sand-600">${escapeHtml(venue.venue)}</p>`,
         { scale: 1.2, label: `${venue.name} — ${venue.venue}` },
     );
+
+    return map;
 }
 
 /**
