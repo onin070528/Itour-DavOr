@@ -175,6 +175,30 @@ class TourismEvent extends Model
         return $this->evt_lat !== null && $this->evt_lng !== null;
     }
 
+    /**
+     * Whether the event has a venue. The venue is optional; when it is
+     * empty, pages hide the venue line instead of showing a blank label.
+     */
+    public function hasVenue(): bool
+    {
+        return filled($this->evt_venue);
+    }
+
+    /**
+     * The place line of public cards and pages: "Venue, Municipality", or
+     * only the municipality when there is no venue. The municipality is
+     * always shown (it must be loaded). Plain text; Blade escapes it.
+     */
+    public function placeLabel(): string
+    {
+        $arrParts = array_filter([
+            $this->hasVenue() ? trim((string) $this->evt_venue) : null,
+            $this->municipality?->mun_name,
+        ]);
+
+        return implode(', ', $arrParts);
+    }
+
     public function imageUrl(): ?string
     {
         return $this->evt_image !== null ? asset('storage/'.$this->evt_image) : null;

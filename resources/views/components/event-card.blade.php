@@ -56,7 +56,7 @@
 
         <p class="flex items-start gap-1 text-xs font-medium text-sand-500">
             <i class="ti ti-map-pin mt-0.5" aria-hidden="true"></i>
-            <span class="break-words">{{ $event->evt_venue }}{{ $event->municipality ? ', '.$event->municipality->mun_name : '' }}</span>
+            <span class="break-words">{{ $event->placeLabel() }}</span>
         </p>
     </div>
 </article>

@@ -35,7 +35,7 @@ Migration: `database/migrations/2026_12_09_000000_create_events_table.php`. Mode
 | `evt_slug` | varchar(255), unique | No | | Public URL key (`/events/{slug}`). Generated once from the title and kept when the title changes. |
 | `evt_description` | text | No | | Plain-text description (up to 5,000 characters on the form). Shown with escaping, never as HTML. |
 | `mun_id` | bigint, FK → `tbl_municipalities.mun_id` | No | | Municipality where the event is held. Deleting a municipality that has events is refused (restrict). For an LGU, this is always the LGU's own municipality, set by the server. |
-| `evt_venue` | varchar(200) | No | | Venue name and address. |
+| `evt_venue` | varchar(200) | Yes | | Venue name and address. Optional (made nullable by `2026_12_09_000200_make_evt_venue_nullable_on_events_table`); when empty, public pages hide the venue line and show only the municipality. |
 | `evt_lat` | double precision | Yes | | Venue latitude in decimal degrees. Optional; both coordinates or neither, inside the Davao Oriental coordinate guard. |
 | `evt_lng` | double precision | Yes | | Venue longitude in decimal degrees. |
 | `evt_start_date` | date | No | | First day of the event. |

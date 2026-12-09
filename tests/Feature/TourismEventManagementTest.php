@@ -334,8 +334,10 @@ test('required fields, lengths, the end date, coordinates, and the PTO municipal
     $objLgu = eventLgu('City of Mati');
     $objPto = eventPto();
 
-    test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_title' => '', 'evt_description' => '', 'evt_venue' => '', 'evt_start_date' => '']))
-        ->assertSessionHasErrors(['evt_title', 'evt_description', 'evt_venue', 'evt_start_date']);
+    test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_title' => '', 'evt_description' => '', 'evt_start_date' => '']))
+        ->assertSessionHasErrors(['evt_title', 'evt_description', 'evt_start_date']);
+    test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_venue' => str_repeat('a', 201)]))
+        ->assertSessionHasErrors('evt_venue');
     test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_title' => str_repeat('a', 151)]))
         ->assertSessionHasErrors('evt_title');
     test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload([
@@ -348,6 +350,26 @@ test('required fields, lengths, the end date, coordinates, and the PTO municipal
     test()->actingAs($objPto)->post(route('pto.events.store'), eventPayload(['mun_id' => 999999]))->assertSessionHasErrors('mun_id');
 
     expect(TourismEvent::query()->count())->toBe(0);
+});
+
+test('the venue is optional: an event saves without one, for the LGU and the PTO', function () {
+    $objLgu = eventLgu('City of Mati');
+    $objPto = eventPto();
+
+    test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_title' => 'Town-wide Fiesta', 'evt_venue' => '']))
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+    test()->actingAs($objPto)->post(route('pto.events.store'), eventPayload(['evt_title' => 'Province Fiesta', 'mun_id' => $objLgu->mun_id, 'evt_venue' => null]))
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    expect(TourismEvent::query()->whereNull('evt_venue')->count())->toBe(2);
+
+    // Summary comment: the dashboard page shows "Not set" instead of a blank venue.
+    $objEvent = TourismEvent::query()->where('evt_title', 'Town-wide Fiesta')->sole();
+    test()->actingAs($objLgu)->get(route('lgu.events.show', $objEvent))
+        ->assertOk()
+        ->assertSee('Not set');
 });
 
 test('a one-day event is valid and its coordinates are saved when both are inside Davao Oriental', function () {

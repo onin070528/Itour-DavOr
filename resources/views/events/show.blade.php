@@ -9,7 +9,6 @@
 @php
     $strImageUrl = $event->imageUrl();
     $arrCredit = $event->photoCredit();
-    $strMunicipalityName = $event->municipality?->mun_name;
     $strMetaDescription = \Illuminate\Support\Str::limit(trim(preg_replace('/\s+/', ' ', (string) $event->evt_description)), 155);
 @endphp
 
@@ -58,7 +57,7 @@
                 <i class="ti ti-map-pin mt-0.5 text-primary-700" aria-hidden="true"></i>
                 <div class="min-w-0">
                     <dt class="text-xs font-semibold tracking-wide text-sand-500 uppercase">Where</dt>
-                    <dd class="break-words text-sand-800">{{ $event->evt_venue }}{{ $strMunicipalityName ? ', '.$strMunicipalityName : '' }}</dd>
+                    <dd class="break-words text-sand-800">{{ $event->placeLabel() }}</dd>
                 </div>
             </div>
             @if (filled($event->evt_contact_info))

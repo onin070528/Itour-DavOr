@@ -32,7 +32,7 @@
             </div>
             <div>
                 <dt class="detail-term">Venue</dt>
-                <dd class="mt-1 text-sm text-sand-900">{{ $event->evt_venue }}</dd>
+                <dd class="mt-1 text-sm text-sand-900">{{ $event->hasVenue() ? $event->evt_venue : 'Not set' }}</dd>
             </div>
             <div>
                 <dt class="detail-term">Map location</dt>

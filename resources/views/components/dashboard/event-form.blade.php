@@ -80,8 +80,8 @@
                 @endif
             </div>
             <div>
-                <label for="event-venue" class="form-label">Venue <span class="text-danger" aria-hidden="true">*</span></label>
-                <input id="event-venue" name="evt_venue" type="text" required maxlength="200" value="{{ old('evt_venue', $event->evt_venue) }}" placeholder="e.g. Municipal Plaza" class="form-input">
+                <label for="event-venue" class="form-label">Venue (optional)</label>
+                <input id="event-venue" name="evt_venue" type="text" maxlength="200" value="{{ old('evt_venue', $event->evt_venue) }}" placeholder="e.g. Municipal Plaza" class="form-input">
             </div>
             <div>
                 <label for="event-lat" class="form-label">Latitude</label>

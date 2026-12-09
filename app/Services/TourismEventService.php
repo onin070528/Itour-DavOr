@@ -93,7 +93,7 @@ class TourismEventService
                 $objEvent->fill([
                     'evt_title' => $arrData['evt_title'],
                     'evt_description' => $arrData['evt_description'],
-                    'evt_venue' => $arrData['evt_venue'],
+                    'evt_venue' => $arrData['evt_venue'] ?? null,
                     'evt_lat' => $arrData['lat'] ?? null,
                     'evt_lng' => $arrData['lng'] ?? null,
                     'evt_start_date' => $arrData['evt_start_date'],

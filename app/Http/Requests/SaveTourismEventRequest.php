@@ -37,8 +37,9 @@ class SaveTourismEventRequest extends FormRequest
     }
 
     /**
-     * Title, description, venue, and both dates are required; the end date
-     * may not be before the start date. The municipality is chosen on the
+     * Title, description, and both dates are required; the end date may not
+     * be before the start date. The venue is optional (many festivals take
+     * place across a whole town); public pages hide it when empty. The municipality is chosen on the
      * form by the PTO only; an LGU event always belongs to the LGU's own
      * municipality, so no mun_id is accepted from an LGU request. The
      * coordinates are optional, both or neither, inside Davao Oriental. The
@@ -54,7 +55,7 @@ class SaveTourismEventRequest extends FormRequest
         $arrRules = [
             'evt_title' => ['required', 'string', 'max:150'],
             'evt_description' => ['required', 'string', 'max:5000'],
-            'evt_venue' => ['required', 'string', 'max:200'],
+            'evt_venue' => ['nullable', 'string', 'max:200'],
             'lat' => WithinDavaoOrientalBounds::latitudeRules(),
             'lng' => WithinDavaoOrientalBounds::longitudeRules(),
             'evt_start_date' => ['required', 'date_format:Y-m-d'],

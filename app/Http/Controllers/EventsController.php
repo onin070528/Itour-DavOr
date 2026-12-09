@@ -84,8 +84,10 @@ class EventsController extends Controller
             'hasEnded' => $objEvent->evt_end_date->lt(today()),
             'isOngoing' => $objEvent->evt_start_date->lte(today()) && $objEvent->evt_end_date->gte(today()),
             // Summary comment: Mapbox order is [lng, lat]; only public fields.
+            // 'venue' is the place line, so an event without a venue still
+            // shows its municipality in the pin popup.
             'mapData' => $objEvent->hasCoordinates()
-                ? ['name' => $objEvent->evt_title, 'venue' => $objEvent->evt_venue, 'lat' => $objEvent->evt_lat, 'lng' => $objEvent->evt_lng]
+                ? ['name' => $objEvent->evt_title, 'venue' => $objEvent->placeLabel(), 'lat' => $objEvent->evt_lat, 'lng' => $objEvent->evt_lng]
                 : null,
         ]);
     }

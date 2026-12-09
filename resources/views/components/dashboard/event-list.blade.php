@@ -80,7 +80,9 @@
                     <tr class="hover:bg-sand-50">
                         <td class="px-4 py-3">
                             <a href="{{ route($routePrefix.'.show', $objEvent) }}" class="font-medium text-sand-900 hover:text-primary-700">{{ $objEvent->evt_title }}</a>
-                            <p class="mt-0.5 text-[11px] text-sand-500">{{ $objEvent->evt_venue }}</p>
+                            @if ($objEvent->hasVenue())
+                                <p class="mt-0.5 text-[11px] text-sand-500">{{ $objEvent->evt_venue }}</p>
+                            @endif
                         </td>
                         <td class="px-4 py-3 text-sand-700">{{ $objEvent->municipality?->mun_name ?? '—' }}</td>
                         <td class="px-4 py-3 whitespace-nowrap text-sand-700">{{ $objEvent->dateRangeLabel() }}</td>

@@ -32,7 +32,7 @@ function publicEvent(string $strTitle, string $strStatus = TourismEvent::STATUS_
     $objEvent = new TourismEvent([
         'evt_title' => $strTitle,
         'evt_description' => $arrOverrides['evt_description'] ?? 'A sample description.',
-        'evt_venue' => $arrOverrides['evt_venue'] ?? 'Municipal Plaza',
+        'evt_venue' => array_key_exists('evt_venue', $arrOverrides) ? $arrOverrides['evt_venue'] : 'Municipal Plaza',
         'evt_lat' => $arrOverrides['evt_lat'] ?? null,
         'evt_lng' => $arrOverrides['evt_lng'] ?? null,
         'evt_start_date' => $arrOverrides['evt_start_date'] ?? today()->addDays(5)->format('Y-m-d'),
@@ -137,6 +137,30 @@ test('the event page shows a published event by its slug', function () {
         ->assertSee('City Plaza, City of Mati')
         ->assertSee($objEvent->dateRangeLabel())
         ->assertDontSee('id="event-ended"', false);
+});
+
+test('an event without a venue hides the venue line and still shows its municipality (R1)', function () {
+    $objEvent = publicEvent('Town-wide Fiesta', TourismEvent::STATUS_PUBLISHED, ['evt_venue' => null, 'municipality' => 'Cateel', 'evt_lat' => 7.79, 'evt_lng' => 126.45]);
+
+    expect($objEvent->placeLabel())->toBe('Cateel');
+
+    foreach ([route('events.index'), route('events.show', $objEvent->evt_slug)] as $strUrl) {
+        $this->get($strUrl)
+            ->assertOk()
+            ->assertSee('Cateel')
+            ->assertDontSee(', Cateel')
+            ->assertDontSee('N/A');
+    }
+
+    // Summary comment: the map pin popup also gets the municipality as its place line.
+    $this->get(route('events.show', $objEvent->evt_slug))
+        ->assertSee('"venue":"Cateel"', false);
+
+    // Summary comment: the Explore card uses the same component.
+    $this->get(route('explore'))
+        ->assertOk()
+        ->assertSee('Town-wide Fiesta')
+        ->assertDontSee(', Cateel');
 });
 
 test('unpublished and archived events return 404 to the public, not 403', function (string $strStatus) {
