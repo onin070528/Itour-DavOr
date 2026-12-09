@@ -61,36 +61,10 @@
         </section>
     @endif
 
-    {{-- Signature Experiences: a curated mix of destinations and
-         establishments in one showcase (see
-         TourismCatalog::signatureExperiences()) — replaces the previous
-         separate "Featured Destinations" and "Tourism Establishments
-         Preview" sections. --}}
-    <section id="destinations" class="border-y border-sand-200 bg-sand-100">
-        <div class="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-            <x-section-heading
-                eyebrow="Featured Destinations"
-                description="Curated places that capture the nature, culture and spirit of the Philippine sunrise capital."
-                action-label="Explore all"
-                :action-href="route('explore')"
-                action-id="experiences-explore-all"
-            >
-                Signature experiences of Davao Oriental
-            </x-section-heading>
-
-            <div class="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                @foreach ($signatureExperiences as $listing)
-                    <x-experience-card :listing="$listing" />
-                @endforeach
-
-                {{-- Revealed in place by "Explore all" (initExperiencesExploreAll
-                     in resources/js/app.js). --}}
-                @foreach ($moreExperiences as $listing)
-                    <x-experience-card :listing="$listing" data-more-experience hidden />
-                @endforeach
-            </div>
-        </div>
-    </section>
+    {{-- Things to do: PTO-managed activities, each linking to Explore
+         filtered by that activity (LandingController, ThingsToDoShowcase).
+         Replaces the previous "Featured Destinations" listing cards. --}}
+    <x-things-to-do-section :showcase="$thingsToDo" :water-suspended="$waterActivitiesSuspended" />
 
     {{-- Explore by Municipality --}}
     <section class="border-b border-sand-200 bg-sand-0">
@@ -119,6 +93,4 @@
     </section>
 
     <x-cta-section />
-
-    <x-listing-details-modal :listings="$listingDetails" />
 </x-layouts.public>

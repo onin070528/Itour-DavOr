@@ -264,10 +264,15 @@ test('mixed changes with a replacement keep the old photo and fields public unti
 
 test('one open request per listing: the LGU cannot overwrite the establishment request, and the establishment cannot edit while it is sent or while LGU changes wait', function () {
     ['listing' => $objListing, 'owner' => $objOwner, 'lgu' => $objLgu, 'pto' => $objPto] = changeRequestSetup();
+    // The LGU form requires email and opening/closing times (95ffdbd) and
+    // pre-fills them from the record, so the record carries values the form
+    // sends back unchanged ("8:00 AM - 5:00 PM" is how the form stores hours).
+    $objListing->forceFill(['lst_email' => 'resort@example.test', 'lst_hours' => '8:00 AM - 5:00 PM'])->save();
     $fnLguForm = fn (array $arrOverrides = []) => array_merge([
         'name' => $objListing->lst_name, 'cat_id' => $objListing->cat_id, 'type' => $objListing->lst_type,
         'barangay' => $objListing->lst_barangay, 'description' => $objListing->lst_description,
-        'contact_phone' => $objListing->lst_contact_phone, 'hours' => $objListing->lst_hours, 'owner_name' => 'Juan Dela Cruz',
+        'contact_phone' => $objListing->lst_contact_phone, 'owner_name' => 'Juan Dela Cruz',
+        'contact_office' => 'Front Desk', 'email' => $objListing->lst_email, 'opening_time' => '08:00', 'closing_time' => '17:00',
     ], $arrOverrides);
 
     test()->actingAs($objOwner)->patch(route('establishment.profile.submit'), changeRequestForm($objListing, ['name' => 'Owner Proposed Name']))->assertSessionHasNoErrors();
@@ -289,7 +294,8 @@ test('one open request per listing: the LGU cannot overwrite the establishment r
     test()->actingAs($objPto)->patch(route('pto.directory.publish', $objListing))->assertRedirect();
     $objListing->refresh();
     test()->actingAs($objLgu)->put(route('lgu.directory.establishments.update', $objListing), $fnLguForm(['name' => $objListing->lst_name, 'contact_phone' => '09000000000']))->assertRedirect();
-    expect($objListing->fresh()->lst_contact_phone)->toBe('09000000000');
+    // A new number is stored grouped (App\Support\ContactNumber).
+    expect($objListing->fresh()->lst_contact_phone)->toBe('0900 000 0000');
 
     // LGU-held public changes waiting for the PTO block a new establishment request.
     test()->actingAs($objLgu)->put(route('lgu.directory.establishments.update', $objListing), $fnLguForm(['name' => 'LGU Held Name', 'contact_phone' => '09000000000']))->assertRedirect();

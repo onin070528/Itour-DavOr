@@ -125,6 +125,7 @@
                             class="h-full w-full"
                         ></div>
                     </div>
+                    <x-map-loading />
                     <x-map-fallback />
                 </div>
                 <x-map-legend class="mt-2" :items="['reference' => 'Your location', 'destination' => 'Destination', 'establishment' => 'Tourism service']" />

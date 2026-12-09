@@ -223,4 +223,65 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Explore Travel Tips ("Know before you go")
+    |--------------------------------------------------------------------------
+    |
+    | The icons a PTO travel tip may use (Tabler icon class => form label),
+    | and the existing public pages a tip card may link to (route name =>
+    | form label). App\Http\Requests\SaveTravelTipRequest accepts only these
+    | values, so a tip can never link outside the site or to a private page.
+    |
+    */
+
+    'travel_tip_icons' => [
+        'ti-route' => 'Route (Getting here)',
+        'ti-calendar' => 'Calendar (Best time to visit)',
+        'ti-leaf' => 'Leaf (Protected areas)',
+        'ti-phone-call' => 'Phone (Emergency hotlines)',
+        'ti-info-circle' => 'Information',
+        'ti-cash' => 'Money',
+        'ti-sun' => 'Weather',
+        'ti-shield-check' => 'Safety',
+        'ti-bus' => 'Transport',
+        'ti-heart-handshake' => 'Local customs',
+    ],
+
+    'travel_tip_link_routes' => [
+        'hotlines' => 'Emergency Hotlines page',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Event Photos
+    |--------------------------------------------------------------------------
+    |
+    | The shortest side an event photo must have, in pixels, so portrait
+    | festival posters are accepted as well as landscape photos
+    | (App\Rules\MinimumShortestSide). File type and size limits are the
+    | same as for activity photos (App\Http\Requests\SaveTourismEventRequest).
+    |
+    */
+
+    'event_image_min_shortest_side_px' => 800,
+
+    /*
+    |--------------------------------------------------------------------------
+    | Explore Page Sections
+    |--------------------------------------------------------------------------
+    |
+    | Sizes of the Explore page sections built by App\Services\ExploreShowcase:
+    | how many upcoming events show (the full list is on /events), how many
+    | listings a curated row holds, and the fewest listings a curated row
+    | needs before it is shown (a thinner row is hidden).
+    |
+    */
+
+    'explore' => [
+        'events_limit' => 6,
+        'row_size' => 8,
+        'row_min_listings' => 3,
+    ],
+
 ];

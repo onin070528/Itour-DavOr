@@ -52,9 +52,14 @@ test('an LGU is reminded about the 15th deadline until its municipal report reac
     expect(MonthlyReportReminder::forMunicipality($intMunicipalityId, CarbonImmutable::parse('2026-10-15'))['stage'])->toBe('due');
     expect(MonthlyReportReminder::forMunicipality($intMunicipalityId, CarbonImmutable::parse('2026-10-20'))['stage'])->toBe('overdue');
 
+    // A municipal report always records the LGU user who submitted it
+    // (mrp_submitted_by is NOT NULL, as Lgu\MonthlyReportsController sets it).
+    $objLgu = makeLguUser($objListing->municipalityRecord);
+
     MunicipalReport::query()->create([
         'mrp_municipality' => 'City of Mati',
         'mun_id' => $intMunicipalityId,
+        'mrp_submitted_by' => $objLgu->usr_id,
         'mrp_period_start' => '2026-09-01',
         'mrp_period_end' => '2026-09-30',
         'mrp_total_arrivals' => 10,

@@ -31,6 +31,25 @@
     display: none;
 }
 
+/* Explore page only (resources/js/explore_ori_clearance.js): on phones the
+   launcher fades out while it would cover the Explore header content, and
+   comes back once the header scrolls away. No other page adds this class. */
+.ori-launcher-wrap--yield
+{
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease, visibility 0s linear 0.15s;
+}
+
+@media (prefers-reduced-motion: reduce)
+{
+    .ori-launcher-wrap--yield
+    {
+        transition: none;
+    }
+}
+
 /* Small hide control on the launcher's top-right corner: shown on hover or
    keyboard focus on desktop, always visible (and tappable) on small screens. */
 .ori-launcher-wrap__hide

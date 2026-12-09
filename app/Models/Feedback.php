@@ -15,6 +15,7 @@ namespace App\Models;
 use App\Enums\FeedbackAnalysisStatus;
 use App\Enums\SentimentClassification;
 use App\Enums\UserRole;
+use App\Support\TourismCatalog;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -140,6 +141,21 @@ class Feedback extends Model
     public function scopeForEstablishments(Builder $objQuery): Builder
     {
         return $objQuery->whereHas('listing', fn (Builder $objListingQuery) => $objListingQuery->where('lst_category', '!=', 'destinations'));
+    }
+
+    /**
+     * Leaves out feedback of archived demo listings (decision Q4,
+     * 2026-12-09): a listing is dropped only when it is Archived AND one of
+     * TourismCatalog::demoListingSlugs(). Archived real listings stay in.
+     * The feedback rows themselves are never changed or deleted.
+     */
+    public function scopeWithoutArchivedDemoListings(Builder $objQuery): Builder
+    {
+        $arrDemoSlugs = TourismCatalog::demoListingSlugs();
+
+        return $objQuery->whereHas('listing', fn (Builder $objListingQuery) => $objListingQuery->where(fn (Builder $objKept) => $objKept
+            ->where('lst_status', '!=', 'Archived')
+            ->orWhereNotIn('lst_slug', $arrDemoSlugs)));
     }
 
     public function isAnalyzed(): bool

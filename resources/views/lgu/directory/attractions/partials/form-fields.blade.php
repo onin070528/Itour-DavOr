@@ -2,7 +2,8 @@
     Tourist attraction (destination-only) fields shared by the Add and Edit pages (R9; Objective 3:
     destination type, visitor information, and entrance fee).
     Expects: $listing (null on Add), $blnIsContentLocked (public content locked while a request is
-    with the PTO), optional $blnIsLive (edits to public content are held for PTO review) and
+    with the PTO), $barangays (the LGU's own municipality) and $contactOffice (the locked managing
+    office), both from Lgu\AttractionsController and enforced by SaveAttractionRequest; optional $blnIsLive (edits to public content are held for PTO review) and
     $strReviewRemarks. No municipality, account, QR, or reporting field: the municipality comes
     from the LGU's own account and an attraction has none of the others.
 --}}
@@ -73,8 +74,21 @@
         </div>
 
         <div>
-            <label for="attraction-barangay" class="form-label">Barangay / Address <span class="text-danger" aria-hidden="true">*</span></label>
-            <input id="attraction-barangay" name="barangay" type="text" maxlength="255" required value="{{ old('barangay', $listing?->lst_barangay) }}" @disabled($fnIsLocked('barangay')) class="form-input">
+            <label for="attraction-barangay" class="form-label">Barangay <span class="text-danger" aria-hidden="true">*</span></label>
+            @php
+                $strSelectedBarangay = old('barangay', $listing?->lst_barangay);
+            @endphp
+            {{-- All barangays of the LGU's own municipality; an older saved value outside the list stays selectable. --}}
+            <select id="attraction-barangay" name="barangay" required @disabled($fnIsLocked('barangay')) class="form-input">
+                <option value="">Select barangay</option>
+                @foreach ($barangays as $strBarangay)
+                    <option value="{{ $strBarangay }}" @selected($strSelectedBarangay === $strBarangay)>{{ $strBarangay }}</option>
+                @endforeach
+                @if ($strSelectedBarangay && ! in_array($strSelectedBarangay, $barangays, true))
+                    <option value="{{ $strSelectedBarangay }}" selected>{{ $strSelectedBarangay }}</option>
+                @endif
+            </select>
+            <p class="form-hint">All {{ count($barangays) }} barangays of {{ $municipality }}.</p>
             @error('barangay') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
@@ -120,9 +134,9 @@
     <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
             <label for="attraction-contact-office" class="form-label">Managing office</label>
-            <input id="attraction-contact-office" name="contact_office" type="text" maxlength="255" placeholder="e.g. Cateel Municipal Tourism Office" value="{{ old('contact_office', $listing?->lst_contact_office) }}" class="form-input">
-            <p class="form-hint">The office that manages this attraction and answers visitor inquiries.</p>
-            @error('contact_office') <p class="form-error">{{ $message }}</p> @enderror
+            {{-- Locked: always the LGU's own tourism office, set by the server (no name, so nothing is submitted). --}}
+            <input id="attraction-contact-office" type="text" value="{{ $contactOffice }}" readonly aria-readonly="true" tabindex="-1" class="form-input cursor-not-allowed bg-sand-50 text-sand-600">
+            <p class="form-hint">Your LGU's tourism office manages this attraction and answers visitor inquiries.</p>
         </div>
 
         <div>

@@ -387,6 +387,9 @@ class ProfileController extends EstablishmentController
             // The on/off switch only matters while everything else about the
             // listing allows QR check-in (eligible category, Online iTOUR, active account).
             'isQrSwitchedOff' => $objListing->isQrEnabled() && $objListing->lst_is_qr_enabled === false,
+            // Only a listing that records arrivals explains a missing check-in QR;
+            // others (e.g. Food & Dining) simply have the feedback QR.
+            'requiresArrivalRecords' => $objListing->requiresArrivalRecords(),
             'canManageQr' => $objRequest->user()->can('manageQr', $objListing),
             'qrStatusUrl' => route('qrCodes.updateStatus', $objListing),
             'qrDownloadUrl' => route('qrCodes.download', $objListing),

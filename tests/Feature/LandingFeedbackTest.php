@@ -3,9 +3,9 @@
 /**
  * iTOUR — Davao Oriental Tourism Information System
  *
- * Purpose: Tests — the landing page's "What tourists are saying" section:
- * favorable feedback from both feedback tables, public listings only, and
- * no tourist identity.
+ * Purpose: Tests — the landing page shows no star ratings and no tourist
+ * feedback cards, even when rated feedback exists (ratings stay on the
+ * listing pages).
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
@@ -30,7 +30,7 @@ function landingFeedbackListing(string $strName, string $strStatus = 'PUBLISHED'
     ]);
 }
 
-test('the landing page shows QR-form feedback for public listings only, with the star rating in each card', function () {
+test('the landing page shows no star ratings, even when rated feedback exists', function () {
     $objPublic = landingFeedbackListing('Landing Public Resort');
     $objDraft = landingFeedbackListing('Landing Draft Resort', 'DRAFT');
 
@@ -40,13 +40,12 @@ test('the landing page shows QR-form feedback for public listings only, with the
 
     test()->get(route('home'))
         ->assertOk()
-        ->assertSee('What tourists are saying')
-        ->assertSee('Wonderful stay by the sea')
-        ->assertSee('Disappointing visit')
-        ->assertSee('5 out of 5 stars')
-        ->assertSee('1 out of 5 stars')
-        ->assertSee('5/5')
-        ->assertSee('Landing Public Resort')
+        ->assertDontSee('ti-star', false)
+        ->assertDontSee('out of 5 stars')
+        ->assertDontSee('5/5')
+        ->assertDontSee('1/5')
+        ->assertDontSee('What tourists are saying')
+        ->assertDontSee('Wonderful stay by the sea')
         ->assertDontSee('Hidden draft praise')
         ->assertDontSee('Secret Name');
 });

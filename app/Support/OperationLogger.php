@@ -32,6 +32,17 @@ class OperationLogger
     }
 
     /**
+     * A hard delete. $arrOldValues is the full row as it was, so the
+     * deleted record can still be read from the log.
+     *
+     * @param  array<string, mixed>  $arrOldValues  Safe field values of the deleted row.
+     */
+    public static function deleted(User $objUser, string $strEntityType, int $intEntityId, ?int $intMunicipalityId, ?int $intEstablishmentId, array $arrOldValues): void
+    {
+        self::write('delete', $objUser, $strEntityType, $intEntityId, $intMunicipalityId, $intEstablishmentId, $arrOldValues ?: null, null, null);
+    }
+
+    /**
      * $strReason is optional — most updates (e.g. editing a destination) don't
      * need one, but a correction to an already-submitted/verified report
      * does, so callers that have one (LGU correcting a MonthlyArrivalReport
@@ -191,6 +202,25 @@ class OperationLogger
     public static function exported(User $objUser, string $strEntityType, ?int $intMunicipalityId, array $arrDetails): void
     {
         self::write('export_report', $objUser, $strEntityType, null, $intMunicipalityId, null, null, $arrDetails ?: null, null);
+    }
+
+    /**
+     * A workflow step ('submit' or 'publish') on a record that is not a
+     * listing, such as a festival or event (App\Services\TourismEventService).
+     * submitted() and published() above store the entity id as the
+     * establishment (lst_id, a foreign key to tbl_listings), which is right
+     * only for listings, so other entities use this instead: the same
+     * action names, with no establishment. Any other action is ignored.
+     *
+     * @param  ?array{old: array<string, mixed>, new: array<string, mixed>}  $arrDiff
+     */
+    public static function workflowStep(User $objUser, string $strAction, string $strEntityType, int $intEntityId, ?int $intMunicipalityId, ?array $arrDiff = null): void
+    {
+        if (! in_array($strAction, ['submit', 'publish'], true)) {
+            return;
+        }
+
+        self::write($strAction, $objUser, $strEntityType, $intEntityId, $intMunicipalityId, null, $arrDiff['old'] ?? null, $arrDiff['new'] ?? null, null);
     }
 
     /**

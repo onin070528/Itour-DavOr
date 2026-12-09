@@ -23,12 +23,14 @@
             <meta name="robots" content="{{ $robots }}">
         @endif
 
+        {{-- Fonts are self-hosted by Vite (vite.config.js), including Outfit for
+             the landing hero headline only (resources/views/components/
+             hero-section.blade.php); every other heading keeps Manrope. --}}
         @fonts
+        {{-- The icon font file is found only after the icon CSS is read, so the
+             connection to its CDN is opened early (fonts are fetched with CORS). --}}
+        <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.46.0/tabler-icons.min.css">
-        {{-- Outfit, for the landing hero headline only (resources/views/
-             components/hero-section.blade.php) — every other heading on
-             the site keeps this app's existing Manrope display font. --}}
-        <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800;900&display=swap" rel="stylesheet">
 
         @vite(['resources/css/app.css', 'resources/css/ori_launcher.css', 'resources/js/app.js', 'resources/js/storage_notice.js'])
     </head>

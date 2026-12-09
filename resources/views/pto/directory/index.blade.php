@@ -589,9 +589,9 @@
                 <select name="status" required class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                     <option value="Suspended">Suspended</option>
                     <option value="Archived">Archived</option>
-                    <option value="DRAFT">Return to Draft (restore archived / reinstate suspended destination)</option>
+                    <option value="DRAFT">Return to Draft (restore archived record / reinstate suspended destination)</option>
                 </select>
-                <p class="mt-1 text-xs text-sand-500">A destination returned to Draft must be submitted and approved again before it is public. Archived destinations can only return to Draft; establishments can be suspended or archived.</p>
+                <p class="mt-1 text-xs text-sand-500">A record returned to Draft must be submitted and approved again before it is public. Archived destinations and establishments can only return to Draft; other establishments can be suspended or archived. A restored establishment keeps its QR code, but QR check-in stays off until its LGU or establishment account switches it on.</p>
             </div>
             <div>
                 <label class="mb-1 block text-xs font-semibold text-sand-700">Reason <span class="text-danger" aria-hidden="true">*</span></label>

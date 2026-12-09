@@ -16,6 +16,8 @@
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
 
+import { fetchWithTimeout, isRequestTimeout } from './fetch_timeout';
+
 /** One position request: no continuous tracking, a short timeout, a recent cached fix is fine. */
 const GEOLOCATION_OPTIONS = { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 };
 
@@ -36,6 +38,7 @@ const MESSAGES = {
     expired: 'This page has expired. Please refresh it and try again.',
     serverError: "Nearby places can't be shown right now. Please try again later.",
     offline: "You seem to be offline. Check your connection and try again.",
+    slow: 'The search is taking too long — your connection may be slow. Please try again.',
     notNow: 'No problem. You can search the directory, or open a destination and use Find Nearby.',
 };
 
@@ -76,7 +79,7 @@ export async function requestNearbyPlaces(endpoint, payload) {
     let response;
 
     try {
-        response = await fetch(endpoint, {
+        response = await fetchWithTimeout(endpoint, {
             method: 'POST',
             credentials: 'same-origin',
             headers: {
@@ -86,8 +89,8 @@ export async function requestNearbyPlaces(endpoint, payload) {
             },
             body: JSON.stringify(payload),
         });
-    } catch {
-        throw new Error(MESSAGES.offline);
+    } catch (error) {
+        throw new Error(isRequestTimeout(error) ? MESSAGES.slow : MESSAGES.offline);
     }
 
     const data = await response.json().catch(() => null);

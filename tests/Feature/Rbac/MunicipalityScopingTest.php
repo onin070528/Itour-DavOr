@@ -61,11 +61,12 @@ test('an LGU can manage a destination inside its own municipality, but archiving
     $matiDestination = makeListing($mati, 'destinations');
     $matiLgu = makeLguUser($mati);
 
+    // The LGU destination form only offers the municipality's own barangays (TourismCatalog::barangaysFor()).
     test()->actingAs($matiLgu)->put(route('lgu.directory.destinations.update', $matiDestination), [
         'name' => $matiDestination->lst_name,
-        'barangay' => $matiDestination->lst_barangay,
+        'barangay' => 'Brgy. Dahican',
         'contactPhone' => '09171234567',
-    ])->assertRedirect();
+    ])->assertRedirect()->assertSessionHasNoErrors();
 
     // Objective 3 (D3): a direct LGU archive request is refused, never silently performed.
     test()->actingAs($matiLgu)

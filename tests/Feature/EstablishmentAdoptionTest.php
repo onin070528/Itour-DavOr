@@ -114,8 +114,14 @@ test('registering an establishment creates no account and no QR — it starts on
         'name' => 'Brand New Inn',
         'cat_id' => $objCategory->cat_id,
         'type' => 'Hotel',
-        'barangay' => 'Dahican',
+        // One of the LGU's own barangays, plus the contact fields the form requires (95ffdbd).
+        'barangay' => 'Brgy. Dahican',
         'email' => 'brand-new-inn@example.test',
+        'owner_name' => 'Juan Dela Cruz',
+        'contact_office' => 'Front Desk',
+        'contact_phone' => '09171234567',
+        'opening_time' => '08:00',
+        'closing_time' => '17:00',
     ])->assertSessionHasNoErrors();
 
     $objListing = Listing::query()->where('lst_name', 'Brand New Inn')->sole();
@@ -393,19 +399,40 @@ test('repeating a switch that already applies changes nothing', function () {
 
 // --- Establishment Accounts page ---
 
-test('the old Establishment Accounts "Add" endpoint creates nothing and points to the establishment flow', function () {
+// The combined LGU "Add New" form is kept (decision D1, 2026-12-08): it
+// registers the establishment with its login, but never with a status the
+// PTO has not approved.
+test('the Establishment Accounts "Add New" endpoint creates nothing from an incomplete form and registers a complete one as Draft', function () {
     $objMati = adoptionMunicipality('City of Mati', 'MATI');
+    $objLgu = adoptionLgu($objMati);
     $intListings = Listing::query()->count();
     $intUsers = User::query()->count();
 
-    test()->actingAs(adoptionLgu($objMati))->post(route('lgu.users.store'), [
+    test()->actingAs($objLgu)->post(route('lgu.users.store'), [
         'name' => 'Combined Form Inn',
         'category' => 'accommodation',
         'email' => 'combined@example.test',
-    ])->assertRedirect(route('lgu.directory.establishments'))->assertSessionHas('toast');
+    ])->assertSessionHasErrors(['barangay', 'ownerName', 'contactPhone']);
 
     expect(Listing::query()->count())->toBe($intListings);
+    expect(User::query()->count())->toBe($intUsers);
+
+    test()->actingAs($objLgu)->post(route('lgu.users.store'), [
+        'name' => 'Combined Form Inn',
+        'category' => 'accommodation',
+        'barangay' => 'Brgy. Dahican',
+        'ownerName' => 'Juan Dela Cruz',
+        'contactPhone' => '09171234567',
+        'email' => 'combined@example.test',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $objListing = Listing::query()->where('lst_name', 'Combined Form Inn')->sole();
+    expect(Listing::query()->count())->toBe($intListings + 1);
     expect(User::query()->count())->toBe($intUsers + 1);
+    expect($objListing->lst_status)->toBe('DRAFT');
+    expect($objListing->isPubliclyVisible())->toBeFalse();
+    expect($objListing->mun_id)->toBe($objMati->mun_id);
+    expect(User::query()->where('usr_email', 'combined@example.test')->sole()->lst_id)->toBe($objListing->lst_id);
 });
 
 test('an account on a Manual/Paper establishment cannot be re-enabled from Establishment Accounts', function () {

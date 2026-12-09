@@ -76,6 +76,14 @@ function classificationPtoPayload(Category $objCategory, array $arrOverrides = [
         'cat_id' => $objCategory->cat_id,
         'municipality' => 'City of Mati',
         'barangay' => 'Dahican',
+        // Required on the PTO form since 95ffdbd.
+        'owner_name' => 'Juan Dela Cruz',
+        'description' => 'A beachfront resort.',
+        'contact_office' => 'Front Desk',
+        'contact_phone' => '09171234567',
+        'email' => 'resort@example.test',
+        'opening_time' => '08:00',
+        'closing_time' => '17:00',
     ], $arrOverrides);
 }
 

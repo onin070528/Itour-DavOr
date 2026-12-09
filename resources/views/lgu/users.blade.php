@@ -265,12 +265,17 @@
             </div>
 
             <fieldset class="flex flex-col gap-4">
-                <legend class="mb-3 text-xs font-semibold tracking-wide text-sand-500 uppercase"><span data-entry-type-legend>Establishment</span> Details</legend>
+                {{-- Edit Account changes only the login account (name and sign-in
+                     email, Lgu\UsersController::update()); every [data-create-only]
+                     part is hidden and disabled then (initEntryTypeToggle() in
+                     resources/js/user_account.js). --}}
+                <legend class="mb-3 text-xs font-semibold tracking-wide text-sand-500 uppercase"><span data-form-mode-text="create"><span data-entry-type-legend>Establishment</span> Details</span><span data-form-mode-text="edit" hidden>Login Account</span></legend>
+                <p data-form-mode-text="edit" hidden class="rounded-sm border border-sand-200 bg-sand-50 px-3 py-2 text-xs text-sand-600">This changes only the login account. To change the establishment's or destination's details, open its listing under Tourism Directory.</p>
                 <div>
-                    <label for="establishment-name" class="mb-1 block text-xs font-semibold text-sand-700"><span data-entry-type-legend>Establishment</span> Name <span class="text-danger" aria-hidden="true">*</span></label>
+                    <label for="establishment-name" class="mb-1 block text-xs font-semibold text-sand-700"><span data-form-mode-text="create"><span data-entry-type-legend>Establishment</span> Name</span><span data-form-mode-text="edit" hidden>Account Holder Name</span> <span class="text-danger" aria-hidden="true">*</span></label>
                     <input id="establishment-name" name="name" type="text" required maxlength="255" placeholder="e.g. Dahican Surf Resort" data-placeholder-establishment="e.g. Dahican Surf Resort" data-placeholder-destination="e.g. Hamiguitan Range Wildlife Sanctuary" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                 </div>
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div data-create-only class="grid gap-4 sm:grid-cols-2">
                     <div data-type-only="destination" hidden>
                         <label for="establishment-category-fixed" class="mb-1 block text-xs font-semibold text-sand-700">Category</label>
                         <input id="establishment-category-fixed" type="text" value="{{ $municipality }} Tourist Spot" readonly aria-readonly="true" class="w-full rounded-sm border border-sand-200 bg-sand-100 px-3 py-2 text-sm text-sand-500">
@@ -296,7 +301,7 @@
                         <p class="mt-1 text-xs text-sand-500">All {{ count($barangays) }} barangays of {{ $municipality }}.</p>
                     </div>
                 </div>
-                <div>
+                <div data-create-only>
                     <span class="mb-1 block text-xs font-semibold text-sand-700">Business Hours</span>
                     <div class="grid gap-2 sm:grid-cols-3">
                         <select name="hoursDays" aria-label="Open days" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
@@ -321,15 +326,15 @@
                     </div>
                     <p class="mt-1 text-xs text-sand-500">The closing time is unavailable when "Open 24 hours" is selected.</p>
                 </div>
-                <div>
+                <div data-create-only>
                     <label for="establishment-description" class="mb-1 block text-xs font-semibold text-sand-700">Description</label>
                     <textarea id="establishment-description" name="description" rows="3" maxlength="2000" placeholder="Short description of the establishment and its services" data-placeholder-establishment="Short description of the establishment and its services" data-placeholder-destination="Short description of the destination and its attractions" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"></textarea>
                 </div>
             </fieldset>
 
             <fieldset class="flex flex-col gap-4 border-t border-sand-200 pt-4">
-                <legend class="mb-3 text-xs font-semibold tracking-wide text-sand-500 uppercase">Contact &amp; Account</legend>
-                <div class="grid gap-4 sm:grid-cols-2">
+                <legend data-create-only class="mb-3 text-xs font-semibold tracking-wide text-sand-500 uppercase">Contact &amp; Account</legend>
+                <div data-create-only class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <label for="establishment-owner" class="mb-1 block text-xs font-semibold text-sand-700">Owner / Manager Name <span class="text-danger" aria-hidden="true">*</span></label>
                         <input id="establishment-owner" name="ownerName" type="text" required maxlength="255" placeholder="e.g. Juan Dela Cruz" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
@@ -345,7 +350,7 @@
                         <input id="establishment-email" name="email" type="email" required maxlength="255" placeholder="e.g. frontdesk@example.com" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                         <p data-text-establishment="Used to sign in to the establishment's iTOUR account." data-text-destination="Used to sign in to the destination's iTOUR account." class="mt-1 text-xs text-sand-500">Used to sign in to the establishment's iTOUR account.</p>
                     </div>
-                    <div>
+                    <div data-create-only>
                         <label for="establishment-website" class="mb-1 block text-xs font-semibold text-sand-700">Website / Facebook Page</label>
                         <input id="establishment-website" name="website" type="url" maxlength="255" placeholder="https://" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                     </div>

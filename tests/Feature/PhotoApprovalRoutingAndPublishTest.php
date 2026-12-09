@@ -56,6 +56,12 @@ test('an establishment upload appears in the LGU queue, never the PTO queue', fu
         'ownership_declared' => '1',
     ])->assertSessionHasNoErrors();
 
+    // A photo goes to the LGU with the establishment's submitted profile
+    // (EstablishmentImage::scopeAwaitingLguDecision(), since 3a57f5a).
+    test()->actingAs($establishmentUser)->patch(route('establishment.profile.submit'), [
+        'name' => $listing->lst_name, 'address' => 'Dahican', 'description' => 'A quiet beachfront resort.', 'phone' => '0917-000-0000',
+    ])->assertSessionHasNoErrors();
+
     test()->actingAs($lgu)->get(route('lgu.images.index', ['tab' => 'approval']))->assertSee($listing->lst_name);
 
     // Not a card on the PTO's approval tab — it's correctly empty (the
@@ -65,7 +71,7 @@ test('an establishment upload appears in the LGU queue, never the PTO queue', fu
         ->assertSee('Nothing waiting for approval');
 });
 
-test('PTO approving publishes the image and it shows on /explore, the detail page, and the landing page, with no cache to clear', function () {
+test('PTO approving publishes the image and it shows on /explore and the detail page, with no cache to clear', function () {
     $listing = establishmentImageListingFixture(['lst_image' => null, 'lst_status' => 'PUBLISHED']);
     $uploader = establishmentImageUserFixture($listing);
     $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
@@ -92,7 +98,8 @@ test('PTO approving publishes the image and it shows on /explore, the detail pag
 
     test()->get(route('explore'))->assertSee($coverUrl, false);
     test()->get(route('listings.show', $listing))->assertSee($coverUrl, false);
-    test()->get(route('home'))->assertSee($coverUrl, false);
+    // Summary comment: the landing page no longer shows listing cards (its
+    // "Things to do" section shows activity photos), so it is not checked here.
 });
 
 test('PTO returning leaves nothing public and the uploader sees the reason', function () {

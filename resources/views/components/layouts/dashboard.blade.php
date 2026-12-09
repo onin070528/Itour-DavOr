@@ -46,6 +46,8 @@
         <x-pwa-head />
 
         @fonts
+        {{-- Opens the icon CDN connection early for the icon font (fetched with CORS). --}}
+        <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.46.0/tabler-icons.min.css">
         @stack('head')
 
@@ -56,8 +58,11 @@
             $user->usr_role === \App\Enums\UserRole::Establishment ? 'resources/js/establishment.js' : null,
         ]))
     </head>
+    {{-- h-dvh: follows the visible screen height as mobile browser toolbars
+         show and hide, so the bottom of the scrolling main area is never
+         hidden behind them (same as h-screen on desktop). --}}
     <body
-        class="flex h-screen overflow-hidden bg-sand-100 text-sand-900"
+        class="flex h-dvh overflow-hidden bg-sand-100 text-sand-900"
         @if (session('toast')) data-flash-toast="{{ session('toast') }}" data-flash-tone="{{ session('toast_tone', 'success') }}"
         @elseif ($errors->any()) data-flash-toast="{{ $errors->first() }}" data-flash-tone="danger"
         @endif
@@ -75,7 +80,7 @@
             data-sidebar
             class="fixed inset-y-0 left-0 isolate z-50 flex h-full w-64 max-w-[85vw] -translate-x-full flex-col overflow-hidden bg-primary-900 text-sand-0 transition-transform duration-200 standard:relative standard:z-auto standard:max-w-none standard:min-w-64 standard:translate-x-0 standard:shrink-0 standard:transition-none"
         >
-            <x-dashboard.sunrise-watermark view-box="250 -40 440 440" preserveAspectRatio="xMidYMax slice" class="absolute bottom-0 left-0 -z-10 h-64w-full text-primary-300 opacity-[0.1]" />
+            <x-dashboard.sunrise-watermark view-box="250 -40 440 440" preserveAspectRatio="xMidYMax slice" class="absolute bottom-0 left-0 -z-10 h-64 w-full text-primary-300 opacity-[0.1]" />
 
             <div class="flex items-center px-5 pt-6 pb-4">
                 <a href="{{ url('/') }}" class="flex items-center gap-2">

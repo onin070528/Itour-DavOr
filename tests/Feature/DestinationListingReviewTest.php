@@ -69,6 +69,10 @@ function reviewEstablishment(Municipality $objMunicipality, array $arrOverrides 
         'lst_barangay' => 'Dahican',
         'lst_description' => 'Beachfront resort on Dahican.',
         'lst_contact_phone' => '09171234567',
+        'lst_owner_name' => 'Maria Santos',
+        'lst_contact_office' => 'Front Desk',
+        'lst_email' => 'resort@example.test',
+        'lst_hours' => '8:00 AM - 5:00 PM',
         'lst_status' => 'DRAFT',
     ], $arrOverrides));
 }
@@ -87,7 +91,31 @@ function reviewEditPayload(Listing $objListing, array $arrOverrides = []): array
         'barangay' => $objListing->lst_barangay,
         'description' => $objListing->lst_description,
         'contact_phone' => $objListing->lst_contact_phone,
+        // Required on the LGU form since 95ffdbd; the form pre-fills them from the record.
+        'owner_name' => $objListing->lst_owner_name,
+        'contact_office' => $objListing->lst_contact_office,
+        'email' => $objListing->lst_email,
+        'opening_time' => '08:00',
+        'closing_time' => '17:00',
     ], $arrOverrides);
+}
+
+/**
+ * The contact fields the PTO Tourism Directory form requires (95ffdbd).
+ *
+ * @return array<string, string>
+ */
+function reviewPtoContactFields(): array
+{
+    return [
+        'owner_name' => 'Cateel Tourism Office',
+        'description' => 'Listed by the Provincial Tourism Office.',
+        'contact_office' => 'Cateel Tourism Office',
+        'contact_phone' => '09985987121',
+        'email' => 'tourism@cateel.example.test',
+        'opening_time' => '08:00',
+        'closing_time' => '17:00',
+    ];
 }
 
 // --- Request to feature -> Pending PTO Review (never publishes) ---
@@ -249,7 +277,8 @@ test('LGU edits to a Published listing are held for PTO review while the publish
     expect($objFresh->lst_status)->toBe('PUBLISHED');
     expect($objFresh->lst_name)->toBe('Dahican Beach Resort');
     expect($objFresh->lst_category)->toBe('accommodation');
-    expect($objFresh->lst_contact_phone)->toBe('09998887777');
+    // A new number is stored grouped, like every saved number (App\Support\ContactNumber).
+    expect($objFresh->lst_contact_phone)->toBe('0999 888 7777');
     expect($objFresh->hasPendingChanges())->toBeTrue();
     expect($objFresh->destinationListingLabel())->toBe('Published · Changes pending PTO review');
     Notification::assertSentTo($objPto, DestinationListingSubmittedForReview::class, fn ($objNotification) => str_starts_with($objNotification->toDatabase($objPto)['message'], 'Changes to a Published Listing for Review'));
@@ -427,6 +456,7 @@ test('records the PTO creates start as Draft, are not public, and record their c
         'managing_level' => 'pto',
         'visitor_information' => 'Wear water shoes.',
         'entrance_fee' => 'PHP 50',
+        ...reviewPtoContactFields(),
     ])->assertSessionHasNoErrors();
 
     test()->actingAs($objPto)->post(route('pto.directory.store'), [
@@ -435,6 +465,7 @@ test('records the PTO creates start as Draft, are not public, and record their c
         'type' => 'Resort',
         'barangay' => 'Poblacion',
         'municipality' => 'Cateel',
+        ...reviewPtoContactFields(),
     ])->assertSessionHasNoErrors();
 
     $objDestination = Listing::query()->where('lst_name', 'Aliwagwag Falls')->firstOrFail();
@@ -582,10 +613,11 @@ test('a new LGU attraction is LGU-managed, records its creator, and only accepts
     $objMati = reviewMunicipality('City of Mati', 'MATI');
     $objLgu = reviewLgu($objMati);
 
-    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Bay Islet', 'barangay' => 'Badas', 'type' => 'Island'])
+    // Barangays come from the LGU's own municipality list (SaveAttractionRequest).
+    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Bay Islet', 'barangay' => 'Brgy. Badas', 'type' => 'Island'])
         ->assertSessionHasErrors(['type' => 'Choose a destination type from the list.']);
 
-    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Dahican Beach', 'barangay' => 'Dahican', 'type' => 'Beach'])
+    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Dahican Beach', 'barangay' => 'Brgy. Dahican', 'type' => 'Beach'])
         ->assertSessionHasNoErrors();
 
     $objBeach = Listing::query()->where('lst_name', 'Dahican Beach')->firstOrFail();

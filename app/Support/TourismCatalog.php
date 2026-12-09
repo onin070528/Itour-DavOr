@@ -23,6 +23,34 @@ use App\Models\Listing;
 class TourismCatalog
 {
     /**
+     * Slugs of the two RBAC demo/test fixtures that RbacDemoAccountSeeder
+     * creates (the Mati one is named "MVN Sands Beach Resort"). Not real
+     * establishments; see demoListingSlugs().
+     *
+     * @var array<int, string>
+     */
+    public const DEMO_FIXTURE_SLUGS = ['itour-demo-establishment-mati', 'itour-demo-establishment-baganga'];
+
+    /**
+     * The single list of demo listings, by slug: every establishment in
+     * seedData() (unverified demo content) plus the two RBAC fixtures.
+     * Destinations are curated content, not demo data. Used by the
+     * seeders, by operational feedback analytics (archived demo listings
+     * are left out), and by the tests — never duplicate this list.
+     *
+     * @return array<int, string>
+     */
+    public static function demoListingSlugs(): array
+    {
+        $arrCatalogEstablishmentSlugs = collect(self::seedData())
+            ->reject(fn (array $arrListing) => $arrListing['category'] === 'destinations')
+            ->pluck('id')
+            ->all();
+
+        return [...$arrCatalogEstablishmentSlugs, ...self::DEMO_FIXTURE_SLUGS];
+    }
+
+    /**
      * The six listing categories used to filter the Explore hub.
      *
      * @return array<int, array{slug: string, label: string, icon: string}>
@@ -91,6 +119,67 @@ class TourismCatalog
             ['slug' => 'mice-events', 'label' => 'MICE & Events', 'icon' => 'ti-presentation'],
             ['slug' => 'local-delicacies', 'label' => 'Others', 'icon' => 'ti-gift'],
         ];
+    }
+
+    /**
+     * Explore page only: the extra listing slugs an Explore chip matches.
+     * The "Others" chip (slug local-delicacies) also matches `others`, the
+     * slug Category::legacySlug() gives a category without its own slug, so
+     * no published listing is unreachable by a chip. No slug is renamed.
+     *
+     * @var array<string, array<int, string>>
+     */
+    public const EXPLORE_CATEGORY_ALIASES = ['local-delicacies' => ['local-delicacies', 'others']];
+
+    /**
+     * The public modal fields of a listing (the shared "View Details"
+     * modal, x-listing-details-modal) — an explicit allow-list, so no
+     * status, visibility flag, or stored file name reaches the page JSON.
+     *
+     * @var array<int, string>
+     */
+    public const PUBLIC_MODAL_FIELDS = [
+        'id', 'name', 'category', 'municipality', 'barangay', 'lat', 'lng', 'description', 'rating', 'tags',
+        'displayImageUrl', 'categoryIcon', 'contactOffice', 'contactPhone', 'hours', 'href', 'email', 'website',
+    ];
+
+    /**
+     * The listing category slugs one Explore chip filters on.
+     *
+     * @return array<int, string>
+     */
+    public static function exploreCategorySlugs(string $strChipSlug): array
+    {
+        return self::EXPLORE_CATEGORY_ALIASES[$strChipSlug] ?? [$strChipSlug];
+    }
+
+    /**
+     * The Explore chip slug that shows a listing category slug
+     * ("others" → "local-delicacies"; any other slug is its own chip).
+     */
+    public static function exploreChipFor(string $strCategorySlug): string
+    {
+        foreach (self::EXPLORE_CATEGORY_ALIASES as $strChipSlug => $arrSlugs) {
+            if (in_array($strCategorySlug, $arrSlugs, true)) {
+                return $strChipSlug;
+            }
+        } // end foreach alias
+
+        return $strCategorySlug;
+    }
+
+    /**
+     * Explore page card label for a category slug, from the same source as
+     * the Explore chips (exploreCategories()), so a card badge always reads
+     * like its chip ("restaurants" → "Food & Dining", "others" → "Others").
+     * Other pages keep categoryLabel().
+     */
+    public static function exploreCategoryLabel(string $strCategorySlug): string
+    {
+        $strChipSlug = self::exploreChipFor($strCategorySlug);
+
+        return collect(self::exploreCategories())->firstWhere('slug', $strChipSlug)['label']
+            ?? self::categoryLabel($strCategorySlug);
     }
 
     /**
@@ -193,6 +282,24 @@ class TourismCatalog
     }
 
     /**
+     * listings(), publicly visible ones only — filtered in the database with
+     * Listing::scopePubliclyVisible() (the query form of isPubliclyVisible()),
+     * so public pages never load draft, suspended, or archived rows.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function publicListings(): array
+    {
+        return Listing::query()
+            ->publiclyVisible()
+            ->with(['establishmentImages' => fn ($objQuery) => $objQuery->where('img_status', 'PUBLISHED')])
+            ->orderBy('lst_id')
+            ->get()
+            ->map(fn (Listing $objListing) => self::catalogEntry($objListing))
+            ->all();
+    }
+
+    /**
      * One listing in the catalog shape listings() returns — also what the
      * server-paginated Explore directory renders its cards and table rows
      * from, so both pages share one shape. Load `establishmentImages`
@@ -220,6 +327,8 @@ class TourismCatalog
             'tags' => $objListing->lst_tags ?? [],
             'image' => $objListing->lst_image,
             'displayImageUrl' => $objListing->publicCoverImageUrl(),
+            // Small copy for card srcset (x-listing-photo); null for the original `image` column.
+            'displayThumbnailUrl' => $objListing->publicCoverThumbnailUrl(),
             'photoCredit' => PhotoCredit::forListingCover($objListing),
             'categoryIcon' => self::categoryIcon($objListing->lst_category),
             'contactOffice' => $objListing->lst_contact_office,

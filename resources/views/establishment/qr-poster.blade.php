@@ -105,7 +105,7 @@
                 {{-- Table card: one A6 card with dashed cut lines, top-centered on the A4 sheet --}}
                 <div class="flex justify-center pt-[12mm]">
                     <div class="table-card flex flex-col items-center border border-dashed border-sand-400 px-[8mm] py-[7mm] text-center">
-                        <img src="{{ asset('storage/itour-images/itour.jpg') }}" alt="iTOUR" class="h-[11mm] w-auto">
+                        <img src="{{ asset('storage/itour-images/itour.jpg') }}" alt="iTOUR" width="1024" height="572" class="h-[11mm] w-auto">
                         <p class="mt-[3mm] font-display text-[15pt] leading-tight font-extrabold text-primary-900">Scan to register your visit</p>
                         <div class="card-qr mt-[4mm]" role="img" aria-label="Check-in QR code for {{ $establishmentName }}">{!! $qrSvg !!}</div>
                         <p class="mt-[4mm] font-display text-[13pt] leading-tight font-bold text-sand-900">{{ $establishmentName }}</p>
@@ -117,7 +117,7 @@
             @else
                 {{-- A4 poster --}}
                 <div class="flex h-full flex-col items-center px-[18mm] pt-[16mm] pb-[12mm] text-center">
-                    <img src="{{ asset('storage/itour-images/itour.jpg') }}" alt="iTOUR" class="h-[22mm] w-auto">
+                    <img src="{{ asset('storage/itour-images/itour.jpg') }}" alt="iTOUR" width="1024" height="572" class="h-[22mm] w-auto">
                     <p class="mt-[2mm] text-[9pt] font-semibold tracking-[0.3em] text-sand-500 uppercase">Davao Oriental Tourism</p>
 
                     <p class="mt-[9mm] font-display text-[32pt] leading-tight font-extrabold text-primary-900">Scan to register your visit</p>

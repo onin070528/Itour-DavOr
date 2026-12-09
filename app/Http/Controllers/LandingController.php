@@ -3,8 +3,8 @@
 /**
  * iTOUR — Davao Oriental Tourism Information System
  *
- * Purpose: Renders the public landing page — featured destinations,
- * establishments, and municipalities — and the Nearby page.
+ * Purpose: Renders the public landing page — things to do, categories,
+ * and municipalities — and the Nearby page.
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
@@ -13,14 +13,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Announcement;
 use App\Models\Category;
-use App\Models\Feedback;
 use App\Models\Listing;
-use App\Models\QrFeedback;
 use App\Models\SiteSetting;
+use App\Services\ThingsToDoShowcase;
 use App\Support\ProvinceMap;
 use App\Support\TourismCatalog;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Throwable;
 
@@ -41,33 +39,20 @@ class LandingController extends Controller
     /**
      * Display the public iTOUR landing page.
      *
-     * The Signature Experiences showcase (a curated mix of destinations and
-     * establishments) comes from TourismCatalog, the single source of truth
-     * shared with the /explore hub. Tourist feedback comes from the database
-     * (see _touristFeedback()).
-     *
-     * `moreExperiences` holds every other Active listing, rendered hidden
-     * and revealed in place by the showcase's "Explore all" toggle.
-     * `listingDetails` feeds the shared "View Details" modal, keyed by
-     * listing id so any card on the page can open it.
+     * The "Things to do" section comes from ThingsToDoShowcase (cached for
+     * ten minutes). Whether water activities are suspended is checked on
+     * every request, since an advisory can start or end without a save.
      */
     public function index(): View
     {
-        $arrSignatureExperiences = TourismCatalog::signatureExperiences();
-        $objActiveListings = collect(TourismCatalog::listings())->where('isPubliclyVisible', true);
-        $arrSignatureIds = array_column($arrSignatureExperiences, 'id');
-
         return view('landing', [
-            'signatureExperiences' => $arrSignatureExperiences,
-            'moreExperiences' => $objActiveListings->whereNotIn('id', $arrSignatureIds)->values()->all(),
-            'listingDetails' => $this->_listingDetails($objActiveListings),
-            'featuredEstablishments' => TourismCatalog::featuredEstablishments(4),
+            'thingsToDo' => ThingsToDoShowcase::forLanding(),
+            'waterActivitiesSuspended' => Announcement::isWaterActivitySuspended(),
             'municipalities' => TourismCatalog::municipalities(),
             'categoryCards' => $this->_categoryCards(),
             'announcements' => Announcement::query()->currentlyVisible()->where('ann_type', '!=', Announcement::TYPE_ADVISORY)->limit(5)->get(),
             'about' => SiteSetting::valuesOf(SiteSetting::ABOUT_KEYS),
             'provinceMap' => ProvinceMap::forPage(),
-            'touristFeedback' => $this->_touristFeedback(),
         ]);
     }
 
@@ -119,69 +104,6 @@ class LandingController extends Controller
     }
 
     /**
-     * Recent tourist feedback for the landing page, merged from both
-     * feedback tables: QR-form feedback and analyzed analytics feedback.
-     * Each item carries its star rating for the card (analytics feedback
-     * has none). Only feedback about publicly
-     * visible listings is used, and only the comment, rating, listing name
-     * and visit month are returned — never the tourist's name, email, or
-     * any internal field. A failure returns an empty list so the landing
-     * page keeps working.
-     *
-     * @return array<int, array{text: string, rating: ?int, listing: string, visited: ?string, at: int}>
-     */
-    private function _touristFeedback(): array
-    {
-        $intLimit = 12;
-        $intTextLength = 220;
-
-        try {
-            $arrQrFeedback = QrFeedback::query()
-                ->with('listing:lst_id,lst_name')
-                ->whereHas('listing', fn ($objQuery) => $objQuery->publiclyVisible())
-                ->whereNotNull('fbk_rating')
-                ->whereNotNull('fbk_text')
-                ->where('fbk_text', '!=', '')
-                ->latest('fbk_created_at')
-                ->limit($intLimit)
-                ->get()
-                ->map(fn (QrFeedback $objFeedback) => [
-                    'text' => Str::limit(trim($objFeedback->fbk_text), $intTextLength),
-                    'rating' => $objFeedback->fbk_rating,
-                    'listing' => $objFeedback->listing->lst_name,
-                    'visited' => $objFeedback->fbk_visit_date?->format('F Y'),
-                    'at' => $objFeedback->fbk_created_at->getTimestamp(),
-                ]);
-
-            $arrAnalyticsFeedback = Feedback::query()
-                ->with('listing:lst_id,lst_name')
-                ->analyzed()
-                ->whereHas('listing', fn ($objQuery) => $objQuery->publiclyVisible())
-                ->latest('fbk_created_at')
-                ->limit($intLimit)
-                ->get()
-                ->map(fn (Feedback $objFeedback) => [
-                    'text' => Str::limit(trim($objFeedback->fbk_translated_text ?: $objFeedback->fbk_original_text), $intTextLength),
-                    'rating' => $objFeedback->fbk_rating,
-                    'listing' => $objFeedback->listing->lst_name,
-                    'visited' => $objFeedback->fbk_visit_date?->format('F Y'),
-                    'at' => $objFeedback->fbk_created_at->getTimestamp(),
-                ]);
-
-            return $arrQrFeedback->concat($arrAnalyticsFeedback)
-                ->filter(fn (array $arrItem) => $arrItem['text'] !== '')
-                ->sortByDesc('at')
-                ->take($intLimit)
-                ->values()
-                ->all();
-        } catch (Throwable $objError) {
-            report($objError);
-
-            return [];
-        }
-    }
-
-    /**
      * Display the public Nearby page: a map and list of the province's public
      * places, narrowed by the server's Find Near Me search once the visitor
      * picks a location. The page only carries public fields — the same ones
@@ -189,7 +111,8 @@ class LandingController extends Controller
      */
     public function nearby(): View
     {
-        $objActiveListings = collect(TourismCatalog::listings())->where('isPubliclyVisible', true);
+        // Public listings only, filtered in the database (not every row loaded and dropped here).
+        $objActiveListings = collect(TourismCatalog::publicListings());
 
         return view('nearby', [
             'nearbyPlaces' => $this->nearbyPlaces($objActiveListings),

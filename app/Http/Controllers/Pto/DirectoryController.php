@@ -285,15 +285,23 @@ class DirectoryController extends PtoController
             'status.in' => 'That status change is not allowed from the listing\'s current status.',
         ]);
 
+        // Read before the change: restoring an archived establishment also
+        // turns its QR switch off (ListingPublishWorkflow::changeStatus()).
+        $blnIsEstablishmentRestore = ! $listing->isDestinationOnly()
+            && $listing->lst_status === 'Archived'
+            && $arrData['status'] === 'DRAFT';
+
         try {
             $objWorkflow->changeStatus($objRequest->user(), $listing, $arrData['status'], $arrData['reason']);
         } catch (ValidationException $objException) {
             return back()->with('toast', $objException->validator->errors()->first())->with('toast_tone', 'danger');
         }
 
-        $strToast = $arrData['status'] === 'DRAFT'
-            ? "{$listing->lst_name} is back in Draft. It must be submitted and approved again before it is public."
-            : "{$listing->lst_name} is now {$arrData['status']}.";
+        $strToast = match (true) {
+            $blnIsEstablishmentRestore => "{$listing->lst_name} is back in Draft and can go through review again. QR check-in stays off until its LGU or establishment account turns it back on.",
+            $arrData['status'] === 'DRAFT' => "{$listing->lst_name} is back in Draft. It must be submitted and approved again before it is public.",
+            default => "{$listing->lst_name} is now {$arrData['status']}.",
+        };
 
         return back()->with('toast', $strToast);
     }

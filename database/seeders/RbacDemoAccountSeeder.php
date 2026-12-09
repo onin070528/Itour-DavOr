@@ -16,12 +16,16 @@ use App\Models\Category;
 use App\Models\Listing;
 use App\Models\Municipality;
 use App\Models\User;
+use App\Support\TourismCatalog;
+use Database\Seeders\Concerns\RefusesProduction;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 class RbacDemoAccountSeeder extends Seeder
 {
+    use RefusesProduction;
+
     /**
      * One official LGU Tourism Admin account per municipality/city, keyed by
      * the existing municipalities.code (see MunicipalitySeeder) — never by a
@@ -55,16 +59,17 @@ class RbacDemoAccountSeeder extends Seeder
      * set, rather than falling back to a hard-coded password. The password
      * is never printed or logged.
      *
-     * Safe to re-run: every account is keyed by email, and every
-     * municipality is looked up, never created. Aborts before writing
-     * anything if a municipality is missing or already has a different
-     * active LGU account.
+     * Safe to re-run: create-only. Every account is keyed by email and
+     * every demo listing by slug; one that already exists is left exactly
+     * as it is (profile, status, password, listing content and status), so
+     * re-seeding never overwrites what an administrator or the account
+     * holder changed. Every municipality is looked up, never created.
+     * Aborts before writing anything if a municipality is missing or
+     * already has a different active LGU account.
      */
     public function run(): void
     {
-        if (app()->environment('production')) {
-            $this->command?->warn('RbacDemoAccountSeeder: skipped — refusing to seed demo accounts in production.');
-
+        if ($this->isRefusedInProduction('demo accounts')) {
             return;
         }
 
@@ -171,16 +176,16 @@ class RbacDemoAccountSeeder extends Seeder
             ->all();
 
         if ($arrConflictingEmails !== []) {
-            throw new RuntimeException('RbacDemoAccountSeeder: aborted — these active LGU accounts already hold a municipality: '.implode(', ', $arrConflictingEmails).'. Deactivate them first (UserSeeder does this for the legacy demo accounts).');
+            throw new RuntimeException('RbacDemoAccountSeeder: aborted — these active LGU accounts already hold a municipality: '.implode(', ', $arrConflictingEmails).'. Deactivate them first (UserSeeder creates its legacy LGU demo accounts Inactive).');
         }
     }
 
     /**
-     * Creates the account, or refreshes its profile fields if it exists.
-     * The temporary password and the must-change-password flag are only
-     * (re)applied while the account has never set a password of its own
-     * (usr_password_changed_at is null), so re-seeding never undoes a
-     * password the person already chose.
+     * Creates the account with the temporary password and the
+     * must-change-password flag. An account that already exists is never
+     * touched — not its profile, status, municipality, or password — so
+     * re-seeding cannot undo an administrator's change (for example a
+     * deactivation) or a password the person already chose.
      *
      * @param  array<string, mixed>  $arrProfile
      */
@@ -188,24 +193,26 @@ class RbacDemoAccountSeeder extends Seeder
     {
         $objUser = User::query()->firstOrNew(['usr_email' => $strEmail]);
 
+        if ($objUser->exists) {
+            return;
+        }
+
         $objUser->fill([
             ...$arrProfile,
-            'usr_email_verified_at' => $objUser->usr_email_verified_at ?? now(),
+            'usr_email_verified_at' => now(),
             'usr_status' => 'Active',
         ]);
-
-        if ($objUser->usr_password_changed_at === null) {
-            $objUser->usr_password = $strPassword;
-            $objUser->usr_must_change_password = true;
-        }
+        $objUser->usr_password = $strPassword;
+        $objUser->usr_must_change_password = true;
 
         $objUser->save();
     }
 
     /**
-     * The original RBAC-foundation fixtures, unchanged: two demo
-     * establishments, the primary PTO account, and the demo Establishment
-     * account linked to the Mati one.
+     * The original RBAC-foundation fixtures: two demo establishments, the
+     * primary PTO account, and the demo Establishment account linked to
+     * the Mati one. Create-only — each is written with these values only
+     * when it does not exist yet; an existing row is never updated.
      */
     private function _seedDemoEstablishmentsAndPrimaryAccounts(Municipality $objMati, Municipality $objBaganga, string $strPassword): void
     {
@@ -227,8 +234,8 @@ class RbacDemoAccountSeeder extends Seeder
         // backfill then fills it on its next run.
         $intAccommodationCategoryId = Category::query()->where('cat_name', 'Accommodation')->value('cat_id');
 
-        $objMatiEstablishment = Listing::query()->updateOrCreate(
-            ['lst_slug' => 'itour-demo-establishment-mati'],
+        $objMatiEstablishment = Listing::query()->firstOrCreate(
+            ['lst_slug' => TourismCatalog::DEMO_FIXTURE_SLUGS[0]],
             [
                 'lst_name' => 'MVN Sands Beach Resort',
                 'lst_category' => 'accommodation',
@@ -244,8 +251,8 @@ class RbacDemoAccountSeeder extends Seeder
             ]
         );
 
-        Listing::query()->updateOrCreate(
-            ['lst_slug' => 'itour-demo-establishment-baganga'],
+        Listing::query()->firstOrCreate(
+            ['lst_slug' => TourismCatalog::DEMO_FIXTURE_SLUGS[1]],
             [
                 'lst_name' => 'iTOUR Demo Establishment (Baganga)',
                 'lst_category' => 'accommodation',
@@ -261,7 +268,7 @@ class RbacDemoAccountSeeder extends Seeder
             ]
         );
 
-        User::query()->updateOrCreate(
+        User::query()->firstOrCreate(
             ['usr_email' => 'tourism@itourdavor.gov.ph'],
             [
                 'usr_name' => 'Provincial Tourism Office',
@@ -276,7 +283,7 @@ class RbacDemoAccountSeeder extends Seeder
             ]
         );
 
-        User::query()->updateOrCreate(
+        User::query()->firstOrCreate(
             ['usr_email' => 'establishments@itourdavor.gov.ph'],
             [
                 'usr_name' => 'MVN Sands Beach Resort',

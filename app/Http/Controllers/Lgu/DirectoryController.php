@@ -93,11 +93,11 @@ class DirectoryController extends LguController
         $arrFields = [];
 
         if ($objRequest->has('ownerName')) {
-            $arrFields['lst_owner_name'] = $arrData['ownerName'] ?? null;
+            $arrFields['owner_name'] = $arrData['ownerName'] ?? null;
         }
 
         if ($objRequest->has('email')) {
-            $arrFields['lst_email'] = $arrData['email'] ?? null;
+            $arrFields['email'] = $arrData['email'] ?? null;
         }
 
         if ($objRequest->has('website')) {

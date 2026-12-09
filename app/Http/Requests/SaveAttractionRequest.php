@@ -13,6 +13,7 @@ use App\Models\Listing;
 use App\Rules\WithinDavaoOrientalBounds;
 use App\Services\AttractionRecordService;
 use App\Support\SecurityLogger;
+use App\Support\TourismCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -92,21 +93,33 @@ class SaveAttractionRequest extends FormRequest
      */
     public function rules(): array
     {
+        $objListing = $this->_routeListing();
+
+        // Summary comment: the barangay must be one of the LGU's own
+        // municipality (a saved older value is still accepted), as on the
+        // establishment form (SaveEstablishmentRequest).
+        $arrAllowedBarangays = TourismCatalog::barangaysFor((string) $this->user()?->usr_organization_subtitle);
+        $strSavedBarangay = $objListing?->lst_barangay;
+
+        if ($strSavedBarangay !== null) {
+            $arrAllowedBarangays[] = $strSavedBarangay;
+        }
+
+        // There is no contact_office rule: the managing office of an
+        // LGU-managed attraction is always the LGU's own tourism office,
+        // set in attractionFields() (the form's field is locked).
         $arrRules = [
             'name' => ['required', 'string', 'max:255'],
             'type' => self::destinationTypeRules(),
-            'barangay' => ['required', 'string', 'max:255'],
+            'barangay' => ['required', 'string', 'max:255', Rule::in($arrAllowedBarangays)],
             'lat' => WithinDavaoOrientalBounds::latitudeRules(),
             'lng' => WithinDavaoOrientalBounds::longitudeRules(),
             'description' => ['nullable', 'string', 'max:5000'],
             ...self::visitorFieldRules(),
-            'contact_office' => ['nullable', 'string', 'max:255'],
             'contact_phone' => ['nullable', 'string', 'max:255'],
             'hours' => ['nullable', 'string', 'max:255'],
             'website' => ['nullable', 'string', 'max:255'],
         ];
-
-        $objListing = $this->_routeListing();
 
         // Summary comment: public destination content stays as submitted while the PTO reviews it.
         if ($objListing !== null && $objListing->hasLockedPublicContent()) {
@@ -133,7 +146,8 @@ class SaveAttractionRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'barangay.required' => 'Enter the barangay or address of the attraction.',
+            'barangay.required' => 'Choose the barangay of the attraction.',
+            'barangay.in' => 'Choose a barangay of your municipality from the list.',
             'type.in' => 'Choose a destination type from the list.',
             'photos.max' => 'You can add up to :max photos.',
             ...UploadEstablishmentImageRequest::photoMessages(),
@@ -142,7 +156,9 @@ class SaveAttractionRequest extends FormRequest
 
     /**
      * The validated attraction fields only (never photos), with every
-     * allowed field present so a cleared input saves as null.
+     * allowed field present so a cleared input saves as null. The managing
+     * office is never taken from the request: it is the LGU's own tourism
+     * office (TourismCatalog::tourismOfficeName()).
      *
      * @return array<string, mixed>
      */
@@ -155,6 +171,8 @@ class SaveAttractionRequest extends FormRequest
         foreach ($arrAllowedFields as $strField) {
             $arrFields[$strField] = $arrValidated[$strField] ?? null;
         } // end foreach allowed field
+
+        $arrFields['contact_office'] = TourismCatalog::tourismOfficeName((string) $this->user()->usr_organization_subtitle);
 
         return $arrFields;
     }

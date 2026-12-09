@@ -65,9 +65,22 @@ class FeedbackAnalyticsService
     public function __construct(private readonly FeedbackRecommendationService $objRecommendations) {}
 
     /**
-     * The feedback the user may see; every analytics query starts here.
+     * The feedback the user may see, without archived demo listings;
+     * every analytics query starts here. Feedback of an archived demo
+     * listing is left out (decision Q4) but never deleted or changed;
+     * archived real listings stay in.
      */
     public function scopedQuery(User $objUser): Builder
+    {
+        return $this->listingHistoryQuery($objUser)->withoutArchivedDemoListings();
+    }
+
+    /**
+     * The feedback the user may see, archived demo listings included —
+     * only for one listing's own report, so its history can still be read
+     * there. The caller narrows it to that listing.
+     */
+    public function listingHistoryQuery(User $objUser): Builder
     {
         return Feedback::query()->visibleTo($objUser);
     }

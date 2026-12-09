@@ -17,6 +17,8 @@
         <x-pwa-head />
 
         @fonts
+        {{-- Opens the icon CDN connection early for the icon font (fetched with CORS). --}}
+        <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.46.0/tabler-icons.min.css">
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])

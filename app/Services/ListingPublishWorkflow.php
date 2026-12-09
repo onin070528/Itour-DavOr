@@ -428,7 +428,9 @@ class ListingPublishWorkflow
      * leaves public view, any held changes are folded into the (now hidden)
      * record, as unpublish() does, because the whole record is reviewed
      * again before it can go live. Establishment Suspend/Archive behavior is
-     * unchanged. Policy: ListingPolicy::archive() (PTO only), checked by the
+     * unchanged; an archived establishment can be restored to Draft (its
+     * held changes, if any, stay held) with its own QR switch turned off.
+     * Policy: ListingPolicy::archive() (PTO only), checked by the
      * controller.
      */
     public function changeStatus(User $objPto, Listing $objListing, string $strNewStatus, string $strReason): void
@@ -440,6 +442,17 @@ class ListingPublishWorkflow
             function (Listing $objLocked) use ($objPto, $strNewStatus, $strReason) {
                 $arrBefore = $objLocked->getOriginal();
                 $arrChanges = ['lst_status' => $strNewStatus];
+                $blnIsEstablishmentRestore = ! $objLocked->isDestinationOnly()
+                    && $objLocked->lst_status === 'Archived'
+                    && $strNewStatus === 'DRAFT';
+
+                // Summary comment: a restored establishment keeps its QR code,
+                // but its own QR switch is turned off (decision Q1, 2026-12-09):
+                // no check-in is accepted until the LGU or the establishment
+                // account switches it on again. Logged in the same entry below.
+                if ($blnIsEstablishmentRestore) {
+                    $arrChanges['lst_is_qr_enabled'] = false;
+                }
 
                 // Summary comment: destinations — fold held changes and clear
                 // old review remarks; the record is reviewed again anyway.

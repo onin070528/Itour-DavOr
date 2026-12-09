@@ -191,16 +191,21 @@ test('the establishment QR page explains why there is no QR while the establishm
     test()->actingAs($listing->establishmentUser)->get(route('establishment.qr'))
         ->assertOk()
         ->assertSee("QR check-in isn't available yet")
+        ->assertDontSee('No directory listing found')
+        ->assertDontSee('Tourist Arrival QR')
         ->assertDontSee('establishment-qr-svg', false);
 });
 
 test('the establishment QR page shows the QR for an Online establishment whose listing is not published yet', function () {
     $listing = qrEndpointListing(qrEndpointMunicipality('MATI', 'City of Mati'), ['lst_status' => 'DRAFT']);
 
+    // The two-QR page (1846ffd) shows the arrival QR card itself; its
+    // download/print buttons work in the browser (initQrActions()).
     test()->actingAs($listing->establishmentUser)->get(route('establishment.qr'))
         ->assertOk()
         ->assertDontSee("QR check-in isn't available yet")
-        ->assertSee(route('qrCodes.download', $listing), false);
+        ->assertSee('Tourist Arrival QR')
+        ->assertSee(app(QrCodeService::class)->buildCheckinUrl($listing), false);
 });
 
 // --- Branded QR (Phase 2b) ---
@@ -498,12 +503,20 @@ test('the LGU Establishments page shows each own establishment\'s QR status, wit
         ->assertSee('Manual/Paper');
 });
 
-test('the establishment QR page downloads and prints through the authorized endpoints', function () {
+// Since the two-QR page (1846ffd) each card downloads and prints its own
+// sign in the browser (initQrActions() in resources/js/establishment.js);
+// the authorized qrCodes.download / qrCodes.poster endpoints serve the LGU
+// and PTO views (tested above).
+test('the establishment QR page offers download and print on both QR cards', function () {
     $listing = qrEndpointListing(qrEndpointMunicipality('MATI', 'City of Mati'));
 
-    test()->actingAs($listing->establishmentUser)->get(route('establishment.qr'))
+    $strHtml = test()->actingAs($listing->establishmentUser)->get(route('establishment.qr'))
         ->assertOk()
-        ->assertSee(route('qrCodes.download', $listing), false)
-        ->assertSee(route('qrCodes.poster', $listing), false)
-        ->assertSee('Turn off QR check-in');
+        ->assertSee('Tourist Arrival QR')
+        ->assertSee('Feedback QR')
+        ->assertSee('Turn off QR check-in')
+        ->getContent();
+
+    expect(substr_count($strHtml, 'data-qr-card-download'))->toBe(2)
+        ->and(substr_count($strHtml, 'data-qr-card-print'))->toBe(2);
 });

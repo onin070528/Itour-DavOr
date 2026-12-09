@@ -90,12 +90,12 @@
                 <dt class="text-xs text-sand-500">Lead Visitor</dt>
                 <dd class="font-semibold text-sand-900">{{ $record->arr_visitor_name ?: 'Not given' }}</dd>
             </div>
-            @if ($record->isQrCheckin())
-                <div>
-                    <dt class="text-xs text-sand-500">Contact Number</dt>
-                    <dd class="font-semibold text-sand-900">{{ $record->arr_visitor_contact ?: '—' }}</dd>
-                </div>
-            @endif
+            {{-- Internal to the establishment's own staff (this modal is only on
+                 the signed-in Arrival Records page); never shown publicly. --}}
+            <div>
+                <dt class="text-xs text-sand-500">Contact Number</dt>
+                <dd class="font-semibold text-sand-900">{{ $record->arr_visitor_contact ?: '—' }}</dd>
+            </div>
             <div>
                 <dt class="text-xs text-sand-500">{{ $record->isQrCheckin() ? 'Submitted by tourist' : 'Recorded by' }}</dt>
                 <dd class="text-sand-900">
@@ -114,10 +114,17 @@
             @endif
         </dl>
 
+        @if ($record->arr_remarks)
+            <div>
+                <h3 class="text-xs font-semibold tracking-wide text-sand-500 uppercase">Remarks</h3>
+                <p class="mt-1 whitespace-pre-line text-sand-800">{{ $record->arr_remarks }}</p>
+            </div>
+        @endif
+
         <div>
             <h3 class="text-xs font-semibold tracking-wide text-sand-500 uppercase">Visitors (DOT DTA-1)</h3>
             @if ($hasResidence)
-                <div class="mt-2 overflow-hidden rounded-sm border border-sand-200">
+                <div class="mt-2 overflow-x-auto rounded-sm border border-sand-200">
                     <table class="w-full text-xs">
                         <thead class="bg-sand-50 text-sand-500">
                             <tr>
@@ -177,7 +184,7 @@
         @if ($originalValues !== [])
             <div>
                 <h3 class="text-xs font-semibold tracking-wide text-sand-500 uppercase">Tourist-submitted vs. current values</h3>
-                <div class="mt-2 overflow-hidden rounded-sm border border-sand-200">
+                <div class="mt-2 overflow-x-auto rounded-sm border border-sand-200">
                     <table class="w-full text-xs">
                         <thead class="bg-sand-50 text-sand-500">
                             <tr>
