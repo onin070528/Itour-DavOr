@@ -22,7 +22,7 @@
             fetchpriority="high"
             class="absolute inset-0 h-full w-full object-cover object-center"
         >
-        <div class="absolute inset-0 bg-gradient-to-t from-sand-900/85 via-sand-900/50 to-sand-900/25"></div>
+        <div class="absolute inset-0 bg-gradient-to-t from-sand-900/90 via-sand-900/65 to-sand-900/40"></div>
         <div class="relative mx-auto flex h-full max-w-7xl flex-col justify-end px-4 pb-14 sm:px-6 sm:pb-16 lg:px-8">
             <h1 id="explore-title" class="text-2xl text-sand-0 sm:text-3xl">Explore Davao Oriental</h1>
             <p id="explore-count" class="mt-1.5 flex items-start gap-1.5 text-sm text-sand-0/90" aria-live="polite">
@@ -45,7 +45,7 @@
                 <input type="hidden" name="activity" value="{{ $filters['activity'] }}">
             @endif
 
-            <div class="flex flex-1 items-center gap-2 rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5">
+            <div class="flex flex-1 items-center gap-2 rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-300">
                 <i class="ti ti-search text-sand-500" aria-hidden="true"></i>
                 <label for="explore-search" class="sr-only">Search destinations, resorts, food...</label>
                 <input id="explore-search" name="q" type="search" maxlength="100" value="{{ $filters['q'] }}" placeholder="Search destinations, resorts, food..."
@@ -53,7 +53,7 @@
             </div>
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:items-center">
-                <div class="flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 lg:w-52">
+                <div class="flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-300 lg:w-52">
                     <i class="ti ti-map-pin text-sand-500" aria-hidden="true"></i>
                     <label for="explore-municipality" class="sr-only">Municipality</label>
                     <select id="explore-municipality" name="municipality" class="w-full border-0 bg-transparent text-sm text-sand-900 focus:outline-none">
@@ -64,7 +64,7 @@
                     </select>
                 </div>
 
-                <div class="flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 lg:w-48">
+                <div class="flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-300 lg:w-48">
                     <i class="ti ti-mountain text-sand-500" aria-hidden="true"></i>
                     <label for="explore-type" class="sr-only">Destination type</label>
                     <select id="explore-type" name="type" class="w-full border-0 bg-transparent text-sm text-sand-900 focus:outline-none">
