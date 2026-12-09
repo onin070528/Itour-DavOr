@@ -2,6 +2,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { initFindNearMe, requestCurrentPosition, requestNearbyPlaces } from './find_near_me';
 import { initTouristFeedbackForm } from './tourist_feedback_form';
 import { initOriWidget } from './ori_widget';
+import { initExploreOriClearance } from './explore_ori_clearance';
 import { initWeatherChip } from './weather_chip';
 import { initAdvisoryBanner } from './advisory_banner';
 import { ensureMapbox } from './mapbox_loader';
@@ -32,6 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initListingDetailsModal();
     initChatbot();
     initOriWidget();
+    initExploreOriClearance();
     initWeatherChip();
     initAdvisoryBanner();
     initHeroCarousel();

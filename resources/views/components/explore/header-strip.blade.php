@@ -14,15 +14,20 @@
      opens the existing Find Near Me panel (x-find-near-me, privacy notice
      first); the location is asked for only when the visitor taps
      "Allow Location" there. The band photo is an existing site photo. --}}
-<section aria-labelledby="explore-title">
+<section aria-labelledby="explore-title" data-explore-header>
     <div class="relative h-48 overflow-hidden bg-primary-900 sm:h-52 lg:h-56">
-        <img
-            src="{{ asset('storage/itour-images/slide4-1920.webp') }}"
-            alt=""
-            fetchpriority="high"
-            class="absolute inset-0 h-full w-full object-cover object-center"
-        >
-        <div class="absolute inset-0 bg-gradient-to-t from-sand-900/90 via-sand-900/65 to-sand-900/40"></div>
+        {{-- Phones get an existing 1280px photo (about a third of the
+             1920px band image's bytes); tablets and desktops keep slide4. --}}
+        <picture>
+            <source media="(max-width: 767px)" srcset="{{ asset('storage/itour-images/pujada-bay.jpg') }}">
+            <img
+                src="{{ asset('storage/itour-images/slide4-1920.webp') }}"
+                alt=""
+                fetchpriority="high"
+                class="absolute inset-0 h-full w-full object-cover object-bottom md:object-center"
+            >
+        </picture>
+        <div class="absolute inset-0 bg-gradient-to-t from-sand-900/90 via-sand-900/65 to-sand-900/40 max-md:to-sand-900/55"></div>
         <div class="relative mx-auto flex h-full max-w-7xl flex-col justify-end px-4 pb-14 sm:px-6 sm:pb-16 lg:px-8">
             <h1 id="explore-title" class="text-2xl text-sand-0 sm:text-3xl">Explore Davao Oriental</h1>
             <p id="explore-count" class="mt-1.5 flex items-start gap-1.5 text-sm text-sand-0/90" aria-live="polite">
