@@ -400,28 +400,38 @@ test('an event photo is stored under a random name in the event folder, and non-
     Storage::disk('public')->assertExists($objEvent->evt_image);
 });
 
-test('event photos may be portrait or landscape; the shortest side must be at least 800 px (activities keep their own rule)', function () {
+test('almost any event photo is accepted: the shortest side must be at least 200 px (activities keep their own rule)', function () {
     Storage::fake('public');
     $objLgu = eventLgu('City of Mati');
 
-    // Summary comment: a portrait festival poster and a landscape photo are both accepted.
-    foreach ([[800, 1200], [1080, 1920], [1200, 800]] as $intIndex => [$intWidth, $intHeight]) {
+    // Summary comment: 200 px is the floor; 799 px (shown with a note in the form) and 800 px are accepted, portrait or landscape.
+    foreach ([[200, 300], [799, 1200], [800, 1200], [1200, 799], [1080, 1920]] as $intIndex => [$intWidth, $intHeight]) {
         test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_title' => "Photo {$intIndex}", 'image' => UploadedFile::fake()->image('poster.jpg', $intWidth, $intHeight)]))
             ->assertSessionHasNoErrors();
     }
 
-    // Summary comment: a side under 800 px is refused, whichever side it is.
-    foreach ([[799, 1600], [1600, 799]] as [$intWidth, $intHeight]) {
-        test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['image' => UploadedFile::fake()->image('small.jpg', $intWidth, $intHeight)]))
-            ->assertSessionHasErrors('image');
-    }
+    // Summary comment: a side under 200 px is refused, whichever side it is, and the message gives the real size.
+    test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['image' => UploadedFile::fake()->image('icon.jpg', 199, 1600)]))
+        ->assertSessionHasErrors(['image' => 'This photo is 199 × 1600 px, which is too small. Its shortest side must be at least 200 px.']);
+    test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['image' => UploadedFile::fake()->image('icon.jpg', 1600, 199)]))
+        ->assertSessionHasErrors('image');
 
     test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['image' => UploadedFile::fake()->image('big.jpg', 1200, 1600)->size(5121)]))
         ->assertSessionHasErrors('image');
 
-    expect(TourismEvent::query()->count())->toBe(3)
+    expect(TourismEvent::query()->count())->toBe(5)
         ->and(config('establishment_images.min_width_px'))->toBe(1200)
         ->and(config('establishment_images.min_height_px'))->toBe(800);
+});
+
+test('the event form explains the relaxed photo rule and carries the sizes for the browser check', function () {
+    test()->actingAs(eventLgu('City of Mati'))->get(route('lgu.events.create'))
+        ->assertOk()
+        ->assertSee('JPG, PNG or WebP, up to 5 MB. Any photo works; larger photos look sharper.')
+        ->assertSee('data-photo-min-px="200"', false)
+        ->assertSee('data-photo-soft-px="800"', false)
+        ->assertSee('data-photo-size-note', false)
+        ->assertDontSee('the shortest side must be at least');
 });
 
 test('establishment users get 403 on event pages and guests are sent to log in', function () {

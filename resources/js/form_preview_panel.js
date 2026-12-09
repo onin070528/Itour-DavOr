@@ -97,6 +97,26 @@ export function formatPlaceLine(strVenue, strMunicipality) {
         .join(', ');
 }
 
+/**
+ * Sorts a chosen event photo by its real size (shortest side), matching
+ * the server's rule: under intMinPx it is refused ('too-small', the same
+ * message as App\Rules\MinimumShortestSide); under intSoftPx it is
+ * accepted with a calm note ('soft'); otherwise nothing is shown ('ok').
+ */
+export function classifyPhotoSize(intWidth, intHeight, intMinPx, intSoftPx) {
+    const intShortest = Math.min(intWidth, intHeight);
+
+    if (intShortest < intMinPx) {
+        return { state: 'too-small', message: `This photo is ${intWidth} × ${intHeight} px, which is too small. Its shortest side must be at least ${intMinPx} px.` };
+    }
+
+    if (intShortest < intSoftPx) {
+        return { state: 'soft', message: `This photo is ${intWidth} × ${intHeight} px and may look soft on the event page. You can still use it.` };
+    }
+
+    return { state: 'ok', message: '' };
+}
+
 /** Negative, zero, or positive as date A is before, equal to, or after date B. */
 function compareDates(objA, objB) {
     return (objA.year - objB.year) * 10000 + (objA.month - objB.month) * 100 + (objA.day - objB.day);
@@ -173,6 +193,11 @@ export function initEventFormPreview() {
     const objCard = document.querySelector('[data-event-preview]');
     const strToday = objForm.dataset.today ?? '';
     const blnHasStoredPhoto = objForm.dataset.hasPhoto === 'true';
+    const intPhotoMinPx = Number(objForm.dataset.photoMinPx ?? 0);
+    const intPhotoSoftPx = Number(objForm.dataset.photoSoftPx ?? 0);
+    const objSizeError = objForm.querySelector('[data-photo-size-error]');
+    const objSizeNote = objForm.querySelector('[data-photo-size-note]');
+    const strStoredPhotoSrc = objCard?.querySelector('[data-preview-photo]')?.getAttribute('src') ?? '';
     let strObjectUrl = null;
     let blnEndedWarningSeen = false;
 
@@ -238,13 +263,74 @@ export function initEventFormPreview() {
             strObjectUrl = null;
         }
 
+        showSizeMessage({ state: 'ok', message: '' });
+
         // Summary comment: a local preview only; nothing is uploaded until the form is saved.
         if (objFile && objFile.type.startsWith('image/')) {
-            strObjectUrl = URL.createObjectURL(objFile);
-            showPhoto(strObjectUrl);
+            const strUrl = URL.createObjectURL(objFile);
+            strObjectUrl = strUrl;
+            showPhoto(strUrl);
+            checkPhotoSize(strUrl);
         }
 
         renderChecklist();
+    }
+
+    /** Reads the chosen photo's real size; a photo under the hard minimum is cleared from the field. */
+    function checkPhotoSize(strUrl) {
+        const objProbe = new Image();
+
+        objProbe.onload = () => {
+            if (strObjectUrl !== strUrl) {
+                return;
+            }
+
+            const objResult = classifyPhotoSize(objProbe.naturalWidth, objProbe.naturalHeight, intPhotoMinPx, intPhotoSoftPx);
+            showSizeMessage(objResult);
+
+            if (objResult.state === 'too-small') {
+                objImage.value = '';
+                URL.revokeObjectURL(strUrl);
+                strObjectUrl = null;
+                restoreStoredPhoto();
+                renderChecklist();
+            }
+        };
+        objProbe.src = strUrl;
+    }
+
+    function showSizeMessage(objResult) {
+        if (objSizeError) {
+            objSizeError.textContent = objResult.state === 'too-small' ? objResult.message : '';
+            objSizeError.hidden = objResult.state !== 'too-small';
+        }
+
+        if (objSizeNote) {
+            const objNoteText = objSizeNote.querySelector('[data-photo-size-note-text]');
+
+            if (objNoteText) {
+                objNoteText.textContent = objResult.state === 'soft' ? objResult.message : '';
+            }
+
+            objSizeNote.hidden = objResult.state !== 'soft';
+        }
+    }
+
+    /** Back to the saved photo (or the placeholder) after a refused file. */
+    function restoreStoredPhoto() {
+        const objPhoto = objCard?.querySelector('[data-preview-photo]');
+
+        if (!objPhoto) {
+            return;
+        }
+
+        if (strStoredPhotoSrc) {
+            objPhoto.src = strStoredPhotoSrc;
+        } else {
+            objPhoto.removeAttribute('src');
+        }
+
+        showPhoto(null);
     }
 
     function setChecklistItem(strKey, blnIsDone) {

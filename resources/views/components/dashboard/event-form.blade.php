@@ -150,6 +150,8 @@
         data-event-form
         data-today="{{ today()->format('Y-m-d') }}"
         data-has-photo="{{ filled($event->evt_image) ? 'true' : 'false' }}"
+        data-photo-min-px="{{ (int) config('tourism_directory.event_image_min_shortest_side_px') }}"
+        data-photo-soft-px="{{ (int) config('tourism_directory.event_image_soft_shortest_side_px') }}"
         class="flex min-w-0 flex-col gap-6 xl:order-1"
     >
         @csrf
@@ -261,7 +263,13 @@
             <div>
                 <label for="event-image" class="form-label">{{ $event->evt_image ? 'Replace photo' : 'Photo' }}</label>
                 <input id="event-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="block w-full text-sm text-sand-700 file:mr-3 file:rounded-sm file:border-0 file:bg-primary-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-primary-700">
-                <p class="form-hint">Optional. JPG, PNG, or WebP, up to {{ intdiv($maxImageKb, 1024) }} MB. Landscape or portrait (a festival poster is fine); the shortest side must be at least {{ config('tourism_directory.event_image_min_shortest_side_px') }} px. Resized to at most 1600 px wide.</p>
+                <p class="form-hint">JPG, PNG or WebP, up to {{ intdiv($maxImageKb, 1024) }} MB. Any photo works; larger photos look sharper.</p>
+                {{-- Filled by resources/js/form_preview_panel.js from the chosen file's real size. --}}
+                <p data-photo-size-error role="alert" class="form-error" hidden></p>
+                <p data-photo-size-note role="status" class="mt-2 flex items-start gap-1.5 rounded-sm border border-sand-200 bg-sand-50 px-3 py-2 text-xs text-sand-700" hidden>
+                    <i class="ti ti-info-circle mt-0.5 text-sand-500" aria-hidden="true"></i>
+                    <span data-photo-size-note-text></span>
+                </p>
             </div>
             <div class="grid gap-4 sm:grid-cols-2">
                 <x-dashboard.photo-credit-fields

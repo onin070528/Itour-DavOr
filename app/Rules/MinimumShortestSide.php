@@ -44,7 +44,7 @@ class MinimumShortestSide implements ValidationRule
         [$intWidth, $intHeight] = $arrImageSize;
 
         if (min($intWidth, $intHeight) < $this->intMinimumPixels) {
-            $fnFail("This photo is too small. Its shortest side must be at least {$this->intMinimumPixels} px.");
+            $fnFail("This photo is {$intWidth} × {$intHeight} px, which is too small. Its shortest side must be at least {$this->intMinimumPixels} px.");
         }
     }
 }

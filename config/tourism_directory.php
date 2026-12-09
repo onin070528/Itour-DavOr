@@ -257,14 +257,19 @@ return [
     | Event Photos
     |--------------------------------------------------------------------------
     |
-    | The shortest side an event photo must have, in pixels, so portrait
-    | festival posters are accepted as well as landscape photos
-    | (App\Rules\MinimumShortestSide). File type and size limits are the
-    | same as for activity photos (App\Http\Requests\SaveTourismEventRequest).
+    | Almost any event photo is accepted. The shortest side must be at least
+    | the hard minimum (App\Rules\MinimumShortestSide), a sanity floor that
+    | only blocks icons and thumbnails; portrait festival posters and
+    | landscape photos are both fine. Below the "soft" size the form shows a
+    | calm note that the photo may look soft, but never blocks it. Photos
+    | are never upscaled. File type and size limits are the same as for
+    | activity photos (App\Http\Requests\SaveTourismEventRequest).
     |
     */
 
-    'event_image_min_shortest_side_px' => 800,
+    'event_image_min_shortest_side_px' => 200,
+
+    'event_image_soft_shortest_side_px' => 800,
 
     /*
     |--------------------------------------------------------------------------

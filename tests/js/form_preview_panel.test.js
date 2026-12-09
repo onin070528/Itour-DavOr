@@ -13,7 +13,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatEventDateRange, formatPlaceLine, hasEventEnded, parseDateValue } from '../../resources/js/form_preview_panel.js';
+import { classifyPhotoSize, formatEventDateRange, formatPlaceLine, hasEventEnded, parseDateValue } from '../../resources/js/form_preview_panel.js';
 
 test('the date label uses the same formats as TourismEvent::dateRangeLabel()', () => {
     assert.equal(formatEventDateRange('2026-12-12', '2026-12-12'), 'Dec 12, 2026');
@@ -46,4 +46,17 @@ test('an event has ended only when its end date is before today', () => {
     assert.equal(hasEventEnded('2026-12-09', '2026-12-09'), false);
     assert.equal(hasEventEnded('2027-01-01', '2026-12-09'), false);
     assert.equal(hasEventEnded('', '2026-12-09'), false);
+});
+
+test('a chosen photo is refused under 200 px, noted under 800 px, and silent from 800 px', () => {
+    const objTooSmall = classifyPhotoSize(199, 1600, 200, 800);
+    assert.equal(objTooSmall.state, 'too-small');
+    assert.equal(objTooSmall.message, 'This photo is 199 × 1600 px, which is too small. Its shortest side must be at least 200 px.');
+
+    assert.equal(classifyPhotoSize(200, 200, 200, 800).state, 'soft');
+    const objSoft = classifyPhotoSize(1200, 799, 200, 800);
+    assert.equal(objSoft.state, 'soft');
+    assert.equal(objSoft.message, 'This photo is 1200 × 799 px and may look soft on the event page. You can still use it.');
+
+    assert.deepEqual(classifyPhotoSize(800, 1200, 200, 800), { state: 'ok', message: '' });
 });
