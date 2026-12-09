@@ -325,71 +325,216 @@ function initPasswordChecklist() {
 }
 
 /**
- * Login form (resources/views/auth/login.blade.php): inline client-side
- * validation (required + email format) surfaced in the same aria-live
- * region the server-rendered error uses, so the message styling and
- * screen-reader announcement behavior are identical either way. The form
- * has `novalidate` specifically so we control that message instead of the
- * browser's own validation bubble. Once client-side checks pass, the form
- * submits normally (no fetch/AJAX — this is a real POST to /login) and a
- * loading state is shown on the button while that navigation completes.
+ * Login form (resources/views/auth/login.blade.php). The form has
+ * `novalidate` so these messages replace the browser's own bubbles:
+ * - empty or malformed fields show an inline message under that field;
+ * - a Caps Lock warning shows under the password while it has focus;
+ * - Cloudflare Turnstile is always visible. A submit made before its token
+ *   is ready waits for it, then continues; if no token arrives in time the
+ *   form is sent anyway and the server's own Turnstile check
+ *   (App\Rules\Turnstile) answers. Tokens are single use: every page load
+ *   (including the one after a failed sign-in) renders a fresh widget, and
+ *   an expired token or a page restored from the back/forward cache resets
+ *   it. If the widget errors or its script cannot load, a message asks the
+ *   person to refresh;
+ * - while the real POST to /login is in flight the button shows a spinner
+ *   and "Signing in…".
+ * Server errors (wrong credentials, verification, lockout) stay in the
+ * #login-error alert rendered by the page.
  */
 function initLoginForm() {
     const form = document.getElementById('login-form');
     if (!form) return;
 
+    const TURNSTILE_WAIT_MS = 10000;
     const emailInput = document.getElementById('email');
     const passwordInput = document.getElementById('password');
     const errorEl = document.getElementById('login-error');
+    const capsWarning = form.querySelector('[data-caps-warning]');
     const submitButton = document.getElementById('login-submit');
     const submitLabel = submitButton?.querySelector('[data-submit-label]');
     const submitSpinner = submitButton?.querySelector('[data-submit-spinner]');
+    const turnstileWidget = form.querySelector('.cf-turnstile');
+    const turnstileError = form.querySelector('[data-turnstile-error]');
+    const turnstileScript = document.getElementById('turnstile-script');
+    let isWaitingForTurnstile = false;
+    let isTurnstileUnavailable = false;
+    let turnstileTimer = null;
 
-    function showError(message) {
-        if (!errorEl) return;
-        errorEl.textContent = message;
-        errorEl.classList.remove('hidden');
+    function showFieldError(input, message) {
+        const fieldError = document.getElementById(`${input.id}-error`);
+
+        input.setAttribute('aria-invalid', 'true');
+        if (fieldError) {
+            fieldError.textContent = message;
+            fieldError.hidden = false;
+        }
     }
 
-    function clearError() {
-        errorEl?.classList.add('hidden');
+    function clearFieldError(input) {
+        const fieldError = document.getElementById(`${input.id}-error`);
+
+        input.setAttribute('aria-invalid', 'false');
+        if (fieldError) {
+            fieldError.textContent = '';
+            fieldError.hidden = true;
+        }
+    }
+
+    function setLoading(isLoading) {
+        if (submitButton) {
+            submitButton.disabled = isLoading;
+            submitButton.toggleAttribute('aria-busy', isLoading);
+        }
+        if (submitLabel) submitLabel.textContent = isLoading ? 'Signing in…' : 'Sign in';
+        submitSpinner?.classList.toggle('hidden', !isLoading);
+    }
+
+    function hasTurnstileToken() {
+        const tokenInput = form.querySelector('[name="cf-turnstile-response"]');
+
+        return Boolean(tokenInput?.value);
+    }
+
+    function stopWaitingForTurnstile() {
+        isWaitingForTurnstile = false;
+        window.clearTimeout(turnstileTimer);
+    }
+
+    // Issues a fresh single-use token (the old one is discarded).
+    function resetTurnstile() {
+        if (turnstileWidget && window.turnstile) {
+            window.turnstile.reset(turnstileWidget);
+        }
+    }
+
+    // Shows "We couldn't verify your connection…" above the Sign in button
+    // and releases a submit that was waiting for a token.
+    function showTurnstileError() {
+        if (turnstileError) turnstileError.hidden = false;
+        if (isWaitingForTurnstile) {
+            stopWaitingForTurnstile();
+            setLoading(false);
+        }
+    }
+
+    // The script itself never loaded (blocked or offline): the widget can
+    // never appear, so hide its empty space and show the message.
+    function markTurnstileUnavailable() {
+        if (isTurnstileUnavailable || window.turnstile) return;
+        isTurnstileUnavailable = true;
+        if (turnstileWidget) turnstileWidget.hidden = true;
+        showTurnstileError();
+    }
+
+    if (turnstileWidget && turnstileScript) {
+        turnstileScript.addEventListener('error', markTurnstileUnavailable);
+        // The window load event waits for the async script to load or fail,
+        // which also covers a failure that happened before this code ran.
+        if (document.readyState === 'complete') {
+            markTurnstileUnavailable();
+        } else {
+            window.addEventListener('load', markTurnstileUnavailable);
+        }
     }
 
     [emailInput, passwordInput].forEach((input) => {
         input?.addEventListener('input', () => {
-            input.removeAttribute('aria-invalid');
-            clearError();
+            clearFieldError(input);
+            if (errorEl) errorEl.hidden = true;
         });
     });
 
+    // Caps Lock warning: getModifierState reports the key's state on every
+    // key event; the warning is hidden again when the field loses focus.
+    const updateCapsWarning = (event) => {
+        if (capsWarning && typeof event.getModifierState === 'function') {
+            capsWarning.hidden = !event.getModifierState('CapsLock');
+        }
+    };
+    passwordInput?.addEventListener('keydown', updateCapsWarning);
+    passwordInput?.addEventListener('keyup', updateCapsWarning);
+    passwordInput?.addEventListener('blur', () => {
+        if (capsWarning) capsWarning.hidden = true;
+    });
+
+    // Turnstile callbacks, named in the widget's data-*-callback attributes.
+    window.itourLoginTurnstileReady = () => {
+        if (turnstileError) turnstileError.hidden = true;
+        if (isWaitingForTurnstile) {
+            stopWaitingForTurnstile();
+            form.requestSubmit();
+        }
+    };
+    window.itourLoginTurnstileExpired = () => {
+        resetTurnstile();
+    };
+    // A visible challenge needs the person's time: stop the fallback timer
+    // and let the Ready callback send the form once it is solved.
+    window.itourLoginTurnstileInteractive = () => {
+        window.clearTimeout(turnstileTimer);
+    };
+    window.itourLoginTurnstileFailed = () => {
+        showTurnstileError();
+
+        return true;
+    };
+
     form.addEventListener('submit', (event) => {
+        if (isWaitingForTurnstile) {
+            event.preventDefault();
+
+            return;
+        }
+
+        let firstInvalid = null;
+
         if (!emailInput.checkValidity()) {
-            event.preventDefault();
-            emailInput.setAttribute('aria-invalid', 'true');
-            emailInput.focus();
-            showError(emailInput.validity.valueMissing ? 'Please enter your email address.' : 'Please enter a valid email address.');
-
-            return;
+            showFieldError(emailInput, emailInput.validity.valueMissing ? 'Enter your email address.' : 'Enter a valid email address, like name@example.com.');
+            firstInvalid = emailInput;
         }
-
         if (!passwordInput.checkValidity()) {
+            showFieldError(passwordInput, 'Enter your password.');
+            firstInvalid = firstInvalid ?? passwordInput;
+        }
+        if (firstInvalid) {
             event.preventDefault();
-            passwordInput.setAttribute('aria-invalid', 'true');
-            passwordInput.focus();
-            showError('Please enter your password.');
+            firstInvalid.focus();
 
             return;
         }
 
-        // Validation passed — the browser proceeds with the real POST
-        // submission below; this only shows a loading state on the button
-        // while that navigation is in flight.
-        if (submitButton) {
-            submitButton.disabled = true;
-            submitButton.setAttribute('aria-busy', 'true');
+        // Turnstile cannot run here, so the server would reject the attempt.
+        if (isTurnstileUnavailable) {
+            event.preventDefault();
+            showTurnstileError();
+
+            return;
         }
-        if (submitLabel) submitLabel.textContent = 'Signing in…';
-        submitSpinner?.classList.remove('hidden');
+
+        setLoading(true);
+
+        // Token not issued yet: hold this submit until the widget's callback
+        // fires (or the wait runs out), then send the form.
+        if (turnstileWidget && !hasTurnstileToken()) {
+            event.preventDefault();
+            isWaitingForTurnstile = true;
+            turnstileTimer = window.setTimeout(() => {
+                stopWaitingForTurnstile();
+                form.submit();
+            }, TURNSTILE_WAIT_MS);
+        }
+    });
+
+    // Back/forward cache: a page restored after navigating away must not keep
+    // the disabled "Signing in…" button, and its token may already have been
+    // used by the earlier submit.
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) {
+            stopWaitingForTurnstile();
+            setLoading(false);
+            resetTurnstile();
+        }
     });
 }
 

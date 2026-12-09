@@ -29,6 +29,7 @@ export default defineConfig({
             input: [
                 'resources/css/app.css',
                 'resources/css/ori_launcher.css',
+                'resources/css/login.css',
                 'resources/js/app.js',
                 'resources/js/dashboard.js',
                 'resources/js/establishment.js',
@@ -53,6 +54,11 @@ export default defineConfig({
                 }),
                 bunny('Outfit', {
                     weights: [800, 900],
+                    preload: false,
+                }),
+                // Sign-in page only (resources/css/login.css); never preloaded.
+                bunny('Plus Jakarta Sans', {
+                    weights: [400, 500, 600, 700, 800],
                     preload: false,
                 }),
             ],
