@@ -4,6 +4,8 @@ Known shortcuts and inconsistencies that work today but should be cleaned up. Ea
 
 Last reviewed: 2026-12-09 (Explore page enhancements, Phase 4).
 
+Status summary: items 4, 5 and 10 are **fixed** (see each item). Item 11 was found while fixing item 4. Everything else is open.
+
 ---
 
 ## 1. Home and Explore show different labels for the same category
@@ -40,21 +42,21 @@ Why it matters: credited photos (licensed or borrowed with permission) appear on
 
 Suggested fix: add a small credit badge to the card image, linking to the detail page where the full credit is shown. Check that it does not cover the category badge at 360px.
 
-## 4. The floating Ask Ori launcher covers content on small screens
+## 4. The floating Ask Ori launcher covers content on small screens — FIXED on Explore (commit 27ed379)
 
-At 360px the fixed launcher in the top-left corner sits over the page header and logo while scrolling. It is part of the site layout, not the Explore page.
+The launcher's stylesheet anchors it to the bottom-right corner. (The top-left position seen in the Phase 4 full-page screenshots came from the capture tool resizing the viewport, not from normal use.) Measured at 360px on Explore, the launcher did cover header content in two real cases: on short screens (560 to 600px of visible height) it sat over the end of the "Find places near me" bar, and after a rotation it stayed pinned over the search form (see item 11).
 
-Suggested fix: move it to the bottom-right corner on narrow screens, or shrink it after the first scroll.
+Fix: on phones, `resources/js/explore_ori_clearance.js` fades the launcher out while it would cover the Explore header content (title, listing count, search form, Find Near Me panel), and brings it back once the header scrolls away. It never moves Ori, stops once the visitor drags Ori somewhere, and runs only where `[data-explore-header]` exists. Ori on every other page is unchanged.
 
-## 5. The Explore header band loads a 1920px image on phones
+## 5. The Explore header band loads a 1920px image on phones — FIXED (commit 27ed379)
 
-`components/explore/header-strip.blade.php` uses `slide4-1920.webp` at every width. The band is decorative (`alt=""`) and only about 300px tall on a phone.
+`components/explore/header-strip.blade.php` used `slide4-1920.webp` (378 KB) at every width. No smaller tracked copy of that photo exists (`slide4-portrait.webp` is untracked and 281 KB; see item 6).
 
-Suggested fix: add `srcset`/`sizes` with the smaller variants that already exist for the hero slides.
+Fix: a `<picture>` source gives phones (up to 767px) the existing, tracked `pujada-bay.jpg` (1280px, 134 KB), cropped to its darker lower part with a slightly stronger overlay so white text keeps at least 4.5:1. Tablets and desktops keep `slide4-1920.webp`. If the same photo is wanted on phones, add a tracked 1280px copy of slide4 and point the source at it.
 
 ## 6. Hero portrait images are not tracked in git
 
-The Home hero refers to `*-portrait.webp` files under `storage/app/public/itour-images/` (`hero-dahican-sunrise-portrait.webp`, `slide1-portrait.webp`, `slide3-portrait.webp`, `slide4-portrait.webp`, `slide5-portrait.webp`). They exist only in the working tree, so a fresh checkout or deployment shows a broken hero on portrait screens.
+The Home hero refers to `*-portrait.webp` files under `storage/app/public/itour-images/` (`hero-dahican-sunrise-portrait.webp`, `slide1-portrait.webp`, `slide3-portrait.webp`, `slide4-portrait.webp`, `slide5-portrait.webp`). `components/hero-section.blade.php` builds each slide's `<source media="(max-aspect-ratio: 3/4)">` from them, and `tests/Feature/TestingReadinessTest.php` checks that they exist. The reference and the test were committed in `32326a4`, but the image files never were. They exist only in the working tree and are not gitignored (`storage/app/public/.gitignore` allows `itour-images/**`). So a fresh checkout fails that test and shows a broken hero on portrait screens.
 
 Suggested fix: commit them with the other `itour-images` files, or copy them during deployment, and add them to the deployment checklist.
 
@@ -76,10 +78,18 @@ Suggested fix: confirm that no grid field reads `categoryRecord` (for example `L
 
 Suggested fix: if a third caller needs a placeholder, move the placeholder into one small component.
 
-## 10. Role-check refusals are not written to the security log
+## 10. Role-check refusals are not written to the security log — FIXED (commit b97670c)
+
+Fixed: `EnsureUserHasRole` now calls `SecurityLogger::accessDenied()` (ability `role_required`, with the user's role, the required roles and the route name; never the query string or request data) before the unchanged 403. `tests/Feature/RoleMiddlewareDenialLoggingTest.php` covers it. Original finding:
 
 `App\Http\Middleware\EnsureUserHasRole` (the `role:` middleware) refuses a user with the wrong role with `abort_unless(..., 403)` but does not call `SecurityLogger`. So an LGU user who opens a PTO-only URL directly (for example `/pto/travel-tips` or `/pto/events`) gets 403, but no row is written to `tbl_security_logs`. Policy denials are logged (`Gate::after` → `SecurityLogger::lguPolicyDenied()`), which covers cross-municipality and LGU-archive attempts.
 
 Why it matters: CLAUDE.md section 5 lists "a direct LGU request for a PTO-only action" as a denial to record. This is older than the Explore work and affects every `role:`-protected route.
 
 Suggested fix: in `EnsureUserHasRole`, call `SecurityLogger::accessDenied()` before the 403, with the role ability (for example `role:pto_administrator`) and no request data. This changes every protected route, so it needs approval and a regression test.
+
+## 11. Ori stays pinned where a resize leaves it, on every page
+
+`resources/js/ori_widget.js` calls `clampInPlace()` on every window resize. That replaces the stylesheet's bottom-right anchor with a fixed left/top position. After a phone rotation (portrait, landscape, portrait) the launcher stays at its landscape height (y 243 at 360x640) instead of returning to the corner, so it can sit over page content. On Explore, item 4's fix hides it while it would cover the header. On other pages it stays where it was left.
+
+Suggested fix: in `ori_widget.js`, remember whether the visitor has dragged the launcher. If not, clear the inline left/top on resize so the corner anchor applies again. This changes Ori on every page, so it needs approval.
