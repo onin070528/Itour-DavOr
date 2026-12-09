@@ -13,7 +13,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyPhotoSize, formatEventDateRange, formatPlaceLine, hasEventEnded, parseDateValue } from '../../resources/js/form_preview_panel.js';
+import { classifyPhotoSize, focusFromPoint, formatEventDateRange, formatPlaceLine, hasEventEnded, nudgeFocus, parseDateValue } from '../../resources/js/form_preview_panel.js';
 
 test('the date label uses the same formats as TourismEvent::dateRangeLabel()', () => {
     assert.equal(formatEventDateRange('2026-12-12', '2026-12-12'), 'Dec 12, 2026');
@@ -59,4 +59,21 @@ test('a chosen photo is refused under 200 px, noted under 800 px, and silent fro
     assert.equal(objSoft.message, 'This photo is 1200 × 799 px and may look soft on the event page. You can still use it.');
 
     assert.deepEqual(classifyPhotoSize(800, 1200, 200, 800), { state: 'ok', message: '' });
+});
+
+test('a click on the photo becomes a focus point in whole percentages, kept inside 0–100', () => {
+    const objRect = { left: 100, top: 50, width: 400, height: 200 };
+
+    assert.deepEqual(focusFromPoint(300, 150, objRect), { x: 50, y: 50 });
+    assert.deepEqual(focusFromPoint(101, 199, objRect), { x: 0, y: 75 });
+    assert.deepEqual(focusFromPoint(900, 0, objRect), { x: 100, y: 0 });
+    assert.deepEqual(focusFromPoint(10, 10, { left: 0, top: 0, width: 0, height: 0 }), { x: 50, y: 50 });
+});
+
+test('arrow keys move the focus point and stop at the edges; other keys do nothing', () => {
+    assert.deepEqual(nudgeFocus({ x: 50, y: 50 }, 'ArrowLeft'), { x: 45, y: 50 });
+    assert.deepEqual(nudgeFocus({ x: 50, y: 50 }, 'ArrowDown', 1), { x: 50, y: 51 });
+    assert.deepEqual(nudgeFocus({ x: 98, y: 2 }, 'ArrowRight'), { x: 100, y: 2 });
+    assert.deepEqual(nudgeFocus({ x: 98, y: 2 }, 'ArrowUp'), { x: 98, y: 0 });
+    assert.equal(nudgeFocus({ x: 50, y: 50 }, 'Enter'), null);
 });

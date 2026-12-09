@@ -173,6 +173,41 @@ export function initMapSectionToggles() {
  * end date is past shows the warning and waits; the next click sends the
  * form. Saving as a draft is never held.
  */
+/**
+ * The focus point (whole percentages 0–100) for a click or tap at
+ * (numClientX, numClientY) on a photo whose box is objRect
+ * ({ left, top, width, height }, as from getBoundingClientRect()).
+ */
+export function focusFromPoint(numClientX, numClientY, objRect) {
+    const fnPercent = (numOffset, numSize) => (numSize > 0 ? Math.round(Math.min(100, Math.max(0, (numOffset / numSize) * 100))) : 50);
+
+    return {
+        x: fnPercent(numClientX - objRect.left, objRect.width),
+        y: fnPercent(numClientY - objRect.top, objRect.height),
+    };
+}
+
+/**
+ * The focus point after an arrow key, moved by intStep percent and kept
+ * inside 0–100; null for any other key.
+ */
+export function nudgeFocus(objFocus, strKey, intStep = 5) {
+    const fnClamp = (intValue) => Math.min(100, Math.max(0, intValue));
+
+    switch (strKey) {
+        case 'ArrowLeft':
+            return { x: fnClamp(objFocus.x - intStep), y: objFocus.y };
+        case 'ArrowRight':
+            return { x: fnClamp(objFocus.x + intStep), y: objFocus.y };
+        case 'ArrowUp':
+            return { x: objFocus.x, y: fnClamp(objFocus.y - intStep) };
+        case 'ArrowDown':
+            return { x: objFocus.x, y: fnClamp(objFocus.y + intStep) };
+        default:
+            return null;
+    }
+}
+
 export function initEventFormPreview() {
     const objForm = document.querySelector('[data-event-form]');
 
@@ -198,6 +233,15 @@ export function initEventFormPreview() {
     const objSizeError = objForm.querySelector('[data-photo-size-error]');
     const objSizeNote = objForm.querySelector('[data-photo-size-note]');
     const strStoredPhotoSrc = objCard?.querySelector('[data-preview-photo]')?.getAttribute('src') ?? '';
+    const objFocusPicker = objForm.querySelector('[data-focus-picker]');
+    const objFocusArea = objFocusPicker?.querySelector('[data-focus-area]');
+    const objFocusImage = objFocusPicker?.querySelector('[data-focus-image]');
+    const objFocusMarker = objFocusPicker?.querySelector('[data-focus-marker]');
+    const objFocusStatus = objFocusPicker?.querySelector('[data-focus-status]');
+    const objFocusX = objFocusPicker?.querySelector('[data-focus-x]');
+    const objFocusY = objFocusPicker?.querySelector('[data-focus-y]');
+    const objSavedFocus = { x: Number(objFocusX?.value ?? 50), y: Number(objFocusY?.value ?? 50) };
+    let objFocus = { ...objSavedFocus };
     let strObjectUrl = null;
     let blnEndedWarningSeen = false;
 
@@ -255,6 +299,44 @@ export function initEventFormPreview() {
         objPlaceholder.hidden = !objPhoto.hidden;
     }
 
+    /** Moves the marker, the hidden fields, and the preview card's crop to objNewFocus. */
+    function setFocus(objNewFocus) {
+        objFocus = objNewFocus;
+
+        if (objFocusX && objFocusY) {
+            objFocusX.value = String(objFocus.x);
+            objFocusY.value = String(objFocus.y);
+        }
+
+        if (objFocusMarker) {
+            objFocusMarker.style.left = `${objFocus.x}%`;
+            objFocusMarker.style.top = `${objFocus.y}%`;
+        }
+
+        if (objFocusStatus) {
+            objFocusStatus.textContent = `Focus: ${objFocus.x}% across, ${objFocus.y}% down`;
+        }
+
+        const objPhoto = objCard?.querySelector('[data-preview-photo]');
+
+        if (objPhoto) {
+            objPhoto.style.objectPosition = `${objFocus.x}% ${objFocus.y}%`;
+        }
+    }
+
+    /** Shows the focus picker over strUrl, or hides it when there is no photo. */
+    function showFocusPicker(strUrl) {
+        if (!objFocusPicker || !objFocusImage) {
+            return;
+        }
+
+        if (strUrl) {
+            objFocusImage.src = strUrl;
+        }
+
+        objFocusPicker.hidden = !strUrl;
+    }
+
     function onImageChange() {
         const objFile = objImage?.files?.[0];
 
@@ -270,6 +352,8 @@ export function initEventFormPreview() {
             const strUrl = URL.createObjectURL(objFile);
             strObjectUrl = strUrl;
             showPhoto(strUrl);
+            showFocusPicker(strUrl);
+            setFocus({ x: 50, y: 50 });
             checkPhotoSize(strUrl);
         }
 
@@ -331,6 +415,8 @@ export function initEventFormPreview() {
         }
 
         showPhoto(null);
+        showFocusPicker(strStoredPhotoSrc || null);
+        setFocus({ ...objSavedFocus });
     }
 
     function setChecklistItem(strKey, blnIsDone) {
@@ -404,11 +490,26 @@ export function initEventFormPreview() {
     objEnd?.addEventListener('change', onDatesChange);
     objImage?.addEventListener('change', onImageChange);
 
+    // Summary comment: click or tap the photo to set the focus point; arrow keys move it.
+    objFocusArea?.addEventListener('click', (objEvent) => {
+        setFocus(focusFromPoint(objEvent.clientX, objEvent.clientY, (objFocusImage ?? objFocusArea).getBoundingClientRect()));
+    });
+    objFocusArea?.addEventListener('keydown', (objEvent) => {
+        const objNewFocus = nudgeFocus(objFocus, objEvent.key, objEvent.shiftKey ? 1 : 5);
+
+        if (objNewFocus) {
+            objEvent.preventDefault();
+            setFocus(objNewFocus);
+        }
+    });
+    objFocusPicker?.querySelector('[data-focus-reset]')?.addEventListener('click', () => setFocus({ x: 50, y: 50 }));
+
     // Summary comment: the map picker fills the coordinates without input events.
     objLatitude?.addEventListener('change', renderChecklist);
     document.querySelector('[data-location-picker]')?.addEventListener('click', () => window.setTimeout(renderChecklist, 0));
 
     showPhoto(null);
+    setFocus(objFocus);
     renderCard();
     renderChecklist();
 }

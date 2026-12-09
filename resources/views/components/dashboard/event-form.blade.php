@@ -257,9 +257,36 @@
 
         <section class="dashboard-panel flex flex-col gap-4">
             <h2 class="dashboard-panel-title">Photo</h2>
-            @if ($event->evt_image)
-                <img src="{{ $event->imageUrl() }}" alt="Current photo of {{ $event->evt_title }}" width="320" height="213" class="h-40 w-60 rounded-sm border border-sand-200 object-cover">
-            @endif
+            @php
+                $intFocusX = (int) old('evt_image_focus_x', $event->evt_image_focus_x ?? 50);
+                $intFocusY = (int) old('evt_image_focus_y', $event->evt_image_focus_y ?? 50);
+            @endphp
+            {{-- Focus point: shown once a photo is saved or chosen. resources/js/form_preview_panel.js
+                 moves the marker (click, tap, or arrow keys) and fills the hidden fields. --}}
+            <div data-focus-picker class="flex flex-col gap-2" @unless ($event->evt_image) hidden @endunless>
+                <p id="event-focus-label" class="form-label">Choose what stays visible</p>
+                <p id="event-focus-hint" class="form-hint">Cards crop the photo. Click or tap the part that must stay visible, or use the arrow keys. The event page always shows the whole photo.</p>
+                <div
+                    data-focus-area
+                    tabindex="0"
+                    role="group"
+                    aria-labelledby="event-focus-label"
+                    aria-describedby="event-focus-hint event-focus-status"
+                    class="relative inline-block max-w-full cursor-crosshair self-start overflow-hidden rounded-sm border border-sand-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                >
+                    <img data-focus-image @if ($event->evt_image) src="{{ $event->imageUrl() }}" @endif alt="Current photo of {{ $event->evt_title }}" class="block max-h-64 w-auto max-w-full select-none" draggable="false">
+                    <span data-focus-marker class="pointer-events-none absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary-600/40 shadow-md ring-2 ring-primary-600" style="left: {{ $intFocusX }}%; top: {{ $intFocusY }}%" aria-hidden="true"></span>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <button type="button" data-focus-reset class="btn-small">
+                        <i class="ti ti-focus-centered" aria-hidden="true"></i>
+                        Reset to center
+                    </button>
+                    <span id="event-focus-status" data-focus-status class="text-xs text-sand-600" aria-live="polite">Focus: {{ $intFocusX }}% across, {{ $intFocusY }}% down</span>
+                </div>
+                <input type="hidden" name="evt_image_focus_x" value="{{ $intFocusX }}" data-focus-x>
+                <input type="hidden" name="evt_image_focus_y" value="{{ $intFocusY }}" data-focus-y>
+            </div>
             <div>
                 <label for="event-image" class="form-label">{{ $event->evt_image ? 'Replace photo' : 'Photo' }}</label>
                 <input id="event-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="block w-full text-sm text-sand-700 file:mr-3 file:rounded-sm file:border-0 file:bg-primary-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-primary-700">

@@ -434,6 +434,80 @@ test('the event form explains the relaxed photo rule and carries the sizes for t
         ->assertDontSee('the shortest side must be at least');
 });
 
+test('the image focus point is saved, defaults to the centre, and keeps its saved value when not posted', function () {
+    $objLgu = eventLgu('City of Mati');
+
+    test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_title' => 'Centred Festival']))->assertSessionHasNoErrors();
+    $objCentred = TourismEvent::query()->where('evt_title', 'Centred Festival')->sole();
+    expect([$objCentred->evt_image_focus_x, $objCentred->evt_image_focus_y])->toBe([50, 50])
+        ->and($objCentred->imageObjectPosition())->toBe('50% 50%');
+
+    test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_title' => 'Focused Festival', 'evt_image_focus_x' => 0, 'evt_image_focus_y' => 100]))->assertSessionHasNoErrors();
+    $objFocused = TourismEvent::query()->where('evt_title', 'Focused Festival')->sole();
+    expect([$objFocused->evt_image_focus_x, $objFocused->evt_image_focus_y])->toBe([0, 100]);
+
+    // Summary comment: an edit that does not post the focus point keeps the saved one.
+    test()->actingAs($objLgu)->put(route('lgu.events.update', $objFocused), eventPayload(['evt_title' => 'Focused Festival']))->assertSessionHasNoErrors();
+    expect([$objFocused->refresh()->evt_image_focus_x, $objFocused->evt_image_focus_y])->toBe([0, 100]);
+
+    $objDirect = makeEvent('City of Mati');
+    expect([$objDirect->evt_image_focus_x, $objDirect->evt_image_focus_y])->toBe([50, 50]);
+});
+
+test('the focus point must be a whole number from 0 to 100; markup and CSS are refused', function () {
+    $objLgu = eventLgu('City of Mati');
+
+    foreach ([-1, 101, 12.5, 'abc', '50%; background:url(x)'] as $mixValue) {
+        test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_image_focus_x' => $mixValue]))
+            ->assertSessionHasErrors(['evt_image_focus_x' => 'Choose the focus point again: it must be a whole number from 0 to 100.']);
+        test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_image_focus_y' => $mixValue]))
+            ->assertSessionHasErrors('evt_image_focus_y');
+    }
+
+    expect(TourismEvent::query()->count())->toBe(0);
+
+    // Summary comment: a script tag is stripped from input before validation, so it can only
+    // ever fall back to the centre; it is never stored or rendered.
+    test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_title' => 'Script Focus', 'evt_image_focus_x' => '"><script>alert(1)</script>']));
+    $objScript = TourismEvent::query()->where('evt_title', 'Script Focus')->first();
+    expect($objScript === null || $objScript->imageObjectPosition() === '50% 50%')->toBeTrue();
+});
+
+test('cropped event cards use the focus point; the event page and the form picker show the whole photo', function () {
+    Storage::fake('public');
+    $objLgu = eventLgu('City of Mati');
+    $objEvent = makeEvent('City of Mati', TourismEvent::STATUS_PUBLISHED, $objLgu, ['evt_title' => 'Focus <b>Festival</b>']);
+    $objEvent->forceFill(['evt_image' => 'event-images/poster.jpg', 'evt_image_focus_x' => 20, 'evt_image_focus_y' => 85])->save();
+
+    test()->get(route('events.index'))->assertOk()
+        ->assertSee('style="object-position: 20% 85%"', false)
+        ->assertSee('Focus &lt;b&gt;Festival&lt;/b&gt;', false)
+        ->assertDontSee('Focus <b>Festival</b>', false);
+    test()->get(route('explore'))->assertOk()->assertSee('style="object-position: 20% 85%"', false);
+    test()->get(route('events.show', $objEvent->evt_slug))->assertOk()->assertDontSee('object-position', false);
+
+    // Summary comment: a corrupt stored value still renders as a safe percentage.
+    $objEvent->forceFill(['evt_image_focus_x' => 400, 'evt_image_focus_y' => null])->save();
+    expect($objEvent->refresh()->imageObjectPosition())->toBe('100% 50%');
+
+    $objDraft = makeEvent('City of Mati', TourismEvent::STATUS_DRAFT, $objLgu);
+    $objDraft->forceFill(['evt_image' => 'event-images/draft.jpg', 'evt_image_focus_x' => 30, 'evt_image_focus_y' => 60])->save();
+    test()->actingAs($objLgu)->get(route('lgu.events.edit', $objDraft))->assertOk()
+        ->assertSee('Choose what stays visible')
+        ->assertSee('Reset to center')
+        ->assertSee('name="evt_image_focus_x" value="30"', false)
+        ->assertSee('name="evt_image_focus_y" value="60"', false)
+        ->assertSee('style="left: 30%; top: 60%"', false)
+        ->assertSee('style="object-position: 30% 60%"', false);
+});
+
+test('the focus picker stays hidden on a new event until a photo is chosen', function () {
+    $strHtml = test()->actingAs(eventLgu('City of Mati'))->get(route('lgu.events.create'))->assertOk()->getContent();
+
+    expect($strHtml)->toMatch('/<div data-focus-picker[^>]*\shidden/')
+        ->toContain('name="evt_image_focus_x" value="50"');
+});
+
 test('establishment users get 403 on event pages and guests are sent to log in', function () {
     $objEstablishment = User::factory()->create(['usr_role' => UserRole::Establishment]);
     $objEvent = makeEvent('City of Mati');

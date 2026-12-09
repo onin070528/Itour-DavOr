@@ -79,6 +79,8 @@ class SaveTourismEventRequest extends FormRequest
             'evt_contact_info' => ['nullable', 'string', 'max:255'],
             'after_save' => ['nullable', 'string', Rule::in(TourismEventService::NEXT_STEPS)],
             'image' => ['nullable', 'file', 'max:'.self::MAX_IMAGE_KB, new RealImageMimeType, new MinimumShortestSide((int) config('tourism_directory.event_image_min_shortest_side_px'))],
+            'evt_image_focus_x' => ['nullable', 'integer', 'between:0,100'],
+            'evt_image_focus_y' => ['nullable', 'integer', 'between:0,100'],
             ...PhotoCredit::rules(),
         ];
 
@@ -94,6 +96,8 @@ class SaveTourismEventRequest extends FormRequest
         return [
             'evt_end_date.after_or_equal' => 'The end date cannot be before the start date.',
             'image.max' => 'The photo must be 5 MB or smaller.',
+            'evt_image_focus_x.*' => 'Choose the focus point again: it must be a whole number from 0 to 100.',
+            'evt_image_focus_y.*' => 'Choose the focus point again: it must be a whole number from 0 to 100.',
             'credit.required_unless' => 'Enter the photo credit (required unless it is our own photo).',
             'mun_id.required' => 'Choose the municipality of the event.',
             'mun_id.exists' => 'Choose a municipality from the list.',

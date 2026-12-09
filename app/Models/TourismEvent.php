@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * assigned from request input.
  */
 #[Table('tbl_events', key: 'evt_id')]
-#[Fillable(['evt_title', 'evt_description', 'evt_venue', 'evt_lat', 'evt_lng', 'evt_start_date', 'evt_end_date', 'evt_contact_info', 'evt_photo_status', 'evt_photo_credit', 'evt_photo_credit_short', 'evt_photo_source_url'])]
+#[Fillable(['evt_title', 'evt_description', 'evt_venue', 'evt_lat', 'evt_lng', 'evt_start_date', 'evt_end_date', 'evt_contact_info', 'evt_photo_status', 'evt_photo_credit', 'evt_photo_credit_short', 'evt_photo_source_url', 'evt_image_focus_x', 'evt_image_focus_y'])]
 class TourismEvent extends Model
 {
     public const CREATED_AT = 'evt_created_at';
@@ -77,6 +77,8 @@ class TourismEvent extends Model
             'evt_lng' => 'float',
             'evt_start_date' => 'date',
             'evt_end_date' => 'date',
+            'evt_image_focus_x' => 'integer',
+            'evt_image_focus_y' => 'integer',
         ];
     }
 
@@ -244,6 +246,19 @@ class TourismEvent extends Model
     public function imageUrl(): ?string
     {
         return $this->evt_image !== null ? asset('storage/'.$this->evt_image) : null;
+    }
+
+    /**
+     * The CSS object-position for cropped cards, from the focus point staff
+     * chose ("50% 50%" is the centre). Always two whole percentages from 0
+     * to 100, so it is safe inside a style attribute.
+     */
+    public function imageObjectPosition(): string
+    {
+        $intFocusX = max(0, min(100, (int) ($this->evt_image_focus_x ?? 50)));
+        $intFocusY = max(0, min(100, (int) ($this->evt_image_focus_y ?? 50)));
+
+        return "{$intFocusX}% {$intFocusY}%";
     }
 
     /**

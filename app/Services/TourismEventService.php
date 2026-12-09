@@ -197,6 +197,9 @@ class TourismEventService
                     'evt_photo_credit' => $arrData['credit'] ?? null,
                     'evt_photo_credit_short' => $arrData['credit_short'] ?? null,
                     'evt_photo_source_url' => $arrData['source_url'] ?? null,
+                    // Summary comment: a missing focus point keeps the saved one (the centre for a new event).
+                    'evt_image_focus_x' => $arrData['evt_image_focus_x'] ?? $objEvent->evt_image_focus_x ?? 50,
+                    'evt_image_focus_y' => $arrData['evt_image_focus_y'] ?? $objEvent->evt_image_focus_y ?? 50,
                 ]);
 
                 // Summary comment: municipality, slug, status, photo path, and

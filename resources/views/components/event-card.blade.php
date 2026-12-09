@@ -12,7 +12,8 @@
 
 {{-- $event is an App\Models\TourismEvent with its municipality loaded.
      Public mode: a published event; only public fields are shown. A
-     portrait poster is cropped to the card (object-cover); the event page
+     portrait poster is cropped to the card (object-cover), keeping the
+     focus point staff chose (imageObjectPosition()); the event page
      shows it whole. With no photo the card shows a neutral icon, never a
      stock photo. The venue is optional: placeLabel() shows only the
      municipality when it is empty.
@@ -38,6 +39,7 @@
                 alt="{{ $preview ? 'Photo preview' : $event->evt_title }}"
                 loading="lazy"
                 class="absolute inset-0 h-full w-full object-cover"
+                style="object-position: {{ $event->imageObjectPosition() }}"
                 @if ($preview) data-preview-photo @endif
                 @if (! $strImageUrl) hidden @endif
             >

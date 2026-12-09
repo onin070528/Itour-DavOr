@@ -40,10 +40,12 @@ Migration: `database/migrations/2026_12_09_000000_create_events_table.php`. Mode
 | `evt_lng` | double precision | Yes | | Venue longitude in decimal degrees. |
 | `evt_start_date` | date | No | | First day of the event. |
 | `evt_end_date` | date | No | | Last day of the event; not before the start date. The event leaves the public "upcoming" lists after this date (Asia/Manila). |
-| `evt_image` | varchar(255) | Yes | | Stored path of the event photo (folder `event-images`, random file name). The upload is checked by its real file type, a 5 MB limit, and a shortest side of at least 800 px; portrait posters are accepted. |
+| `evt_image` | varchar(255) | Yes | | Stored path of the event photo (folder `event-images`, random file name). The upload is checked by its real file type (JPG, PNG or WebP) and a 5 MB limit. Almost any photo is accepted: the shortest side must be at least 200 px (`tourism_directory.event_image_min_shortest_side_px`), a floor that only blocks icons and thumbnails. Under 800 px (`event_image_soft_shortest_side_px`) the form shows a non-blocking note that the photo may look soft; it is never blocked. Photos are resized to at most 1600 px wide and never upscaled. Portrait posters are accepted. |
 | `evt_photo_credit` | varchar(255) | Yes | | Full photo credit. Required unless the photo is the office's own. |
 | `evt_photo_credit_short` | varchar(50) | Yes | | Short credit shown on the photo badge. |
 | `evt_photo_source_url` | varchar(500) | Yes | | Link to the photo source, if any. |
+| `evt_image_focus_x` | smallint | Yes | 50 | Focus point across the photo, 0–100 (percent from the left). Cropped cards (Explore, `/events`, the form's live preview) use it as the CSS `object-position`; the event modal and `/events/{slug}` show the whole photo. Validated as a whole number from 0 to 100; a missing value keeps the saved one. Added by `2026_12_09_000300_add_image_focus_to_events_table`. |
+| `evt_image_focus_y` | smallint | Yes | 50 | Focus point down the photo, 0–100 (percent from the top). Same rules as `evt_image_focus_x`. Staff set both by clicking or tapping the photo in "Choose what stays visible" on the event form (arrow keys move it; "Reset to center" returns to 50/50). |
 | `evt_photo_status` | varchar(20) | No | `own` | Photo ownership status, using the same values as listing photos. |
 | `evt_contact_info` | varchar(255) | Yes | | Public contact for the event (phone, office or page). |
 | `evt_status` | varchar(20) | No | `DRAFT` | Workflow status (section 3). Set only by the application, never from form input. |
