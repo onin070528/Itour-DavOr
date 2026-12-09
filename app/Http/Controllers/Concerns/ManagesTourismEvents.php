@@ -91,19 +91,25 @@ trait ManagesTourismEvents
         return $this->_eventForm($objRequest, new TourismEvent(['evt_photo_status' => 'own']));
     }
 
+    /**
+     * Saves a new event, then runs the chosen form action (save as draft,
+     * save and submit for review, or save and publish) in the same request
+     * through TourismEventService::saveAndContinue().
+     */
     public function store(SaveTourismEventRequest $objRequest, TourismEventService $objEvents): RedirectResponse
     {
+        $arrData = $objRequest->validated();
+        $strNextStep = $arrData['after_save'] ?? TourismEventService::NEXT_STEP_DRAFT;
+
         try {
-            $objEvent = $objEvents->save($objRequest->user(), null, $objRequest->validated(), $objRequest->file('image'));
+            $arrResult = $objEvents->saveAndContinue($objRequest->user(), null, $arrData, $objRequest->file('image'), $strNextStep);
         } catch (Throwable $errSave) {
             Log::error('Failed to create an event.', ['exception' => $errSave]);
 
             return back()->withInput()->with('toast', 'Something went wrong while saving. Please try again.')->with('toast_tone', 'danger');
         }
 
-        return redirect()
-            ->route($this->eventRoutePrefix().'.show', $objEvent)
-            ->with('toast', "{$objEvent->evt_title} was saved as a draft. It is not public until it is published.");
+        return $this->_afterSaveRedirect($arrResult['event'], $strNextStep, $arrResult['stepError'], true, TourismEvent::STATUS_DRAFT);
     }
 
     public function show(Request $objRequest, TourismEvent $event): View
@@ -137,10 +143,18 @@ trait ManagesTourismEvents
         return $this->_eventForm($objRequest, $event);
     }
 
+    /**
+     * Saves the changes, then runs the chosen form action in the same
+     * request (see store()).
+     */
     public function update(SaveTourismEventRequest $objRequest, TourismEvent $event, TourismEventService $objEvents): RedirectResponse
     {
+        $arrData = $objRequest->validated();
+        $strNextStep = $arrData['after_save'] ?? TourismEventService::NEXT_STEP_DRAFT;
+        $strStatusBefore = $event->evt_status;
+
         try {
-            $objEvents->save($objRequest->user(), $event, $objRequest->validated(), $objRequest->file('image'));
+            $arrResult = $objEvents->saveAndContinue($objRequest->user(), $event, $arrData, $objRequest->file('image'), $strNextStep);
         } catch (ValidationException $errStatus) {
             return redirect()
                 ->route($this->eventRoutePrefix().'.show', $event)
@@ -152,7 +166,7 @@ trait ManagesTourismEvents
             return back()->withInput()->with('toast', 'Something went wrong while saving. Please try again.')->with('toast_tone', 'danger');
         }
 
-        return redirect()->route($this->eventRoutePrefix().'.show', $event)->with('toast', "{$event->evt_title} was saved.");
+        return $this->_afterSaveRedirect($arrResult['event'], $strNextStep, $arrResult['stepError'], false, $strStatusBefore);
     }
 
     /**
@@ -170,16 +184,53 @@ trait ManagesTourismEvents
         return redirect()->route($this->eventRoutePrefix().'.show', $objEvent)->with('toast', $strSuccessMessage);
     }
 
+    /**
+     * Back to the event page with the toast for what the form action did.
+     * When the save worked but the workflow step was refused, the toast
+     * says so (the changes are kept).
+     */
+    private function _afterSaveRedirect(TourismEvent $objEvent, string $strNextStep, ?string $strStepError, bool $blnIsNew, string $strStatusBefore): RedirectResponse
+    {
+        $objRedirect = redirect()->route($this->eventRoutePrefix().'.show', $objEvent);
+        $strTitle = $objEvent->evt_title;
+
+        if ($strStepError !== null) {
+            return $objRedirect->with('toast', "{$strTitle} was saved, but the next step did not run. {$strStepError}")->with('toast_tone', 'danger');
+        }
+
+        switch ($strNextStep) {
+            case TourismEventService::NEXT_STEP_PUBLISH:
+                $strMessage = "{$strTitle} was saved and published. It appears on Explore until it ends.";
+                break;
+            case TourismEventService::NEXT_STEP_SUBMIT:
+                $strMessage = $strStatusBefore === TourismEvent::STATUS_FOR_CORRECTION
+                    ? "{$strTitle} was saved and resubmitted for PTO review. It is not public until the PTO publishes it."
+                    : "{$strTitle} was saved and submitted for PTO review. It is not public until the PTO publishes it.";
+                break;
+            default:
+                $strMessage = $blnIsNew
+                    ? "{$strTitle} was saved as a draft. It is not public until it is published."
+                    : "{$strTitle} was saved.";
+                break;
+        }
+
+        return $objRedirect->with('toast', $strMessage);
+    }
+
     private function _eventForm(Request $objRequest, TourismEvent $objEvent): View
     {
         $blnIsNew = ! $objEvent->exists;
+        $objUser = $objRequest->user();
 
-        return $this->renderEventPage($objRequest, $this->eventRoutePrefix().'.form', $blnIsNew ? 'Add Event' : 'Edit Event', [
+        return $this->renderEventPage($objRequest, $this->eventRoutePrefix().'.form', $blnIsNew ? 'Add event' : 'Edit event', [
             'event' => $objEvent,
             'isNew' => $blnIsNew,
-            'municipalities' => $objRequest->user()->isPto() ? Municipality::query()->orderBy('mun_name')->get() : null,
+            'municipalities' => $objUser->isPto() ? Municipality::query()->orderBy('mun_name')->get() : null,
             'routePrefix' => $this->eventRoutePrefix(),
             'maxImageKb' => SaveTourismEventRequest::MAX_IMAGE_KB,
+            // Summary comment: only the actions this role may take from the event's current status.
+            'formActions' => app(TourismEventService::class)->formActionsFor($objUser, $blnIsNew ? null : $objEvent),
+            'isPtoWorkflow' => $objUser->isPto() && ($blnIsNew || $objEvent->isCreatedByPto()),
         ]);
     }
 

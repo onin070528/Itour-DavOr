@@ -10,13 +10,7 @@
 @props(['events', 'filters', 'routePrefix', 'municipalities' => null])
 
 @php
-    $arrStatusLabels = [
-        \App\Models\TourismEvent::STATUS_DRAFT => 'Draft',
-        \App\Models\TourismEvent::STATUS_FOR_PTO_REVIEW => 'Pending PTO Review',
-        \App\Models\TourismEvent::STATUS_FOR_CORRECTION => 'For Correction',
-        \App\Models\TourismEvent::STATUS_PUBLISHED => 'Published',
-        \App\Models\TourismEvent::STATUS_ARCHIVED => 'Archived',
-    ];
+    $arrStatusLabels = \App\Models\TourismEvent::STATUS_LABELS;
     $blnHasFilters = $filters['q'] !== '' || $filters['municipality'] !== null || $filters['status'] !== '' || $filters['when'] !== '';
     $strSelectClass = 'rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 text-sm text-sand-700';
 @endphp

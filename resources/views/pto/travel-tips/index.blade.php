@@ -13,7 +13,7 @@
         <x-slot:actions>
             <a href="{{ route('pto.travelTips.create') }}" class="btn-primary">
                 <i class="ti ti-plus" aria-hidden="true"></i>
-                Add Travel Tip
+                Add travel tip
             </a>
         </x-slot:actions>
     </x-dashboard.page-header>

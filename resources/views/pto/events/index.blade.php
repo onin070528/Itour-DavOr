@@ -13,7 +13,7 @@
         <x-slot:actions>
             <a href="{{ route('pto.events.create') }}" class="btn-primary">
                 <i class="ti ti-plus" aria-hidden="true"></i>
-                Add Event
+                Add event
             </a>
         </x-slot:actions>
     </x-dashboard.page-header>

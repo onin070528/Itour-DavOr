@@ -11,9 +11,11 @@
 namespace App\Http\Requests;
 
 use App\Models\TourismEvent;
+use App\Models\User;
 use App\Rules\MinimumShortestSide;
 use App\Rules\RealImageMimeType;
 use App\Rules\WithinDavaoOrientalBounds;
+use App\Services\TourismEventService;
 use App\Support\PhotoCredit;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -26,14 +28,28 @@ class SaveTourismEventRequest extends FormRequest
     /**
      * Create: PTO or LGU. Edit: the policy's role and municipality check
      * (TourismEventPolicy::update()); the status check is the service's.
+     * A combined action ("Save and publish", "Save and submit for review")
+     * must also be allowed by the policy for that step, before anything is
+     * saved: an LGU posting after_save=publish gets 403, recorded through
+     * SecurityLogger::accessDenied() by Gate::after.
      */
     public function authorize(): bool
     {
+        $objUser = $this->user();
         $objEvent = $this->_event();
+        $blnMaySave = $objEvent !== null
+            ? $objUser->can('update', $objEvent)
+            : $objUser->can('create', TourismEvent::class);
 
-        return $objEvent !== null
-            ? $this->user()->can('update', $objEvent)
-            : $this->user()->can('create', TourismEvent::class);
+        if (! $blnMaySave) {
+            return false;
+        }
+
+        $mixNextStep = $this->input('after_save');
+        $blnIsWorkflowStep = in_array($mixNextStep, [TourismEventService::NEXT_STEP_SUBMIT, TourismEventService::NEXT_STEP_PUBLISH], true);
+
+        // Summary comment: the policy ability names match the step names (submit, publish).
+        return ! $blnIsWorkflowStep || $objUser->can($mixNextStep, $objEvent ?? $this->_unsavedEventFor($objUser));
     }
 
     /**
@@ -61,6 +77,7 @@ class SaveTourismEventRequest extends FormRequest
             'evt_start_date' => ['required', 'date_format:Y-m-d'],
             'evt_end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:evt_start_date'],
             'evt_contact_info' => ['nullable', 'string', 'max:255'],
+            'after_save' => ['nullable', 'string', Rule::in(TourismEventService::NEXT_STEPS)],
             'image' => ['nullable', 'file', 'max:'.self::MAX_IMAGE_KB, new RealImageMimeType, new MinimumShortestSide((int) config('tourism_directory.event_image_min_shortest_side_px'))],
             ...PhotoCredit::rules(),
         ];
@@ -95,7 +112,21 @@ class SaveTourismEventRequest extends FormRequest
             'lat' => 'latitude',
             'lng' => 'longitude',
             'mun_id' => 'municipality',
+            'after_save' => 'save action',
         ];
+    }
+
+    /**
+     * Stands in for a new event when the policy checks a combined action on
+     * create: it carries only the municipality the service will assign (the
+     * LGU's own; none for the PTO). It is never saved.
+     */
+    private function _unsavedEventFor(User $objUser): TourismEvent
+    {
+        $objEvent = new TourismEvent;
+        $objEvent->mun_id = $objUser->isPto() ? null : $objUser->mun_id;
+
+        return $objEvent;
     }
 
     private function _event(): ?TourismEvent

@@ -1,124 +1,279 @@
 {{--
     iTOUR — Davao Oriental Tourism Information System
 
-    Purpose: Festival and event create/edit form for the PTO and LGU dashboards. The PTO picks the
-    municipality; an LGU event always belongs to the LGU's own municipality (shown locked, never
-    submitted). All text is plain text. The server validates everything (SaveTourismEventRequest).
+    Purpose: Festival and event create/edit form for the PTO and LGU dashboards, with a guidance panel
+    (live preview card, "After you save" steps, "Make it engaging" checklist, and the save buttons).
+    The PTO picks the municipality; an LGU event always belongs to the LGU's own municipality (shown
+    locked, never submitted). All text is plain text. The server validates everything
+    (SaveTourismEventRequest) and decides what each save button may do (TourismEventService).
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-@props(['event', 'isNew', 'routePrefix', 'municipalities' => null, 'lockedMunicipality' => null, 'maxImageKb'])
+@use('App\Models\TourismEvent')
+@props([
+    'event',
+    'isNew',
+    'routePrefix',
+    'formActions',
+    'isPtoWorkflow',
+    'municipalities' => null,
+    'lockedMunicipality' => null,
+    'maxImageKb',
+])
 
-<form
-    method="POST"
-    action="{{ $isNew ? route($routePrefix.'.store') : route($routePrefix.'.update', $event) }}"
-    enctype="multipart/form-data"
-    class="mt-6 flex max-w-3xl flex-col gap-6"
->
-    @csrf
-    @unless ($isNew)
-        @method('PUT')
-    @endunless
+@php
+    $strFormId = 'event-form';
+    $strCancelHref = $isNew ? route($routePrefix.'.index') : route($routePrefix.'.show', $event);
 
-    @if ($errors->any())
-        <div role="alert" class="rounded-md border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
-            <p class="font-semibold">Please fix the following:</p>
-            <ul class="mt-1 list-disc pl-5">
-                @foreach ($errors->all() as $strError)
-                    <li>{{ $strError }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
+    // Summary comment: the map section starts open when it holds a value (or an error), closed otherwise.
+    $blnShowMap = $event->hasCoordinates()
+        || filled(old('lat'))
+        || filled(old('lng'))
+        || $errors->hasAny(['lat', 'lng']);
 
-    <section class="dashboard-panel flex flex-col gap-4">
-        <h2 class="dashboard-panel-title">Event details</h2>
-        <div>
-            <label for="event-title" class="form-label">Title <span class="text-danger" aria-hidden="true">*</span></label>
-            <input id="event-title" name="evt_title" type="text" required maxlength="150" value="{{ old('evt_title', $event->evt_title) }}" class="form-input">
-            <p class="form-hint"><span data-char-count-for="event-title">0</span>/150</p>
-        </div>
-        <div>
-            <label for="event-description" class="form-label">Description <span class="text-danger" aria-hidden="true">*</span></label>
-            <textarea id="event-description" name="evt_description" rows="6" required maxlength="5000" class="form-input">{{ old('evt_description', $event->evt_description) }}</textarea>
-            <p class="form-hint">Plain text. Line breaks are kept. <span data-char-count-for="event-description">0</span>/5000</p>
-        </div>
-        <div class="grid gap-4 sm:grid-cols-2">
-            <div>
-                <label for="event-start-date" class="form-label">Start date <span class="text-danger" aria-hidden="true">*</span></label>
-                <input id="event-start-date" name="evt_start_date" type="date" required value="{{ old('evt_start_date', $event->evt_start_date?->format('Y-m-d')) }}" class="form-input">
-            </div>
-            <div>
-                <label for="event-end-date" class="form-label">End date <span class="text-danger" aria-hidden="true">*</span></label>
-                <input id="event-end-date" name="evt_end_date" type="date" required value="{{ old('evt_end_date', $event->evt_end_date?->format('Y-m-d')) }}" class="form-input">
-                <p class="form-hint">The same day as the start for a one-day event.</p>
-            </div>
-        </div>
-        <div>
-            <label for="event-contact" class="form-label">Contact information</label>
-            <input id="event-contact" name="evt_contact_info" type="text" maxlength="255" value="{{ old('evt_contact_info', $event->evt_contact_info) }}" placeholder="e.g. Municipal Tourism Office, 0917 000 0000" class="form-input">
-            <p class="form-hint">Optional. Shown on the public event page.</p>
-        </div>
-    </section>
+    // Summary comment: the save buttons, from TourismEventService::formActionsFor(); publish and
+    // submit are held once with the "already ended" warning.
+    $arrActions = array_map(fn (array $arrAction) => [
+        'name' => 'after_save',
+        'value' => $arrAction['step'],
+        'label' => $arrAction['label'],
+        'primary' => $arrAction['primary'],
+        'requiresUpcoming' => $arrAction['step'] !== \App\Services\TourismEventService::NEXT_STEP_DRAFT,
+    ], $formActions);
 
-    <section class="dashboard-panel flex flex-col gap-4">
-        <h2 class="dashboard-panel-title">Location</h2>
-        <div class="grid gap-4 sm:grid-cols-2">
-            <div>
-                @if ($municipalities !== null)
-                    <label for="event-municipality" class="form-label">Municipality <span class="text-danger" aria-hidden="true">*</span></label>
-                    <select id="event-municipality" name="mun_id" required class="form-input">
-                        <option value="">Choose a municipality</option>
-                        @foreach ($municipalities as $objMunicipality)
-                            <option value="{{ $objMunicipality->mun_id }}" @selected((int) old('mun_id', $event->mun_id) === $objMunicipality->mun_id)>{{ $objMunicipality->mun_name }}</option>
-                        @endforeach
-                    </select>
+    // Summary comment: "After you save" — the PTO's own events skip the review step.
+    $arrSteps = $isPtoWorkflow
+        ? [TourismEvent::STATUS_DRAFT => 'Draft', TourismEvent::STATUS_PUBLISHED => 'Published', 'explore' => 'Appears on Explore']
+        : [TourismEvent::STATUS_DRAFT => 'Draft', TourismEvent::STATUS_FOR_PTO_REVIEW => 'For PTO review', TourismEvent::STATUS_PUBLISHED => 'Published', 'explore' => 'Appears on Explore'];
+    $strCurrentStep = match (true) {
+        $isNew => null,
+        $event->evt_status === TourismEvent::STATUS_FOR_CORRECTION => TourismEvent::STATUS_DRAFT,
+        $event->evt_status === TourismEvent::STATUS_FOR_PTO_REVIEW && $isPtoWorkflow => TourismEvent::STATUS_DRAFT,
+        default => $event->evt_status,
+    };
+    $blnIsReturned = ! $isNew && $event->evt_status === TourismEvent::STATUS_FOR_CORRECTION;
+
+    $arrChecklist = [
+        'basics' => ['label' => 'Title and dates', 'done' => filled($event->evt_title) && $event->evt_start_date !== null && $event->evt_end_date !== null],
+        'municipality' => ['label' => 'Municipality', 'done' => $lockedMunicipality !== null || $event->mun_id !== null],
+        'photo' => ['label' => 'A photo or poster', 'done' => filled($event->evt_image)],
+        'contact' => ['label' => 'Contact information', 'done' => filled($event->evt_contact_info)],
+        'map' => ['label' => 'Map location', 'done' => $event->hasCoordinates()],
+    ];
+@endphp
+
+<div class="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+    {{-- Enter in a text field "clicks" the first submit button of the form; this keeps it a plain save. --}}
+    <button type="submit" form="{{ $strFormId }}" name="after_save" value="draft" class="sr-only" tabindex="-1" aria-hidden="true">Save</button>
+
+    {{-- Guidance panel. Beside the form (sticky) from 1280px; above the form as a collapsible
+         "Preview" section on tablets and phones. Rendered open, so it stays visible without JavaScript. --}}
+    <details open data-preview-panel class="group rounded-md border border-sand-200 bg-sand-0 xl:sticky xl:top-0 xl:order-2 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto xl:border-0 xl:bg-transparent">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-display text-base font-bold text-sand-900 xl:hidden [&::-webkit-details-marker]:hidden">
+            <span class="flex items-center gap-2"><i class="ti ti-eye text-primary-700" aria-hidden="true"></i> Preview</span>
+            <i class="ti ti-chevron-down text-sand-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
+        </summary>
+
+        <div class="flex flex-col gap-4 px-4 pb-4 xl:p-0">
+            <section class="dashboard-panel flex flex-col gap-3" aria-labelledby="event-preview-title">
+                <h2 id="event-preview-title" class="dashboard-panel-title">Live preview</h2>
+                <p class="text-xs text-sand-500">How the card looks on Explore and the events page.</p>
+                <x-event-card :event="$event" preview />
+            </section>
+
+            <section class="dashboard-panel flex flex-col gap-3" aria-labelledby="event-steps-title">
+                <h2 id="event-steps-title" class="dashboard-panel-title">After you save</h2>
+                <ol class="flex flex-col gap-2" data-workflow-steps>
+                    @foreach ($arrSteps as $strStep => $strLabel)
+                        @php
+                            $blnIsCurrent = $strCurrentStep === $strStep;
+                        @endphp
+                        <li
+                            @class([
+                                'flex items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-sm',
+                                'bg-primary-100 font-semibold text-primary-900' => $blnIsCurrent,
+                                'text-sand-700' => ! $blnIsCurrent,
+                            ])
+                            data-workflow-step="{{ $strStep }}"
+                            @if ($blnIsCurrent) aria-current="step" @endif
+                        >
+                            <span @class([
+                                'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+                                'bg-primary-700 text-sand-0' => $blnIsCurrent,
+                                'bg-sand-100 text-sand-600' => ! $blnIsCurrent,
+                            ])>{{ $loop->iteration }}</span>
+                            <span class="flex-1">{{ $strLabel }}</span>
+                            @if ($blnIsCurrent)
+                                <span class="text-[11px] font-semibold tracking-wide text-primary-700 uppercase">Now</span>
+                            @endif
+                        </li>
+                    @endforeach
+                </ol>
+                @if ($blnIsReturned)
+                    <p class="text-xs text-warning-strong">For correction: fix the items in the PTO remarks, then save and resubmit.</p>
+                @elseif ($isPtoWorkflow)
+                    <p class="text-xs text-sand-500">Published events appear on Explore and the events page until their end date.</p>
                 @else
-                    <label for="event-municipality" class="form-label">Municipality</label>
-                    <input id="event-municipality" type="text" value="{{ $lockedMunicipality }}" disabled class="form-input">
-                    <p class="form-hint">Events are added for your own municipality.</p>
+                    <p class="text-xs text-sand-500">The Provincial Tourism Office reviews the event. It is public only after the PTO publishes it.</p>
                 @endif
-            </div>
-            <div>
-                <label for="event-venue" class="form-label">Venue (optional)</label>
-                <input id="event-venue" name="evt_venue" type="text" maxlength="200" value="{{ old('evt_venue', $event->evt_venue) }}" placeholder="e.g. Municipal Plaza" class="form-input">
-            </div>
-            <div>
-                <label for="event-lat" class="form-label">Latitude</label>
-                <input id="event-lat" name="lat" type="number" step="any" min="-90" max="90" value="{{ old('lat', $event->evt_lat) }}" class="form-input">
-            </div>
-            <div>
-                <label for="event-lng" class="form-label">Longitude</label>
-                <input id="event-lng" name="lng" type="number" step="any" min="-180" max="180" value="{{ old('lng', $event->evt_lng) }}" class="form-input">
-            </div>
-            <x-dashboard.location-picker class="sm:col-span-2" latitude-input="event-lat" longitude-input="event-lng" />
-        </div>
-        <p class="form-hint">Optional. With a map location, the public event page shows the place on the iTOUR map.</p>
-    </section>
+            </section>
 
-    <section class="dashboard-panel flex flex-col gap-4">
-        <h2 class="dashboard-panel-title">Photo</h2>
-        @if ($event->evt_image)
-            <img src="{{ $event->imageUrl() }}" alt="Current photo of {{ $event->evt_title }}" width="320" height="213" class="h-40 w-60 rounded-sm border border-sand-200 object-cover">
+            <section class="dashboard-panel flex flex-col gap-3" aria-labelledby="event-engage-title">
+                <h2 id="event-engage-title" class="dashboard-panel-title">Make it engaging</h2>
+                <ul class="flex flex-col gap-1.5 text-sm">
+                    @foreach ($arrChecklist as $strKey => $arrItem)
+                        <li class="flex items-center gap-2" data-engage-item="{{ $strKey }}" data-done="{{ $arrItem['done'] ? 'true' : 'false' }}">
+                            <i data-engage-icon @class([
+                                'ti text-base',
+                                'ti-circle-check text-success' => $arrItem['done'],
+                                'ti-circle text-sand-400' => ! $arrItem['done'],
+                            ]) aria-hidden="true"></i>
+                            <span class="text-sand-800">{{ $arrItem['label'] }}</span>
+                            <span class="sr-only" data-engage-status>{{ $arrItem['done'] ? 'Done' : 'Not yet' }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+                <p class="text-xs text-sand-500">Suggestions only. You can save at any time.</p>
+            </section>
+
+            <div class="hidden xl:block">
+                <x-dashboard.form-save-actions :actions="$arrActions" :form-id="$strFormId" :cancel-href="$strCancelHref" ended-warning stacked />
+            </div>
+        </div>
+    </details>
+
+    <form
+        id="{{ $strFormId }}"
+        method="POST"
+        action="{{ $isNew ? route($routePrefix.'.store') : route($routePrefix.'.update', $event) }}"
+        enctype="multipart/form-data"
+        data-event-form
+        data-today="{{ today()->format('Y-m-d') }}"
+        data-has-photo="{{ filled($event->evt_image) ? 'true' : 'false' }}"
+        class="flex min-w-0 flex-col gap-6 xl:order-1"
+    >
+        @csrf
+        @unless ($isNew)
+            @method('PUT')
+        @endunless
+
+        @if ($blnIsReturned && filled($event->evt_review_remarks))
+            <div role="note" class="rounded-md border border-warning/40 bg-warning-bg px-4 py-3 text-sm text-warning-strong">
+                <p class="font-semibold">Returned for correction by the PTO</p>
+                <p class="mt-1 break-words whitespace-pre-line">{{ $event->evt_review_remarks }}</p>
+            </div>
         @endif
-        <div>
-            <label for="event-image" class="form-label">{{ $event->evt_image ? 'Replace photo' : 'Photo' }}</label>
-            <input id="event-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="block w-full text-sm text-sand-700 file:mr-3 file:rounded-sm file:border-0 file:bg-primary-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-primary-700">
-            <p class="form-hint">Optional. JPG, PNG, or WebP, up to {{ intdiv($maxImageKb, 1024) }} MB. Landscape or portrait (a festival poster is fine); the shortest side must be at least {{ config('tourism_directory.event_image_min_shortest_side_px') }} px. Resized to at most 1600 px wide.</p>
-        </div>
-        <div class="grid gap-4 sm:grid-cols-2">
-            <x-dashboard.photo-credit-fields
-                prefix="event-photo"
-                :status="old('photo_status', $event->evt_photo_status ?? 'own')"
-                :credit="old('credit', $event->evt_photo_credit)"
-                :short="old('credit_short', $event->evt_photo_credit_short)"
-                :url="old('source_url', $event->evt_photo_source_url)"
-            />
-        </div>
-    </section>
 
-    <div class="flex items-center gap-2">
-        <button type="submit" class="btn-primary">{{ $isNew ? 'Save as Draft' : 'Save Event' }}</button>
-        <a href="{{ $isNew ? route($routePrefix.'.index') : route($routePrefix.'.show', $event) }}" class="btn-secondary">Cancel</a>
-    </div>
-</form>
+        @if ($errors->any())
+            <div role="alert" class="rounded-md border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+                <p class="font-semibold">Please fix the following:</p>
+                <ul class="mt-1 list-disc pl-5">
+                    @foreach ($errors->all() as $strError)
+                        <li>{{ $strError }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <section class="dashboard-panel flex flex-col gap-4">
+            <h2 class="dashboard-panel-title">Event details</h2>
+            <div>
+                <label for="event-title" class="form-label">Title <span class="text-danger" aria-hidden="true">*</span></label>
+                <input id="event-title" name="evt_title" type="text" required maxlength="150" value="{{ old('evt_title', $event->evt_title) }}" class="form-input">
+                <p class="form-hint"><span data-char-count-for="event-title">0</span>/150</p>
+            </div>
+            <div>
+                <label for="event-description" class="form-label">Description <span class="text-danger" aria-hidden="true">*</span></label>
+                <textarea id="event-description" name="evt_description" rows="5" required maxlength="5000" placeholder="A week-long celebration of Mati's Mandaya culture with street dancing, drum and lyre competitions, and a trade fair." class="form-input">{{ old('evt_description', $event->evt_description) }}</textarea>
+                <p class="form-hint">One or two sentences is enough. Plain text; line breaks are kept. <span data-char-count-for="event-description">0</span>/5000</p>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label for="event-start-date" class="form-label">Start date <span class="text-danger" aria-hidden="true">*</span></label>
+                    <input id="event-start-date" name="evt_start_date" type="date" required value="{{ old('evt_start_date', $event->evt_start_date?->format('Y-m-d')) }}" class="form-input">
+                </div>
+                <div>
+                    <label for="event-end-date" class="form-label">End date <span class="text-danger" aria-hidden="true">*</span></label>
+                    <input id="event-end-date" name="evt_end_date" type="date" required value="{{ old('evt_end_date', $event->evt_end_date?->format('Y-m-d')) }}" class="form-input">
+                    <p class="form-hint">The same day as the start for a one-day event.</p>
+                </div>
+            </div>
+            <div>
+                <label for="event-contact" class="form-label">Contact information</label>
+                <input id="event-contact" name="evt_contact_info" type="text" maxlength="255" value="{{ old('evt_contact_info', $event->evt_contact_info) }}" placeholder="e.g. Municipal Tourism Office, 0917 000 0000" class="form-input">
+                <p class="form-hint">Optional. Shown on the public event page.</p>
+            </div>
+        </section>
+
+        <section class="dashboard-panel flex flex-col gap-4">
+            <h2 class="dashboard-panel-title">Location</h2>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    @if ($municipalities !== null)
+                        <label for="event-municipality" class="form-label">Municipality <span class="text-danger" aria-hidden="true">*</span></label>
+                        <select id="event-municipality" name="mun_id" required class="form-input">
+                            <option value="">Choose a municipality</option>
+                            @foreach ($municipalities as $objMunicipality)
+                                <option value="{{ $objMunicipality->mun_id }}" @selected((int) old('mun_id', $event->mun_id) === $objMunicipality->mun_id)>{{ $objMunicipality->mun_name }}</option>
+                            @endforeach
+                        </select>
+                    @else
+                        <label for="event-municipality" class="form-label">Municipality</label>
+                        <input id="event-municipality" type="text" value="{{ $lockedMunicipality }}" disabled class="form-input">
+                        <p class="form-hint">Events are added for your own municipality.</p>
+                    @endif
+                </div>
+                <div>
+                    <label for="event-venue" class="form-label">Venue (optional)</label>
+                    <input id="event-venue" name="evt_venue" type="text" maxlength="200" value="{{ old('evt_venue', $event->evt_venue) }}" placeholder="e.g. Municipal Plaza" class="form-input">
+                    <p class="form-hint">Leave it empty for a town-wide event; the municipality is shown instead.</p>
+                </div>
+            </div>
+
+            {{-- Map location: collapsed behind "Add map location" unless it already holds a value. --}}
+            <div class="flex flex-col gap-3">
+                <div>
+                    <button type="button" data-map-section-toggle aria-expanded="{{ $blnShowMap ? 'true' : 'false' }}" aria-controls="event-map-section" class="btn-small" @if ($blnShowMap) hidden @endif>
+                        <i class="ti ti-map-pin-plus" aria-hidden="true"></i>
+                        Add map location
+                    </button>
+                    <p class="form-hint">Optional. With a map location, the public event page shows the place on the iTOUR map.</p>
+                </div>
+                <div id="event-map-section" data-map-section class="grid gap-4 sm:grid-cols-2" @unless ($blnShowMap) hidden @endunless>
+                    <div>
+                        <label for="event-lat" class="form-label">Latitude</label>
+                        <input id="event-lat" name="lat" type="number" step="any" min="-90" max="90" value="{{ old('lat', $event->evt_lat) }}" class="form-input">
+                    </div>
+                    <div>
+                        <label for="event-lng" class="form-label">Longitude</label>
+                        <input id="event-lng" name="lng" type="number" step="any" min="-180" max="180" value="{{ old('lng', $event->evt_lng) }}" class="form-input">
+                    </div>
+                    <x-dashboard.location-picker class="sm:col-span-2" latitude-input="event-lat" longitude-input="event-lng" />
+                </div>
+            </div>
+        </section>
+
+        <section class="dashboard-panel flex flex-col gap-4">
+            <h2 class="dashboard-panel-title">Photo</h2>
+            @if ($event->evt_image)
+                <img src="{{ $event->imageUrl() }}" alt="Current photo of {{ $event->evt_title }}" width="320" height="213" class="h-40 w-60 rounded-sm border border-sand-200 object-cover">
+            @endif
+            <div>
+                <label for="event-image" class="form-label">{{ $event->evt_image ? 'Replace photo' : 'Photo' }}</label>
+                <input id="event-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="block w-full text-sm text-sand-700 file:mr-3 file:rounded-sm file:border-0 file:bg-primary-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-primary-700">
+                <p class="form-hint">Optional. JPG, PNG, or WebP, up to {{ intdiv($maxImageKb, 1024) }} MB. Landscape or portrait (a festival poster is fine); the shortest side must be at least {{ config('tourism_directory.event_image_min_shortest_side_px') }} px. Resized to at most 1600 px wide.</p>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <x-dashboard.photo-credit-fields
+                    prefix="event-photo"
+                    :status="old('photo_status', $event->evt_photo_status ?? 'own')"
+                    :credit="old('credit', $event->evt_photo_credit)"
+                    :short="old('credit_short', $event->evt_photo_credit_short)"
+                    :url="old('source_url', $event->evt_photo_source_url)"
+                />
+            </div>
+        </section>
+
+        <x-dashboard.form-save-actions :actions="$arrActions" :form-id="$strFormId" :cancel-href="$strCancelHref" ended-warning />
+    </form>
+</div>

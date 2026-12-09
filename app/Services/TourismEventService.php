@@ -56,7 +56,101 @@ class TourismEventService
     /** The audit-log entity type of an event. */
     public const ENTITY_TYPE = 'event';
 
+    /** Form action: save only; the status does not change. */
+    public const NEXT_STEP_DRAFT = 'draft';
+
+    /** Form action: save, then send for PTO review (LGU; also the resubmit after a return). */
+    public const NEXT_STEP_SUBMIT = 'submit';
+
+    /** Form action: save, then publish (PTO). */
+    public const NEXT_STEP_PUBLISH = 'publish';
+
+    /** Every form action, as posted in the form's after_save field. */
+    public const NEXT_STEPS = [self::NEXT_STEP_DRAFT, self::NEXT_STEP_SUBMIT, self::NEXT_STEP_PUBLISH];
+
     public function __construct(private readonly EstablishmentImageProcessor $objProcessor) {}
+
+    /**
+     * One form request that saves the event, then runs the chosen workflow
+     * step through the same methods as the event page buttons (submit()
+     * or publish(): same status check, row lock, operation log entries, and
+     * notifications). The policy has already allowed the step for this
+     * role (SaveTourismEventRequest::authorize()).
+     *
+     * The save is kept even when the step is then refused (for example the
+     * event changed status in another tab); 'stepError' holds the friendly
+     * reason, and the event stays in the status the save left it in.
+     *
+     * @param  array<string, mixed>  $arrData  SaveTourismEventRequest::validated()
+     * @return array{event: TourismEvent, stepError: ?string}
+     */
+    public function saveAndContinue(User $objUser, ?TourismEvent $objEvent, array $arrData, ?UploadedFile $objImage, string $strNextStep): array
+    {
+        $objSaved = $this->save($objUser, $objEvent, $arrData, $objImage);
+        $strStepError = null;
+
+        try {
+            switch ($strNextStep) {
+                case self::NEXT_STEP_SUBMIT:
+                    $this->submit($objUser, $objSaved);
+                    break;
+                case self::NEXT_STEP_PUBLISH:
+                    $this->publish($objUser, $objSaved);
+                    break;
+                default:
+                    // Summary comment: NEXT_STEP_DRAFT saves only.
+                    break;
+            }
+        } catch (ValidationException $errStep) {
+            $strStepError = $errStep->validator->errors()->first();
+        }
+
+        return ['event' => $objSaved->refresh(), 'stepError' => $strStepError];
+    }
+
+    /**
+     * The save buttons the event form shows for this role and the event's
+     * current status (a new event when $objEvent is null), the primary one
+     * first. Only actions the workflow allows are offered; the server still
+     * checks each one on save (policy, then the step's status check).
+     *
+     * @return list<array{step: string, label: string, primary: bool}>
+     */
+    public function formActionsFor(User $objUser, ?TourismEvent $objEvent): array
+    {
+        if ($objUser->isPto()) {
+            // Summary comment: the PTO publishes new events, its own drafts, and events sent for review.
+            $blnMayPublish = $objEvent === null || $objEvent->isPublishableByPto();
+
+            if (! $blnMayPublish) {
+                return [$this->_formAction(self::NEXT_STEP_DRAFT, 'Save changes', true)];
+            }
+
+            return [
+                $this->_formAction(self::NEXT_STEP_PUBLISH, 'Save and publish', true),
+                $this->_formAction(self::NEXT_STEP_DRAFT, $objEvent === null ? 'Save as draft' : 'Save changes', false),
+            ];
+        }
+
+        $strStatus = $objEvent?->evt_status ?? TourismEvent::STATUS_DRAFT;
+
+        switch ($strStatus) {
+            case TourismEvent::STATUS_DRAFT:
+                $strSubmitLabel = 'Save and submit for review';
+                break;
+            case TourismEvent::STATUS_FOR_CORRECTION:
+                $strSubmitLabel = 'Save and resubmit';
+                break;
+            default:
+                // Summary comment: the LGU cannot edit any other status (the edit page redirects).
+                return [];
+        }
+
+        return [
+            $this->_formAction(self::NEXT_STEP_SUBMIT, $strSubmitLabel, true),
+            $this->_formAction(self::NEXT_STEP_DRAFT, 'Save as draft', false),
+        ];
+    }
 
     /**
      * Creates ($objEvent null) or updates an event from validated
@@ -438,6 +532,14 @@ class TourismEventService
 
             throw ValidationException::withMessages(['status' => 'Something went wrong while saving. Please try again.']);
         }
+    }
+
+    /**
+     * @return array{step: string, label: string, primary: bool}
+     */
+    private function _formAction(string $strStep, string $strLabel, bool $blnIsPrimary): array
+    {
+        return ['step' => $strStep, 'label' => $strLabel, 'primary' => $blnIsPrimary];
     }
 
     /**

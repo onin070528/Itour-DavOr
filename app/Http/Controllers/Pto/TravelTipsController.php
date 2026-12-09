@@ -70,7 +70,7 @@ class TravelTipsController extends PtoController
         $arrValues = collect($objTip->getAttributes())->except(['tip_created_at', 'tip_updated_at'])->all();
         OperationLogger::created($objUser, self::ENTITY_TYPE, $objTip->tip_id, null, null, $arrValues);
 
-        return redirect()->route('pto.travelTips.index')->with('toast', 'The travel tip was added.');
+        return redirect()->route('pto.travelTips.index')->with('toast', $this->_savedMessage($objTip));
     }
 
     public function edit(Request $objRequest, TravelTip $travelTip): View
@@ -100,7 +100,7 @@ class TravelTipsController extends PtoController
 
         $this->_logUpdate($objRequest, $travelTip, $arrBefore);
 
-        return redirect()->route('pto.travelTips.index')->with('toast', 'Travel tip saved.');
+        return redirect()->route('pto.travelTips.index')->with('toast', $this->_savedMessage($travelTip));
     }
 
     /**
@@ -169,6 +169,16 @@ class TravelTipsController extends PtoController
     }
 
     /**
+     * The toast after the form's "Save and publish" or "Save as draft".
+     */
+    private function _savedMessage(TravelTip $objTip): string
+    {
+        return $objTip->tip_is_published
+            ? 'The travel tip was saved and published. It appears on Explore.'
+            : 'The travel tip was saved as a draft. It is not on Explore until it is published.';
+    }
+
+    /**
      * @param  array<string, mixed>  $arrBefore
      */
     private function _logUpdate(Request $objRequest, TravelTip $objTip, array $arrBefore): void
@@ -184,7 +194,7 @@ class TravelTipsController extends PtoController
     {
         $blnIsNew = ! $objTip->exists;
 
-        return $this->renderPto($objRequest, 'pto.travel-tips.form', 'travelTips', $blnIsNew ? 'Add Travel Tip' : 'Edit Travel Tip', [
+        return $this->renderPto($objRequest, 'pto.travel-tips.form', 'travelTips', $blnIsNew ? 'Add travel tip' : 'Edit travel tip', [
             'tip' => $objTip,
             'isNew' => $blnIsNew,
             'iconOptions' => (array) config('tourism_directory.travel_tip_icons'),

@@ -15,6 +15,7 @@ import { initManualEntryForms } from './manual_entry_form';
 import { initAutoSubmitSelects } from './report_filters';
 import { ensureMapbox } from './mapbox_loader';
 import { fetchWithTimeout } from './fetch_timeout';
+import { initEventFormPreview, initMapSectionToggles, initPreviewPanels, initTravelTipPreview } from './form_preview_panel';
 
 document.addEventListener('DOMContentLoaded', () => {
     initSidebarSubmenus();
@@ -41,6 +42,10 @@ document.addEventListener('DOMContentLoaded', () => {
     initManualEntryForms();
     initContactNumberInputs();
     initWalkthrough();
+    initPreviewPanels();
+    initMapSectionToggles();
+    initEventFormPreview();
+    initTravelTipPreview();
 });
 
 /**

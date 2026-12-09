@@ -55,6 +55,18 @@ class TourismEvent extends Model
         self::STATUS_ARCHIVED,
     ];
 
+    /**
+     * The status names shown to people, in sentence case and the same on
+     * the list, the event page, the form panel, and the toasts.
+     */
+    public const STATUS_LABELS = [
+        self::STATUS_DRAFT => 'Draft',
+        self::STATUS_FOR_PTO_REVIEW => 'For PTO review',
+        self::STATUS_FOR_CORRECTION => 'For correction',
+        self::STATUS_PUBLISHED => 'Published',
+        self::STATUS_ARCHIVED => 'Archived',
+    ];
+
     /** Statuses in which the LGU may still edit its own event (decision E3). */
     public const LGU_EDITABLE_STATUSES = [self::STATUS_DRAFT, self::STATUS_FOR_CORRECTION];
 
@@ -219,14 +231,7 @@ class TourismEvent extends Model
      */
     public function statusLabel(): string
     {
-        return match ($this->evt_status) {
-            self::STATUS_DRAFT => 'Draft',
-            self::STATUS_FOR_PTO_REVIEW => 'Pending PTO Review',
-            self::STATUS_FOR_CORRECTION => 'For Correction',
-            self::STATUS_PUBLISHED => 'Published',
-            self::STATUS_ARCHIVED => 'Archived',
-            default => (string) $this->evt_status,
-        };
+        return self::STATUS_LABELS[$this->evt_status] ?? (string) $this->evt_status;
     }
 
     /**
