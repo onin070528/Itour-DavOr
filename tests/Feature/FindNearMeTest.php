@@ -127,7 +127,9 @@ test('Find Near Me is rate-limited per visitor with its own configurable limit',
     expect(config('tourism_directory.nearby.find_near_me_per_minute'))->toBe(2);
 });
 
-test('the landing modal exposes the destination coordinates for the in-system map and no external directions link', function () {
+// Summary comment: the "View Details" modal left the landing page with the Things to do
+// section (2026-12-08); the Nearby page is where it is rendered now.
+test('the Nearby page modal exposes the destination coordinates for the in-system map and no external directions link', function () {
     test()->seed(CategorySeeder::class);
     $objCategory = Category::query()->where('cat_name', 'Tourist Destinations')->firstOrFail();
     $objListing = Listing::query()->create([
@@ -143,13 +145,13 @@ test('the landing modal exposes the destination coordinates for the in-system ma
         'lst_owner_name' => 'Owner Person',
     ]);
 
-    $objLanding = $this->get(route('home'))->assertOk();
-    preg_match('#<script type="application/json" id="listing-details-data">(.*?)</script>#s', $objLanding->getContent(), $arrMatch);
+    $objNearbyPage = $this->get(route('nearby'))->assertOk();
+    preg_match('#<script type="application/json" id="listing-details-data">(.*?)</script>#s', $objNearbyPage->getContent(), $arrMatch);
     $arrModalListing = json_decode($arrMatch[1], true)[$objListing->lst_slug];
 
     expect($arrModalListing['lat'])->toEqual(7.7947)->and($arrModalListing['lng'])->toEqual(126.355);
     expect($arrModalListing)->not->toHaveKey('directionsUrl');
-    expect($objLanding->getContent())->not->toContain('google.com/maps');
+    expect($objNearbyPage->getContent())->not->toContain('google.com/maps');
 });
 
 test('Explore offers Find Near Me with the privacy notice and configured radii', function () {
@@ -186,7 +188,7 @@ test('the Nearby page has the map, location search, category pills, configured r
     } // end foreach configured radius
 
     // Summary comment: the map section moved off the landing page, which keeps its other sections.
-    $this->get(route('home'))->assertOk()->assertDontSee('id="nearby-map"', false)->assertSee('Signature experiences of Davao Oriental');
+    $this->get(route('home'))->assertOk()->assertDontSee('id="nearby-map"', false)->assertSee('Find tourism services by category');
 });
 
 test('the topbar links to the Nearby page with the new labels', function () {
@@ -222,12 +224,19 @@ test('the Nearby page exposes only public place fields, with server-built destin
     expect($strHtml)->not->toContain($objListing->lst_uuid);
 });
 
-test('the browser code keeps no location, calculates no distance, and calls no directions service', function () {
+test('the browser code keeps no location, calculates no distance, and sends a rounded position only to Mapbox Directions', function () {
     $strApp = file_get_contents(resource_path('js/app.js'));
     $strFindNearMe = file_get_contents(resource_path('js/find_near_me.js'));
 
-    // Summary comment: the old browser Haversine and the Mapbox Directions call are gone from app.js.
-    expect($strApp)->not->toContain('haversineDistanceKm')->not->toContain('directions/v5')->not->toContain('navigator.geolocation');
+    // Summary comment: no browser Haversine, no continuous tracking, no Google Maps, and no stored position in app.js.
+    expect($strApp)->not->toContain('haversineDistanceKm')->not->toContain('watchPosition')->not->toContain('google.com/maps')
+        ->not->toMatch('/localStorage\.setItem\([^)]*coords/');
+
+    // Summary comment: the approved exception (CLAUDE.md, 2026-12-02): "Show route from my location"
+    // sends the position, rounded to 4 decimals, to the Mapbox Directions API only.
+    expect($strApp)->toContain('https://api.mapbox.com/directions/v5/mapbox/driving/')
+        ->toContain('position.coords.longitude.toFixed(4)')
+        ->toContain('position.coords.latitude.toFixed(4)');
 
     // Summary comment: Find Near Me asks once, posts once, and never stores or tracks the location.
     expect($strFindNearMe)->toContain('getCurrentPosition')->toContain("method: 'POST'")

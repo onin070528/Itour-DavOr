@@ -10,6 +10,7 @@
 
 namespace App\Models;
 
+use App\Services\ThingsToDoShowcase;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
@@ -38,6 +39,14 @@ class Announcement extends Model
     public const CREATED_AT = 'ann_created_at';
 
     public const UPDATED_AT = 'ann_updated_at';
+
+    protected static function booted(): void
+    {
+        // Summary comment: advisories affect the cached landing
+        // "Things to do" section, so any announcement change clears it.
+        static::saved(fn () => ThingsToDoShowcase::forget());
+        static::deleted(fn () => ThingsToDoShowcase::forget());
+    }
 
     protected function casts(): array
     {
@@ -116,17 +125,35 @@ class Announcement extends Model
     }
 
     /**
-     * Whether an active advisory suspends water activities (weather chip).
+     * The active advisory that suspends water activities (urgent first,
+     * then newest), or null. A failed query returns null so public pages
+     * keep working.
      */
-    public static function isWaterActivitySuspended(): bool
+    public static function activeWaterAdvisory(): ?self
     {
         try {
-            return self::query()->advisories()->active()->where('ann_affects_water', true)->exists();
+            return self::query()
+                ->advisories()
+                ->active()
+                ->where('ann_affects_water', true)
+                ->orderByRaw("CASE WHEN ann_level = 'urgent' THEN 0 ELSE 1 END")
+                ->orderByDesc('ann_created_at')
+                ->orderByDesc('ann_id')
+                ->first();
         } catch (Throwable $errQuery) {
             report($errQuery);
 
-            return false;
+            return null;
         }
+    }
+
+    /**
+     * Whether an active advisory suspends water activities (weather chip,
+     * landing "Things to do" tiles).
+     */
+    public static function isWaterActivitySuspended(): bool
+    {
+        return self::activeWaterAdvisory() !== null;
     }
 
     public function isUrgent(): bool

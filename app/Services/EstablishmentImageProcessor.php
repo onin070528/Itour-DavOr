@@ -32,13 +32,14 @@ class EstablishmentImageProcessor
 
     /**
      * Re-encodes and resizes $objUploadedFile to a maximum width of 1920px
-     * (never upscaled), in its original format family.
+     * (never upscaled), in its original format family. $intMaxWidth
+     * overrides that width (activity photos use 1600px).
      *
      * @return string Binary contents of the processed, full-size image.
      */
-    public function processFull(UploadedFile $objUploadedFile): string
+    public function processFull(UploadedFile $objUploadedFile, ?int $intMaxWidth = null): string
     {
-        $intMaxWidth = (int) config('establishment_images.max_resized_width_px');
+        $intMaxWidth ??= (int) config('establishment_images.max_resized_width_px');
 
         $objImage = $this->objImageManager->decodePath($objUploadedFile->getRealPath());
         $objImage = $objImage->scaleDown(width: $intMaxWidth);

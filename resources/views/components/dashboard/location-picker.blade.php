@@ -40,6 +40,7 @@
         <div class="absolute inset-0">
             <div data-location-picker-map role="region" aria-label="Map for choosing the location" class="h-full w-full"></div>
         </div>
+        <x-map-loading />
         <x-map-fallback hint="Type the latitude and longitude instead." />
     </div>
     <p data-location-picker-warning hidden class="form-error">This point is outside Davao Oriental, so it will not be accepted. Move the pin into the province.</p>

@@ -23,6 +23,34 @@ use App\Models\Listing;
 class TourismCatalog
 {
     /**
+     * Slugs of the two RBAC demo/test fixtures that RbacDemoAccountSeeder
+     * creates (the Mati one is named "MVN Sands Beach Resort"). Not real
+     * establishments; see demoListingSlugs().
+     *
+     * @var array<int, string>
+     */
+    public const DEMO_FIXTURE_SLUGS = ['itour-demo-establishment-mati', 'itour-demo-establishment-baganga'];
+
+    /**
+     * The single list of demo listings, by slug: every establishment in
+     * seedData() (unverified demo content) plus the two RBAC fixtures.
+     * Destinations are curated content, not demo data. Used by the
+     * seeders, by operational feedback analytics (archived demo listings
+     * are left out), and by the tests — never duplicate this list.
+     *
+     * @return array<int, string>
+     */
+    public static function demoListingSlugs(): array
+    {
+        $arrCatalogEstablishmentSlugs = collect(self::seedData())
+            ->reject(fn (array $arrListing) => $arrListing['category'] === 'destinations')
+            ->pluck('id')
+            ->all();
+
+        return [...$arrCatalogEstablishmentSlugs, ...self::DEMO_FIXTURE_SLUGS];
+    }
+
+    /**
      * The six listing categories used to filter the Explore hub.
      *
      * @return array<int, array{slug: string, label: string, icon: string}>
@@ -193,6 +221,24 @@ class TourismCatalog
     }
 
     /**
+     * listings(), publicly visible ones only — filtered in the database with
+     * Listing::scopePubliclyVisible() (the query form of isPubliclyVisible()),
+     * so public pages never load draft, suspended, or archived rows.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function publicListings(): array
+    {
+        return Listing::query()
+            ->publiclyVisible()
+            ->with(['establishmentImages' => fn ($objQuery) => $objQuery->where('img_status', 'PUBLISHED')])
+            ->orderBy('lst_id')
+            ->get()
+            ->map(fn (Listing $objListing) => self::catalogEntry($objListing))
+            ->all();
+    }
+
+    /**
      * One listing in the catalog shape listings() returns — also what the
      * server-paginated Explore directory renders its cards and table rows
      * from, so both pages share one shape. Load `establishmentImages`
@@ -220,6 +266,8 @@ class TourismCatalog
             'tags' => $objListing->lst_tags ?? [],
             'image' => $objListing->lst_image,
             'displayImageUrl' => $objListing->publicCoverImageUrl(),
+            // Small copy for card srcset (x-listing-photo); null for the original `image` column.
+            'displayThumbnailUrl' => $objListing->publicCoverThumbnailUrl(),
             'photoCredit' => PhotoCredit::forListingCover($objListing),
             'categoryIcon' => self::categoryIcon($objListing->lst_category),
             'contactOffice' => $objListing->lst_contact_office,

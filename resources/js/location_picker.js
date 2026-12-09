@@ -123,6 +123,7 @@ function initLocationPicker(root) {
         let isLoaded = false;
         map.on('load', () => {
             isLoaded = true;
+            hideLoading();
         });
         map.on('error', (event) => {
             console.error('[location-picker] map error:', event?.error ?? event);
@@ -229,8 +230,19 @@ function initLocationPicker(root) {
     function showFallback() {
         const fallback = root.querySelector('[data-map-fallback]');
 
+        hideLoading();
+
         if (fallback) {
             fallback.hidden = false;
+        }
+    }
+
+    // The "Loading map…" placeholder goes once the map has loaded or the fallback shows.
+    function hideLoading() {
+        const loading = root.querySelector('[data-map-loading]');
+
+        if (loading) {
+            loading.hidden = true;
         }
     }
 }

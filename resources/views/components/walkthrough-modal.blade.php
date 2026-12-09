@@ -26,19 +26,44 @@
         ],
         $user->isLgu() => [
             ['target' => 'dashboard-overview', 'icon' => 'ti-layout-dashboard', 'title' => 'Your Municipal Overview', 'text' => 'Monitor tourist arrivals, reporting status and tourism activity across your municipality or city here.'],
-            ['target' => 'nav-directory', 'icon' => 'ti-building-store', 'title' => 'Step 1: Manage Local Listings', 'text' => 'Click Tourism Directory, then Establishments or Destinations, to keep listings in your municipality accurate and submit them to the Provincial Tourism Office for review.'],
+            ['target' => 'nav-directory', 'icon' => 'ti-building-store', 'title' => 'Step 1: Manage Local Listings', 'text' => 'Click Tourism Directory, then Establishments or Attractions, to keep listings in your municipality accurate and submit them to the Provincial Tourism Office for review.'],
             ['target' => 'nav-users', 'icon' => 'ti-users-group', 'title' => 'Step 2: Establishment Accounts', 'text' => 'Click Accounts to create logins for establishments in your municipality and see who has an account.'],
             ['target' => 'nav-reports.monthly', 'icon' => 'ti-clipboard-check', 'title' => 'Step 3: Review Establishment Submissions', 'text' => 'Click Establishment Submissions to review what establishments submitted, return reports that need correction, then consolidate and submit the municipal report to the PTO.'],
             ['target' => 'profile-menu', 'icon' => 'ti-user-circle', 'title' => 'Account and Guide', 'text' => 'Open your account menu anytime to visit Help & Support or replay this User Guide.'],
         ],
-        default => [
-            ['target' => 'dashboard-overview', 'icon' => 'ti-layout-dashboard', 'title' => 'Your Property Overview', 'text' => 'Check your recent tourist arrivals, guest feedback and activity here before recording new entries.'],
-            ['target' => 'nav-arrivals', 'icon' => 'ti-send', 'title' => 'Step 1: Record Tourist Arrivals', 'text' => 'Click Arrival Management, then Record Arrival, to log arrivals and where guests come from. Arrival Records lists everything you have saved.'],
-            ['target' => 'nav-establishment.profile', 'icon' => 'ti-info-circle', 'title' => 'Step 2: Keep Your Details Updated', 'text' => 'Click Establishment Profile to update your contact details, operating information and photos so the public directory stays accurate.'],
-            ['target' => 'nav-reports.monthly', 'icon' => 'ti-calendar-event', 'title' => 'Step 3: Submit Your Monthly Report', 'text' => 'At month-end, click Monthly Reports to review your recorded figures and submit the report to your LGU Tourism Office.'],
-            ['target' => 'profile-menu', 'icon' => 'ti-user-circle', 'title' => 'Need Help Later?', 'text' => 'Open your account menu anytime to visit Help & Support or replay this User Guide.'],
-        ],
+        default => [],
     };
+
+    // Summary comment: an establishment account only gets the steps for pages
+    // its sidebar really has (DashboardNavigation::_establishmentSections()):
+    // arrival and monthly-report steps only when its type records arrivals,
+    // and a destination's account has Photos instead of Establishment Profile.
+    if ($arrSteps === []) {
+        $objListing = $user->establishment;
+        $blnRecordsArrivals = $objListing?->requiresArrivalRecords() ?? false;
+        $blnIsDestination = $objListing?->lst_category === 'destinations';
+
+        $arrMiddleSteps = array_values(array_filter([
+            $blnRecordsArrivals ? ['target' => 'nav-arrivals', 'icon' => 'ti-send', 'title' => 'Record Tourist Arrivals', 'text' => 'Click Arrival Management, then Record Arrival, to log arrivals and where guests come from. Arrival Records lists everything you have saved.'] : null,
+            $blnIsDestination
+                ? ['target' => 'nav-establishment.photos', 'icon' => 'ti-photo', 'title' => 'Add Photos', 'text' => 'Click Photos to send photos of your destination to your LGU Tourism Office for approval before they appear in the public directory.']
+                : ['target' => 'nav-establishment.profile', 'icon' => 'ti-info-circle', 'title' => 'Keep Your Details Updated', 'text' => 'Click Establishment Profile to update your contact details, operating information and photos so the public directory stays accurate.'],
+            $blnRecordsArrivals ? ['target' => 'nav-reports.monthly', 'icon' => 'ti-calendar-event', 'title' => 'Submit Your Monthly Report', 'text' => 'At month-end, click Monthly Reports to review your recorded figures and submit the report to your LGU Tourism Office.'] : null,
+        ]));
+
+        $intStepNumber = 0;
+        $arrSteps[] = ['target' => 'dashboard-overview', 'icon' => 'ti-layout-dashboard', 'title' => 'Your Property Overview', 'text' => $blnRecordsArrivals
+            ? 'Check your recent tourist arrivals, guest feedback and activity here before recording new entries.'
+            : 'Check your guest feedback and recent activity here.'];
+
+        foreach ($arrMiddleSteps as $arrStep) {
+            $intStepNumber++;
+            $arrStep['title'] = 'Step '.$intStepNumber.': '.$arrStep['title'];
+            $arrSteps[] = $arrStep;
+        } // end foreach middle step
+
+        $arrSteps[] = ['target' => 'profile-menu', 'icon' => 'ti-user-circle', 'title' => 'Need Help Later?', 'text' => 'Open your account menu anytime to visit Help & Support or replay this User Guide.'];
+    }
 
     $strContact = match (true) {
         $user->isPto() => 'the iTOUR system administrators',

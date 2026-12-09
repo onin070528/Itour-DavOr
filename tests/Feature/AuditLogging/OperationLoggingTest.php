@@ -21,6 +21,30 @@ function makePtoForOperationLogs(): User
     return User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
 }
 
+/**
+ * The PTO Tourism Directory form payload for Aliwagwag Falls, including the
+ * contact fields the form requires (95ffdbd), with $arrOverrides applied.
+ *
+ * @param  array<string, mixed>  $arrOverrides
+ * @return array<string, mixed>
+ */
+function operationLogDirectoryPayload(Category $objCategory, array $arrOverrides = []): array
+{
+    return array_merge([
+        'name' => 'Aliwagwag Falls',
+        'cat_id' => $objCategory->cat_id,
+        'barangay' => 'Aliwagwag',
+        'municipality' => 'Cateel',
+        'owner_name' => 'Cateel Tourism Office',
+        'description' => 'A tiered waterfall in Cateel.',
+        'contact_office' => 'Cateel Tourism Office',
+        'contact_phone' => '09985987121',
+        'email' => 'tourism@cateel.example.test',
+        'opening_time' => '08:00',
+        'closing_time' => '17:00',
+    ], $arrOverrides);
+}
+
 function destinationsCategoryFixture(): Category
 {
     return Category::query()->firstOrCreate(
@@ -34,12 +58,7 @@ test('PTO creating a destination records a create operation log with the resolve
     $category = destinationsCategoryFixture();
     $pto = makePtoForOperationLogs();
 
-    test()->actingAs($pto)->post(route('pto.directory.store'), [
-        'name' => 'Aliwagwag Falls',
-        'cat_id' => $category->cat_id,
-        'barangay' => 'Aliwagwag',
-        'municipality' => 'Cateel',
-    ])->assertSessionHasNoErrors();
+    test()->actingAs($pto)->post(route('pto.directory.store'), operationLogDirectoryPayload($category))->assertSessionHasNoErrors();
 
     $listing = Listing::query()->where('lst_name', 'Aliwagwag Falls')->first();
     $log = OperationLog::where('opl_entity_type', 'destination')->where('opl_entity_id', $listing->lst_id)->where('opl_action', 'create')->first();
@@ -56,20 +75,12 @@ test('PTO updating a destination records an update operation log with only the c
     $category = destinationsCategoryFixture();
     $pto = makePtoForOperationLogs();
 
-    test()->actingAs($pto)->post(route('pto.directory.store'), [
-        'name' => 'Aliwagwag Falls',
-        'cat_id' => $category->cat_id,
-        'barangay' => 'Aliwagwag',
-        'municipality' => 'Cateel',
-    ]);
+    test()->actingAs($pto)->post(route('pto.directory.store'), operationLogDirectoryPayload($category))->assertSessionHasNoErrors();
     $listing = Listing::query()->where('lst_name', 'Aliwagwag Falls')->first();
 
-    test()->actingAs($pto)->put(route('pto.directory.update', $listing), [
-        'name' => 'Aliwagwag Falls',
-        'cat_id' => $category->cat_id,
+    test()->actingAs($pto)->put(route('pto.directory.update', $listing), operationLogDirectoryPayload($category, [
         'barangay' => 'New Barangay',
-        'municipality' => 'Cateel',
-    ])->assertSessionHasNoErrors();
+    ]))->assertSessionHasNoErrors();
 
     $log = OperationLog::where('opl_entity_type', 'destination')->where('opl_entity_id', $listing->lst_id)->where('opl_action', 'update')->first();
     expect($log)->not->toBeNull();
@@ -82,12 +93,7 @@ test('suspending a destination records an update operation log with the required
     $category = destinationsCategoryFixture();
     $pto = makePtoForOperationLogs();
 
-    test()->actingAs($pto)->post(route('pto.directory.store'), [
-        'name' => 'Aliwagwag Falls',
-        'cat_id' => $category->cat_id,
-        'barangay' => 'Aliwagwag',
-        'municipality' => 'Cateel',
-    ]);
+    test()->actingAs($pto)->post(route('pto.directory.store'), operationLogDirectoryPayload($category))->assertSessionHasNoErrors();
     $listing = Listing::query()->where('lst_name', 'Aliwagwag Falls')->first();
 
     test()->actingAs($pto)->put(route('pto.directory.updateStatus', $listing), [

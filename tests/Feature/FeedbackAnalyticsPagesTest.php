@@ -271,9 +271,13 @@ test('dashboards show real feedback numbers for the user\'s own scope', function
 });
 
 test('public pages never show analytics or internal classifications', function () {
-    $this->get(route('listings.show', $this->objMatiInn))
-        ->assertOk()
-        ->assertDontSee('Mati inn feedback text')
-        ->assertDontSee('Cleanliness')
-        ->assertDontSee('Sentiment');
+    $strHtml = $this->get(route('listings.show', $this->objMatiInn))->assertOk()->getContent();
+    // The inline feedback form asks tourists to rate "Cleanliness" (a form
+    // question, not a classification): leave that group out of the check.
+    $strOutsideForm = preg_replace('#<details data-feedback-group="aspects".*?</details>#s', '', $strHtml);
+
+    expect($strOutsideForm)->not->toContain('Mati inn feedback text')
+        ->not->toContain('Cleanliness')
+        ->not->toContain('Sentiment')
+        ->and($strHtml)->not->toContain((string) config('tourist_feedback.issue_categories.Cleanliness'));
 });

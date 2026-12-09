@@ -11,7 +11,12 @@
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
 
+import { fetchWithTimeout } from './fetch_timeout';
+
 const STORAGE_KEY = 'itour_weather_location';
+
+/** A slow /weather answer removes the chip instead of leaving its skeleton showing. */
+const WEATHER_TIMEOUT_MS = 10000;
 
 /**
  * Reads the remembered municipality key; blocked storage just means "none".
@@ -227,7 +232,7 @@ export function initWeatherChip() {
     // Loads the batch once; any failure or empty result removes the chip.
     const load = async () => {
         try {
-            const objResponse = await fetch(objRoot.dataset.weatherUrl, { headers: { Accept: 'application/json' } });
+            const objResponse = await fetchWithTimeout(objRoot.dataset.weatherUrl, { headers: { Accept: 'application/json' } }, WEATHER_TIMEOUT_MS);
 
             if (!objResponse.ok) {
                 removeChip();

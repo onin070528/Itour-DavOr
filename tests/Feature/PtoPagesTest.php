@@ -56,9 +56,22 @@ test('other PTO pages still show the role/page breadcrumb', function (string $ro
         ->assertOk()
         ->assertSee('PTO Administrator <span class="mx-1 text-sand-300">/</span>', false);
 })->with([
-    'pto.dashboard',
     'pto.directory.index',
 ]);
+
+// The dashboard names its section itself (pto/dashboard.blade.php, 4afb20e)
+// instead of the default role label.
+test('the PTO dashboard shows its own "Provincial Tourism Admin / Dashboard" breadcrumb', function () {
+    $user = User::factory()->create([
+        'usr_role' => UserRole::PtoAdministrator,
+        'usr_organization_name' => 'Provincial Tourism Office',
+        'usr_organization_subtitle' => 'Province of Davao Oriental',
+    ]);
+
+    $this->actingAs($user)->get(route('pto.dashboard'))
+        ->assertOk()
+        ->assertSee('Provincial Tourism Admin <span class="mx-1 text-sand-300">/</span> <span class="font-semibold text-sand-900">Dashboard</span>', false);
+});
 
 test('the old Photo Approvals URL redirects to the Photos page\'s approval tab', function () {
     $user = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);

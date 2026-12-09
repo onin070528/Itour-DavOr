@@ -170,7 +170,7 @@ test('forged status, municipality, managing-level, and audit fields are ignored'
         'lst_uuid' => (string) Str::uuid(), 'lst_slug' => 'forged-slug',
     ];
 
-    $this->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Forged Falls', 'barangay' => 'Dahican', ...$arrForged])->assertSessionHasNoErrors();
+    $this->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Forged Falls', 'barangay' => 'Brgy. Dahican', ...$arrForged])->assertSessionHasNoErrors();
     $objCreated = Listing::query()->where('lst_name', 'Forged Falls')->firstOrFail();
 
     expect($objCreated->lst_status)->toBe('DRAFT');
@@ -179,7 +179,7 @@ test('forged status, municipality, managing-level, and audit fields are ignored'
     expect($objCreated->lst_created_by)->toBe($objLgu->usr_id);
     expect($objCreated->lst_slug)->not->toBe('forged-slug');
 
-    $this->actingAs($objLgu)->put(route('lgu.directory.attractions.update', $objCreated), ['name' => 'Forged Falls', 'barangay' => 'Dahican', ...$arrForged])->assertSessionHasNoErrors();
+    $this->actingAs($objLgu)->put(route('lgu.directory.attractions.update', $objCreated), ['name' => 'Forged Falls', 'barangay' => 'Brgy. Dahican', ...$arrForged])->assertSessionHasNoErrors();
     $objUpdated = $objCreated->fresh();
 
     expect($objUpdated->only(['lst_status', 'mun_id', 'lst_slug', 'lst_uuid']))->toBe($objCreated->only(['lst_status', 'mun_id', 'lst_slug', 'lst_uuid']));
@@ -187,10 +187,14 @@ test('forged status, municipality, managing-level, and audit fields are ignored'
     expect($objUpdated->lst_updated_by)->toBe($objLgu->usr_id);
 
     // Summary comment: the PTO create action ignores a forged status too — new records are always Draft.
+    // The contact fields are the ones the PTO form requires (Pto\DirectoryController, since 2026-12-02).
     $objPto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
     $this->actingAs($objPto)->post(route('pto.directory.store'), [
         'name' => 'Forged PTO Falls', 'cat_id' => Category::query()->where('cat_name', 'Tourist Destinations')->value('cat_id'),
         'barangay' => 'Poblacion', 'municipality' => 'City of Mati', 'lst_status' => 'Active', 'status' => 'Active',
+        'owner_name' => 'Provincial Tourism Office', 'description' => 'A waterfall managed by the province.',
+        'contact_office' => 'Provincial Tourism Office', 'contact_phone' => '09985987121', 'email' => 'pto@example.com',
+        'opening_time' => '08:00', 'closing_time' => '17:00',
     ])->assertSessionHasNoErrors();
     expect(Listing::query()->where('lst_name', 'Forged PTO Falls')->value('lst_status'))->toBe('DRAFT');
 });
@@ -230,6 +234,7 @@ test('public pages and their JSON carry no internal ids, UUIDs, owners, or workf
 
     $arrPages = [
         route('home'),
+        route('nearby'),
         route('explore'),
         route('explore', ['view' => 'table']),
         route('explore', ['view' => 'map']),
@@ -252,8 +257,9 @@ test('public pages and their JSON carry no internal ids, UUIDs, owners, or workf
             ->not->toContain('FOR_PTO_REVIEW');
     } // end foreach public page
 
-    // Summary comment: the landing modal JSON is an explicit allow-list.
-    preg_match('#id="listing-details-data">(.*?)</script>#s', $this->get(route('home'))->getContent(), $arrMatch);
+    // Summary comment: the "View Details" modal JSON is an explicit allow-list. The modal
+    // left the landing page with the Things to do section (2026-12-08); the Nearby page renders it now.
+    preg_match('#id="listing-details-data">(.*?)</script>#s', $this->get(route('nearby'))->getContent(), $arrMatch);
     $arrModal = json_decode($arrMatch[1], true)[$objDestination->lst_slug];
     expect(array_keys($arrModal))->toBe(['id', 'name', 'category', 'municipality', 'barangay', 'lat', 'lng', 'description', 'rating', 'tags', 'displayImageUrl', 'categoryIcon', 'contactOffice', 'contactPhone', 'hours', 'href', 'email', 'website', 'categoryLabel']);
 });

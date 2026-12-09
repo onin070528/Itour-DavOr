@@ -12,10 +12,13 @@ namespace Database\Seeders;
 
 use App\Models\MunicipalReport;
 use App\Models\User;
+use Database\Seeders\Concerns\RefusesProduction;
 use Illuminate\Database\Seeder;
 
 class MunicipalReportSeeder extends Seeder
 {
+    use RefusesProduction;
+
     /**
      * Seeds a handful of municipal reports, submitted by the LGU accounts
      * UserSeeder already creates, in a mix of statuses so the PTO's
@@ -23,9 +26,17 @@ class MunicipalReportSeeder extends Seeder
      * There is no LGU submission UI yet (out of scope — see
      * Pto\MunicipalReportsController's doc comment), so this seeder is
      * currently the only way these rows come to exist.
+     *
+     * Create-only and never in production: a report that already exists
+     * for the same municipality and period (demo or real) is left exactly
+     * as it is.
      */
     public function run(): void
     {
+        if ($this->isRefusedInProduction('demo municipal reports')) {
+            return;
+        }
+
         $objPto = User::query()->where('usr_email', 'ebautista@davaooriental.gov.ph')->first();
 
         $arrRows = [
@@ -43,9 +54,24 @@ class MunicipalReportSeeder extends Seeder
                 continue;
             }
 
-            MunicipalReport::query()->updateOrCreate(
-                ['mrp_municipality' => $objMunicipality, 'mrp_period_start' => $periodStart, 'mrp_period_end' => $periodEnd],
+            // Compared by date, not by string: a date column may come back
+            // with a time part, and a string match would then miss the
+            // existing report and add a duplicate.
+            $blnReportExists = MunicipalReport::query()
+                ->where('mrp_municipality', $objMunicipality)
+                ->whereDate('mrp_period_start', $periodStart)
+                ->whereDate('mrp_period_end', $periodEnd)
+                ->exists();
+
+            if ($blnReportExists) {
+                continue;
+            }
+
+            MunicipalReport::query()->create(
                 [
+                    'mrp_municipality' => $objMunicipality,
+                    'mrp_period_start' => $periodStart,
+                    'mrp_period_end' => $periodEnd,
                     'mrp_submitted_by' => $objSubmitter->usr_id,
                     'mrp_total_arrivals' => $totalArrivals,
                     'mrp_status' => $status,

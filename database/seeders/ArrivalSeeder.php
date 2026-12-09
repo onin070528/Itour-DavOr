@@ -12,20 +12,24 @@ namespace Database\Seeders;
 
 use App\Models\Listing;
 use App\Support\EstablishmentMockData;
+use Database\Seeders\Concerns\RefusesProduction;
 use Illuminate\Database\Seeder;
 
 class ArrivalSeeder extends Seeder
 {
+    use RefusesProduction;
+
     /**
      * Moves Botanika Nature Resort's demo front-desk arrivals — the only
      * establishment App\Support\EstablishmentMockData::seedArrivals() has
      * rows for — into the real `tbl_arrivals` table (source: staff), verbatim.
+     *
+     * Create-only and never in production: once the listing has any
+     * front-desk (staff) arrival, nothing is deleted, replaced, or added.
      */
     public function run(): void
     {
-        if (app()->environment('production')) {
-            $this->command?->warn('ArrivalSeeder: skipped — refusing to seed demo arrivals in production.');
-
+        if ($this->isRefusedInProduction('demo arrivals')) {
             return;
         }
 
@@ -35,7 +39,11 @@ class ArrivalSeeder extends Seeder
             return;
         }
 
-        $objListing->arrivals()->where('arr_source', 'staff')->delete();
+        $blnHasStaffArrivals = $objListing->arrivals()->where('arr_source', 'staff')->exists();
+
+        if ($blnHasStaffArrivals) {
+            return;
+        }
 
         $objListing->arrivals()->forceCreateMany(
             collect(EstablishmentMockData::seedArrivals($objListing->lst_name))->map(fn (array $arrRow) => [

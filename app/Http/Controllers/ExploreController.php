@@ -13,6 +13,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\FindNearMeRequest;
+use App\Models\Activity;
+use App\Models\Announcement;
 use App\Models\Listing;
 use App\Services\NearbySearchService;
 use App\Support\TourismCatalog;
@@ -39,12 +41,15 @@ class ExploreController extends Controller
      * at a time (config 'tourism_directory.results_per_page'). The `q`,
      * `municipality`, and `category` query parameters keep working for the
      * existing hero search, quick pills, and municipality chips; `type`
-     * filters destinations by their configured destination type. Unknown
-     * values are ignored rather than rejected, since this is a public page.
+     * filters destinations by their configured destination type; `activity`
+     * (a published activity's slug, from the landing "Things to do" tiles)
+     * keeps listings that have any of that activity's tags. Unknown values
+     * are ignored rather than rejected, since this is a public page.
      */
     public function index(Request $objRequest): View
     {
-        $arrFilters = $this->_publicFilters($objRequest);
+        $objActivity = $this->_publishedActivity($objRequest);
+        $arrFilters = [...$this->_publicFilters($objRequest), 'activity' => $objActivity?->act_slug ?? ''];
 
         $objListings = Listing::query()
             ->publiclyVisible()
@@ -53,6 +58,7 @@ class ExploreController extends Controller
             ->when($arrFilters['municipality'] !== '', fn ($objQuery) => $objQuery->where('lst_municipality', $arrFilters['municipality']))
             ->when($arrFilters['category'] !== '', fn ($objQuery) => $objQuery->where('lst_category', $arrFilters['category']))
             ->when($arrFilters['type'] !== '', fn ($objQuery) => $objQuery->where('lst_category', 'destinations')->where('lst_type', $arrFilters['type']))
+            ->when($objActivity !== null, fn ($objQuery) => $objQuery->matchingActivity($objActivity))
             ->orderBy('lst_name')
             ->orderBy('lst_id')
             ->paginate((int) config('tourism_directory.results_per_page'))
@@ -70,6 +76,8 @@ class ExploreController extends Controller
             'categories' => TourismCatalog::exploreCategories(),
             'municipalities' => TourismCatalog::municipalities(),
             'destinationTypes' => config('tourism_directory.destination_types'),
+            'activity' => $objActivity,
+            'waterAdvisory' => $objActivity?->act_water_based ? Announcement::activeWaterAdvisory() : null,
         ]);
     }
 
@@ -144,6 +152,29 @@ class ExploreController extends Controller
             'type' => $fnPick('type', config('tourism_directory.destination_types')),
             'view' => $strView !== '' ? $strView : 'grid',
         ];
+    }
+
+    /**
+     * The published activity named by `?activity=`, or null for a missing,
+     * unknown, or unpublished slug (the filter is then ignored, no error).
+     * A failed lookup also means "no filter".
+     */
+    private function _publishedActivity(Request $objRequest): ?Activity
+    {
+        $mixSlug = $objRequest->query('activity');
+        $blnIsSlug = is_string($mixSlug) && $mixSlug !== '' && strlen($mixSlug) <= 255;
+
+        if (! $blnIsSlug) {
+            return null;
+        }
+
+        try {
+            return Activity::query()->published()->where('act_slug', $mixSlug)->first();
+        } catch (\Throwable $errQuery) {
+            report($errQuery);
+
+            return null;
+        }
     }
 
     /**

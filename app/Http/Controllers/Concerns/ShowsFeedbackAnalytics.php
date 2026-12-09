@@ -59,14 +59,16 @@ trait ShowsFeedbackAnalytics
 
     /**
      * One listing's report and its entries. The caller must already have
-     * authorized the listing (ListingPolicy::viewFeedback()).
+     * authorized the listing (ListingPolicy::viewFeedback()). Uses the
+     * listing's full history, so an Archived listing's report still shows
+     * its feedback.
      *
      * @return array<string, mixed>
      */
     protected function feedbackListingData(Request $objRequest, FeedbackAnalyticsService $objAnalytics, Listing $objListing): array
     {
         $arrFilters = $this->_feedbackFilters($objRequest, $objAnalytics);
-        $objQuery = $objAnalytics->filtered($objAnalytics->scopedQuery($objRequest->user()), $arrFilters['period'], 'all', $objListing);
+        $objQuery = $objAnalytics->filtered($objAnalytics->listingHistoryQuery($objRequest->user()), $arrFilters['period'], 'all', $objListing);
 
         return array_merge($arrFilters, [
             'listing' => $objListing,

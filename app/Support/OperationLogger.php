@@ -32,6 +32,17 @@ class OperationLogger
     }
 
     /**
+     * A hard delete. $arrOldValues is the full row as it was, so the
+     * deleted record can still be read from the log.
+     *
+     * @param  array<string, mixed>  $arrOldValues  Safe field values of the deleted row.
+     */
+    public static function deleted(User $objUser, string $strEntityType, int $intEntityId, ?int $intMunicipalityId, ?int $intEstablishmentId, array $arrOldValues): void
+    {
+        self::write('delete', $objUser, $strEntityType, $intEntityId, $intMunicipalityId, $intEstablishmentId, $arrOldValues ?: null, null, null);
+    }
+
+    /**
      * $strReason is optional — most updates (e.g. editing a destination) don't
      * need one, but a correction to an already-submitted/verified report
      * does, so callers that have one (LGU correcting a MonthlyArrivalReport
@@ -192,6 +203,7 @@ class OperationLogger
     {
         self::write('export_report', $objUser, $strEntityType, null, $intMunicipalityId, null, null, $arrDetails ?: null, null);
     }
+
 
     /**
      * Diffs $objModel's actually-changed attributes (Eloquent's dirty-tracking,

@@ -225,7 +225,9 @@ class NearbySearchService
     /**
      * The public, safe shape of one nearby result: no internal id, owner,
      * QR uuid, status, or workflow field. Expects a listing returned by this
-     * service (it carries `distance_km`).
+     * service (it carries `distance_km`). `imageUrl` is the cover photo's
+     * small copy when it has one (results show it as a small square),
+     * otherwise the full cover photo.
      *
      * @return array{type: string, slug: string, name: string, category: string, subtype: ?string, municipality: string, barangay: ?string, latitude: float, longitude: float, distanceMeters: int, distanceLabel: string, imageUrl: ?string, url: string}
      */
@@ -245,7 +247,7 @@ class NearbySearchService
             'longitude' => (float) $objListing->lst_lng,
             'distanceMeters' => (int) round($fltDistanceKm * 1000),
             'distanceLabel' => $this->formatDistance($fltDistanceKm),
-            'imageUrl' => $objListing->publicCoverImageUrl(),
+            'imageUrl' => $objListing->publicCoverThumbnailUrl() ?? $objListing->publicCoverImageUrl(),
             'url' => route('listings.show', $objListing->lst_slug),
         ];
     }

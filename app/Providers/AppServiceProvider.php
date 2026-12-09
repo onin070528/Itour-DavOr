@@ -123,17 +123,24 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // Public tourist feedback (Objective 4) — no account, so keyed by IP.
-        // The hourly limit counts only completed submissions (the redirect
-        // to the thank-you page), so a tourist correcting a typo is never
-        // blocked; the per-minute limit caps every attempt. Both expire on
-        // their own — an IP is never blocked for good (shared Wi-Fi).
+        // The hourly limit counts only accepted submissions — the redirect
+        // to the thank-you page (standalone form) or the 2xx JSON answer
+        // (the same form sent by script, inline or standalone) — so a
+        // tourist correcting a typo is never blocked; validation errors
+        // (302 back / 422) and throttled requests (429) are not counted.
+        // The per-minute limit caps every attempt. Both expire on their
+        // own — an IP is never blocked for good (shared Wi-Fi).
         RateLimiter::for('tourist-feedback', function (Request $objRequest) {
             $strThankYouUrl = route('feedback.thankYou');
 
             return [
                 Limit::perHour((int) config('tourist_feedback.submissions_per_hour'))
                     ->by('submitted|'.$objRequest->ip())
-                    ->after(fn ($objResponse) => $objResponse instanceof RedirectResponse && $objResponse->getTargetUrl() === $strThankYouUrl),
+                    ->after(function ($objResponse) use ($strThankYouUrl) {
+                        $blnIsThankYouRedirect = $objResponse instanceof RedirectResponse && $objResponse->getTargetUrl() === $strThankYouUrl;
+
+                        return $blnIsThankYouRedirect || $objResponse->isSuccessful();
+                    }),
                 Limit::perMinute(20)->by('attempts|'.$objRequest->ip()),
             ];
         });

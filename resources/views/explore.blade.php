@@ -13,7 +13,7 @@
         fn ($mixValue, $strKey) => $mixValue !== '' && $mixValue !== null && ! ($strKey === 'view' && $mixValue === 'grid'),
         ARRAY_FILTER_USE_BOTH,
     ));
-    $blnHasFilters = $filters['q'] !== '' || $filters['municipality'] !== '' || $filters['category'] !== '' || $filters['type'] !== '';
+    $blnHasFilters = $filters['q'] !== '' || $filters['municipality'] !== '' || $filters['category'] !== '' || $filters['type'] !== '' || $filters['activity'] !== '';
     $strActiveCategoryLabel = $filters['category'] !== '' ? \App\Support\TourismCatalog::categoryLabel($filters['category']) : null;
     $strChipBase = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors hover:border-primary-300';
     $strRowBase = 'block w-full rounded-sm border-l-2 px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-sand-50';
@@ -83,6 +83,9 @@
                     @if ($filters['view'] !== 'grid')
                         <input type="hidden" name="view" value="{{ $filters['view'] }}">
                     @endif
+                    @if ($filters['activity'] !== '')
+                        <input type="hidden" name="activity" value="{{ $filters['activity'] }}">
+                    @endif
 
                     <div class="flex flex-1 items-center gap-2 rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5">
                         <i class="ti ti-search text-sand-500" aria-hidden="true"></i>
@@ -118,6 +121,28 @@
                         Search
                     </button>
                 </form>
+
+                {{-- Active activity filter (from a landing "Things to do" tile): a removable chip. --}}
+                @if ($activity)
+                    <div class="mt-4 flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-semibold text-sand-600">Activity:</span>
+                        <a href="{{ $fnExploreUrl(['activity' => '', 'page' => '']) }}" data-activity-chip="{{ $activity->act_slug }}"
+                            aria-label="Remove the activity filter: {{ $activity->act_name }}"
+                            class="{{ $strChipBase }} border-primary-300 bg-primary-100 text-primary-700">
+                            <i class="ti ti-compass" aria-hidden="true"></i>
+                            {{ $activity->act_name }}
+                            <i class="ti ti-x" aria-hidden="true"></i>
+                        </a>
+                    </div>
+                @endif
+
+                {{-- Water-based activity during an active water advisory (Announcement::activeWaterAdvisory()). --}}
+                @if ($waterAdvisory)
+                    <div role="note" data-activity-advisory class="mt-4 flex items-start gap-2 rounded-md border border-warning/40 bg-warning-bg px-4 py-3 text-sm text-warning-strong">
+                        <i class="ti ti-alert-triangle mt-0.5 shrink-0" aria-hidden="true"></i>
+                        <p><span class="font-semibold">Advisory:</span> {{ $waterAdvisory->bannerText() }}</p>
+                    </div>
+                @endif
 
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
                     @if ($blnHasFilters)
@@ -180,7 +205,7 @@
                                     @foreach ($entries as $entry)
                                         <tr class="hover:bg-sand-50">
                                             <td class="flex items-center gap-3 px-4 py-3">
-                                                <span class="relative h-11 w-11 shrink-0 overflow-hidden rounded-sm bg-sand-200"><x-listing-photo :listing="$entry" class="h-full w-full object-cover" /></span>
+                                                <span class="relative h-11 w-11 shrink-0 overflow-hidden rounded-sm bg-sand-200"><x-listing-photo :listing="$entry" sizes="44px" class="h-full w-full object-cover" /></span>
                                                 <span class="flex flex-col items-start gap-1">
                                                     <span class="font-semibold text-sand-900">{{ $entry['name'] }}</span>
                                                     @if ($entry['isDotAccredited'])
@@ -221,6 +246,7 @@
                                         class="relative h-full w-full"
                                     ></div>
                                 </div>
+                                <x-map-loading />
                                 <x-map-fallback hint="Use the list below, or switch to the Grid or Table view." />
                             </div>
 

@@ -60,9 +60,14 @@ test('LGU registering an establishment creates it as DRAFT, not publicly visible
         'name' => 'New Resort',
         'cat_id' => $category->cat_id,
         'type' => 'Resort',
-        'barangay' => 'Dahican',
+        // One of the LGU's own barangays, plus the contact fields the form requires (95ffdbd).
+        'barangay' => 'Brgy. Dahican',
         'owner_name' => 'Juan Dela Cruz',
         'contact_phone' => '09171234567',
+        'contact_office' => 'Front Desk',
+        'email' => 'resort@example.test',
+        'opening_time' => '08:00',
+        'closing_time' => '17:00',
     ])->assertSessionHasNoErrors();
 
     $listing = Listing::query()->where('lst_name', 'New Resort')->sole();

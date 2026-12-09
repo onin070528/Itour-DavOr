@@ -7,6 +7,7 @@ import { initAdvisoryBanner } from './advisory_banner';
 import { ensureMapbox } from './mapbox_loader';
 import { initConnectionStatus } from './connection_status';
 import { initOfflineSnapshot, startOfflineSnapshot } from './offline_snapshot';
+import { fetchWithTimeout, isRequestTimeout } from './fetch_timeout';
 
 // Registers /sw.js (vite.config.js, VitePWA) so iTOUR can be installed and
 // can show offline.html when a page cannot be reached. It caches no iTOUR
@@ -27,7 +28,6 @@ document.addEventListener('DOMContentLoaded', () => {
     initFindNearMe();
     initNearbyMap();
     initListingDetailsModal();
-    initExperiencesExploreAll();
     initChatbot();
     initOriWidget();
     initWeatherChip();
@@ -97,6 +97,10 @@ function initHeroCarousel() {
                 finish(true);
             };
             const onError = () => {
+                // The portrait crop (a <picture> source) may be what failed:
+                // drop the sources so the img's own src or fallback is used.
+                slide.parentElement?.querySelectorAll('source').forEach((source) => source.remove());
+
                 if (slide.dataset.fallback && slide.getAttribute('src') !== slide.dataset.fallback) {
                     slide.src = slide.dataset.fallback;
                     return;
@@ -112,6 +116,11 @@ function initHeroCarousel() {
             slide.addEventListener('error', onError);
 
             if (!slide.getAttribute('src')) {
+                // A deferred slide's portrait source is switched on with its src.
+                slide.parentElement?.querySelectorAll('source[data-srcset]').forEach((source) => {
+                    source.srcset = source.dataset.srcset;
+                    source.removeAttribute('data-srcset');
+                });
                 slide.src = slide.dataset.src ?? slide.dataset.fallback;
             }
 
@@ -396,8 +405,23 @@ const MAP_MARKER_COLORS = {
 function showMapFallback(mapContainer) {
     const fallback = mapContainer.closest('[data-map-frame]')?.querySelector('[data-map-fallback]');
 
+    hideMapLoading(mapContainer);
+
     if (fallback) {
         fallback.hidden = false;
+    }
+}
+
+/**
+ * Hides the "Loading map…" placeholder inside the map's frame
+ * ([data-map-frame] > [data-map-loading]) once the map has loaded or the
+ * fallback message has replaced it.
+ */
+function hideMapLoading(mapContainer) {
+    const loading = mapContainer.closest('[data-map-frame]')?.querySelector('[data-map-loading]');
+
+    if (loading) {
+        loading.hidden = true;
     }
 }
 
@@ -405,12 +429,14 @@ function showMapFallback(mapContainer) {
  * Logs map errors; a failure before the map has loaded (for example a
  * rejected token or an unreachable style) also shows the fallback message.
  * Later tile errors are only logged, so a working map is never covered.
+ * The loading placeholder is hidden when the map has loaded.
  */
 function watchMapLoadFailure(map, mapContainer, logPrefix) {
     let isLoaded = false;
 
     map.on('load', () => {
         isLoaded = true;
+        hideMapLoading(mapContainer);
     });
     map.on('error', (event) => {
         console.error(`${logPrefix} map error:`, event?.error ?? event);
@@ -516,6 +542,7 @@ async function initExploreMap() {
     if (!canUseMapbox) {
         console.error('[explore-map] mapbox-gl unavailable, no public token, or no WebGL — using the illustrative map.');
         hideMapFocusButtons();
+        hideMapLoading(mapCanvas);
         renderIllustrativeMap();
         return;
     }
@@ -1143,7 +1170,7 @@ function initNearbyMap() {
                 limit: '1',
                 access_token: mapboxToken,
             });
-            const response = await fetch(`https://api.mapbox.com/search/geocode/v6/forward?${params}`);
+            const response = await fetchWithTimeout(`https://api.mapbox.com/search/geocode/v6/forward?${params}`);
 
             if (!response.ok) {
                 throw new Error('geocoding failed');
@@ -1160,7 +1187,9 @@ function initNearbyMap() {
             }
         } catch (error) {
             console.error('[nearby-map] place search failed:', error);
-            showNotice("Place search isn't available right now. Please try again, or use your location.");
+            showNotice(isRequestTimeout(error)
+                ? 'Place search is taking too long — your connection may be slow. Please try again, or use your location.'
+                : "Place search isn't available right now. Please try again, or use your location.");
         }
 
         setBusy(false);
@@ -1378,7 +1407,7 @@ function initChatbot() {
         appendMessage(text, 'user');
 
         try {
-            const response = await fetch(form.dataset.endpoint || '/chatbot', {
+            const response = await fetchWithTimeout(form.dataset.endpoint || '/chatbot', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: {
@@ -1401,8 +1430,10 @@ function initChatbot() {
             }
 
             appendMessage(data.reply, 'bot', data.links ?? []);
-        } catch {
-            appendMessage("Sorry, I couldn't answer that right now. Please try again, or use Explore to browse destinations.", 'bot');
+        } catch (error) {
+            appendMessage(isRequestTimeout(error)
+                ? 'This is taking longer than usual — your connection may be slow. Please try again in a moment.'
+                : "Sorry, I couldn't answer that right now. Please try again, or use Explore to browse destinations.", 'bot');
         } finally {
             isWaiting = false;
         }
@@ -1682,7 +1713,7 @@ function initListingDetailsModal() {
                 const url = 'https://api.mapbox.com/directions/v5/mapbox/driving/'
                     + `${origin.join(',')};${destination.join(',')}`
                     + `?geometries=geojson&overview=full&access_token=${encodeURIComponent(mapboxToken)}`;
-                const response = await fetch(url, { credentials: 'omit', cache: 'no-store' });
+                const response = await fetchWithTimeout(url, { credentials: 'omit', cache: 'no-store' });
                 const result = await response.json();
                 const route = result?.routes?.[0];
                 if (!response.ok || !route) throw new Error('no route');
@@ -1698,8 +1729,10 @@ function initListingDetailsModal() {
                 const km = (route.distance / 1000).toFixed(1);
                 const minutes = Math.max(1, Math.round(route.duration / 60));
                 setMapStatus(`By road: about ${km} km · ${minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`} (estimate, usual driving conditions).`);
-            } catch {
-                setMapStatus("Couldn't find a driving route from your location. The destination is still on the map.");
+            } catch (error) {
+                setMapStatus(isRequestTimeout(error)
+                    ? 'Getting the route is taking too long — your connection may be slow. The destination is still on the map.'
+                    : "Couldn't find a driving route from your location. The destination is still on the map.");
             }
         }, () => {
             setMapStatus('Location permission was not given, so no route is shown. The destination is still on the map.');
@@ -1749,47 +1782,5 @@ function initListingDetailsModal() {
     modal.addEventListener('close', () => {
         mapRequestId++;
         document.body.classList.remove('overflow-hidden');
-    });
-}
-
-/**
- * Landing page Signature Experiences "Explore all": reveals every other
- * Active listing (rendered hidden server-side) in place instead of leaving
- * the page, and toggles back to the curated six with "Show less". Without
- * JS the link still goes to /explore.
- */
-function initExperiencesExploreAll() {
-    const toggle = document.getElementById('experiences-explore-all');
-    const extraCards = Array.from(document.querySelectorAll('[data-more-experience]'));
-
-    if (!toggle || extraCards.length === 0) {
-        return;
-    }
-
-    const label = toggle.querySelector('[data-action-label]');
-    const icon = toggle.querySelector('[data-action-icon]');
-    let expanded = false;
-
-    toggle.setAttribute('role', 'button');
-    toggle.setAttribute('aria-expanded', 'false');
-
-    toggle.addEventListener('click', (event) => {
-        event.preventDefault();
-        expanded = !expanded;
-
-        extraCards.forEach((card) => {
-            card.hidden = !expanded;
-        });
-
-        toggle.setAttribute('aria-expanded', String(expanded));
-        label.textContent = expanded ? 'Show less' : 'Explore all';
-        icon.classList.toggle('ti-arrow-right', !expanded);
-        icon.classList.toggle('ti-arrow-up', expanded);
-
-        if (expanded) {
-            extraCards[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } else {
-            document.getElementById('destinations').scrollIntoView({ behavior: 'smooth' });
-        }
     });
 }

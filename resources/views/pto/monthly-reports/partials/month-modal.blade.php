@@ -146,7 +146,9 @@
                         <summary class="cursor-pointer text-xs font-semibold text-primary-700 hover:text-primary-900">
                             Show establishments ({{ $lgu['verifiedEstablishmentCount'] }} of {{ $lgu['establishments']->count() }} verified by the LGU)
                         </summary>
-                        <table class="mt-2 w-full border-collapse text-xs">
+                        {{-- Scrolls sideways instead of overflowing the modal on a narrow phone. --}}
+                        <div class="mt-2 overflow-x-auto">
+                        <table class="w-full border-collapse text-xs">
                             <tbody class="divide-y divide-sand-100">
                                 @foreach ($lgu['establishments'] as $establishment)
                                     <tr>
@@ -165,6 +167,7 @@
                                 @endforeach
                             </tbody>
                         </table>
+                        </div>
                     </details>
                 @endif
             </li>

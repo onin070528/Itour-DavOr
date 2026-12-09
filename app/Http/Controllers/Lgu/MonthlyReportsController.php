@@ -1234,8 +1234,25 @@ class MonthlyReportsController extends LguController
                 ->where('lst_category', '!=', 'destinations')
                 ->orWhereHas('monthlyArrivalReports'))
             ->with('categoryRecord')
+            ->withExists('monthlyArrivalReports')
             ->orderBy('lst_name')
-            ->get();
+            ->get()
+            ->reject(function (Listing $objListing): bool {
+                // Decision R5 (2026-12-08): hide only an establishment whose
+                // category is explicitly set to need no arrival records. A
+                // missing category is not a reason to hide it, and one that
+                // already has a report stays listed so the report still counts.
+                $blnCategoryNeedsNoRecords = $objListing->categoryRecord !== null
+                    && ! $objListing->categoryRecord->cat_is_qr_enabled
+                    && $objListing->lst_category !== 'destinations';
+                // Decision Q2 (2026-12-09): an Archived listing no longer
+                // reports, so it is listed only while it has a report.
+                $blnIsArchived = $objListing->lst_status === 'Archived';
+                $blnIsHiddenWithoutReports = $blnCategoryNeedsNoRecords || $blnIsArchived;
+
+                return $blnIsHiddenWithoutReports && ! $objListing->monthly_arrival_reports_exists;
+            })
+            ->values();
     } // end _establishments
 
     /**

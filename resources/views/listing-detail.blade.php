@@ -85,17 +85,35 @@
 
         {{-- Share Your Experience (Objective 4): only while this listing
              accepts new feedback (Listing::isAcceptingFeedback()) — never on
-             a staff preview of an unpublished record. Public slug only. --}}
+             a staff preview of an unpublished record. Public slug only.
+             The button is a real link to the standalone form; the script
+             (resources/js/tourist_feedback_form.js) opens the shared form
+             inline in #feedback-panel instead. scroll-mt clears the sticky
+             header (63px, 90px from lg). --}}
         @if ($listing->isAcceptingFeedback())
-            <section class="mt-8 flex flex-col gap-3 border-t border-sand-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 class="font-display text-lg font-bold text-sand-900">Been here?</h2>
-                    <p class="mt-1 text-sm text-sand-600">Share your experience to help improve tourism in Davao Oriental.</p>
+            <section id="feedback" class="mt-8 scroll-mt-[63px] border-t border-sand-200 pt-6 lg:scroll-mt-[90px]">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h2 class="font-display text-lg font-bold text-sand-900">Been here?</h2>
+                        <p class="mt-1 text-sm text-sand-600">Share your experience to help improve tourism in Davao Oriental.</p>
+                    </div>
+                    <a href="{{ route('feedback.create', ['listing' => $listing->lst_slug]) }}" data-feedback-toggle aria-controls="feedback-panel" class="btn-primary shrink-0 justify-center">
+                        <i class="ti ti-message-2" aria-hidden="true"></i>
+                        Share Your Experience
+                    </a>
                 </div>
-                <a href="{{ route('feedback.create', ['listing' => $listing->lst_slug]) }}" class="btn-primary shrink-0 justify-center">
-                    <i class="ti ti-message-2" aria-hidden="true"></i>
-                    Share Your Experience
-                </a>
+
+                <div id="feedback-panel" hidden class="mt-5 max-w-2xl">
+                    <div class="mb-3 flex items-center justify-between gap-3">
+                        <h3 data-feedback-heading tabindex="-1" class="font-display text-base font-bold text-sand-900 focus:outline-none">Share Your Experience</h3>
+                        <button type="button" data-feedback-close class="btn-secondary shrink-0 px-3 py-1.5 text-xs">
+                            <i class="ti ti-x" aria-hidden="true"></i>
+                            Close
+                        </button>
+                    </div>
+                    <p class="mb-3 text-sm text-sand-600">You can write in English, Bisaya, Tagalog, or any language.</p>
+                    <x-feedback-form mode="inline" :listing="$listing" />
+                </div>
             </section>
         @endif
 
@@ -132,6 +150,116 @@
                     @endforeach
                 </div>
             </div>
+        @endif
+
+        {{-- Location map (destinations with a valid stored location only — never a fabricated point). --}}
+        @if ($isDestination)
+            <section id="location" class="mt-8 scroll-mt-6 border-t border-sand-200 pt-6">
+                <div class="flex flex-wrap items-end justify-between gap-2">
+                    <h2 class="font-display text-lg font-bold text-sand-900">Location</h2>
+                    @if ($mapData)
+                        <x-map-legend :items="['reference' => 'This destination', 'destination' => 'Nearby destination', 'establishment' => 'Nearby tourism service']" />
+                    @endif
+                </div>
+
+                @if ($mapData)
+                    <div data-map-frame class="relative mt-3 h-72 overflow-hidden rounded-md border border-sand-200 bg-gradient-to-b from-primary-100 to-sand-100 sm:h-96">
+                        {{-- The wrapper owns the absolute positioning (mapbox-gl.css sets .mapboxgl-map { position: relative }). --}}
+                        <div class="absolute inset-0">
+                            <div
+                                id="listing-map"
+                                role="region"
+                                aria-label="Map of {{ $listing->lst_name }} and nearby tourism services"
+                                data-mapbox-token="{{ \App\Support\MapboxToken::browserToken() }}"
+                                class="relative h-full w-full"
+                            ></div>
+                        </div>
+                        <x-map-loading />
+                        <x-map-fallback hint="The address and the nearby list below still work." />
+                    </div>
+                    <script type="application/json" id="listing-map-data">@json($mapData)</script>
+                @else
+                    <p class="mt-3 rounded-md border border-sand-200 bg-sand-0 px-4 py-3 text-sm text-sand-600">
+                        <i class="ti ti-map-pin-off mr-1 text-sand-400" aria-hidden="true"></i>
+                        Map location not set yet. {{ $listing->lst_barangay }}, {{ $listing->lst_municipality }}.
+                    </p>
+                @endif
+            </section>
+        @endif
+
+        {{-- Nearby Tourism Services (destinations): grouped by category, nearest first, from NearbySearchService. --}}
+        @if ($isDestination)
+            <section id="nearby" class="mt-8 scroll-mt-6 border-t border-sand-200 pt-6">
+                <div class="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <h2 class="font-display text-lg font-bold text-sand-900">Nearby Tourism Services</h2>
+                        <p class="mt-1 text-xs text-sand-500">Within {{ (int) $nearbyRadiusKm }} km · straight-line distance, not road distance.</p>
+                    </div>
+                    @if ($hasLocation && $listing->isPubliclyVisible())
+                        <a href="{{ route('listings.nearby', $listing) }}" class="inline-flex items-center gap-1.5 rounded-sm border border-sand-300 bg-sand-0 px-3.5 py-2 text-sm font-semibold text-sand-800 hover:border-primary-300 hover:text-primary-700">
+                            <i class="ti ti-radar" aria-hidden="true"></i>
+                            Find Nearby
+                        </a>
+                    @endif
+                </div>
+
+                @if (! $hasLocation)
+                    <p class="mt-4 rounded-md border border-sand-200 bg-sand-0 px-4 py-3 text-sm text-sand-600">
+                        This destination's map location hasn't been set yet, so nearby services can't be shown.
+                        <a href="{{ route('explore') }}" class="font-semibold text-primary-700 hover:text-primary-900">Browse the full directory</a>.
+                    </p>
+                @elseif ($isNearbyUnavailable)
+                    <p class="mt-4 rounded-md border border-sand-200 bg-sand-0 px-4 py-3 text-sm text-sand-600">
+                        Nearby services can't be shown right now. Please try again later, or
+                        <a href="{{ route('explore') }}" class="font-semibold text-primary-700 hover:text-primary-900">browse the full directory</a>.
+                    </p>
+                @elseif ($nearbyGroups->isEmpty())
+                    <div class="mt-4 rounded-md border border-sand-200 bg-sand-0 px-4 py-4 text-sm text-sand-600">
+                        <p class="font-semibold text-sand-900">No tourism services were found within {{ (int) $nearbyRadiusKm }} km.</p>
+                        <p class="mt-1">
+                            @if ($listing->isPubliclyVisible())
+                                <a href="{{ route('listings.nearby', [$listing, 'radius' => 50]) }}" class="font-semibold text-primary-700 hover:text-primary-900">Search up to 50 km away</a>
+                                or
+                            @endif
+                            <a href="{{ route('explore') }}" class="font-semibold text-primary-700 hover:text-primary-900">browse the full directory</a>.
+                        </p>
+                    </div>
+                @else
+                    <div class="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2">
+                        @foreach ($nearbyGroups as $arrGroup)
+                            <section class="rounded-md border border-sand-200 bg-sand-0 p-4 shadow-sm">
+                                <h3 class="font-display text-base font-bold text-sand-900">{{ $arrGroup['label'] }}</h3>
+                                <ul class="mt-2 divide-y divide-sand-100">
+                                    @foreach ($arrGroup['items'] as $arrItem)
+                                        <li data-map-item="{{ $arrItem['slug'] }}" class="-mx-2 flex items-start justify-between gap-3 rounded-sm px-2 py-2.5 transition-colors">
+                                            <div class="min-w-0">
+                                                <a href="{{ $arrItem['url'] }}" class="font-semibold text-sand-900 hover:text-primary-700">{{ $arrItem['name'] }}</a>
+                                                <p class="text-xs text-sand-500">{{ $arrItem['subtype'] ?: $arrItem['category'] }} · {{ $arrItem['municipality'] }}</p>
+                                                @if ($mapData)
+                                                    <button type="button" data-map-focus="{{ $arrItem['slug'] }}" class="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-sand-600 hover:text-primary-700">
+                                                        <i class="ti ti-map-pin" aria-hidden="true"></i>
+                                                        Show on map
+                                                    </button>
+                                                @endif
+                                            </div>
+                                            <div class="shrink-0 text-right">
+                                                <p class="text-xs font-semibold text-sand-700">{{ $arrItem['distanceLabel'] }}</p>
+                                                <a href="{{ $arrItem['url'] }}" class="text-xs font-semibold text-primary-700 hover:text-primary-900">View Details</a>
+                                            </div>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                                @if ($arrGroup['categorySlug'] && $listing->isPubliclyVisible())
+                                    <a href="{{ route('listings.nearby', [$listing, 'category' => $arrGroup['categorySlug']]) }}" class="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:text-primary-900">
+                                        See all nearby
+                                        <i class="ti ti-arrow-right" aria-hidden="true"></i>
+                                    </a>
+                                @endif
+                            </section>
+                        @endforeach
+                    </div>
+                @endif
+            </section>
         @endif
     </div>
 </x-layouts.public>

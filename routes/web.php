@@ -41,6 +41,7 @@ use App\Http\Controllers\ListingDetailController;
 use App\Http\Controllers\NotificationsController;
 use App\Http\Controllers\OfflineDirectoryController;
 use App\Http\Controllers\PrivacyController;
+use App\Http\Controllers\Pto\ActivitiesController as PtoActivitiesController;
 use App\Http\Controllers\Pto\AnnouncementsController as PtoAnnouncementsController;
 use App\Http\Controllers\Pto\AuditLogsController as PtoAuditLogsController;
 use App\Http\Controllers\Pto\DashboardController as PtoDashboardController;
@@ -201,6 +202,16 @@ Route::middleware(['auth', 'role:pto_administrator'])->prefix('pto')->name('pto.
         Route::put('/{announcement}/publish', [PtoAnnouncementsController::class, 'togglePublish'])->name('togglePublish');
     });
 
+    // Landing page "Things to do" activities (PTO only).
+    Route::prefix('activities')->name('activities.')->group(function () {
+        Route::get('/', [PtoActivitiesController::class, 'index'])->name('index');
+        Route::get('/create', [PtoActivitiesController::class, 'create'])->name('create');
+        Route::post('/', [PtoActivitiesController::class, 'store'])->name('store');
+        Route::get('/{activity}/edit', [PtoActivitiesController::class, 'edit'])->name('edit');
+        Route::put('/{activity}', [PtoActivitiesController::class, 'update'])->name('update');
+        Route::delete('/{activity}', [PtoActivitiesController::class, 'destroy'])->name('destroy');
+    });
+
     Route::get('/users', [PtoUsersController::class, 'index'])->name('users');
     Route::get('/users/establishments', [PtoUsersController::class, 'availableEstablishments'])->name('users.availableEstablishments');
     Route::post('/users/resend-welcome-email', [PtoUsersController::class, 'resendWelcomeEmail'])->middleware('throttle:welcome-email-resend')->name('users.resendWelcomeEmail');
@@ -241,7 +252,8 @@ Route::middleware(['auth', 'role:lgu', 'lgu.municipality'])->prefix('lgu')->name
     Route::get('/', [LguDashboardController::class, 'index'])->name('dashboard');
 
     Route::prefix('directory')->name('directory.')->group(function () {
-        Route::get('/destinations', [LguDirectoryController::class, 'destinations'])->name('destinations');
+        // The old Destinations page: destinations are managed on the Attractions view (decision R3, 2026-12-08).
+        Route::get('/destinations', fn () => redirect()->route('lgu.directory.establishments', ['view' => 'attractions']))->name('destinations');
         Route::post('/destinations', [LguDirectoryController::class, 'storeDestination'])->name('destinations.store');
         Route::put('/destinations/{listing}', [LguDirectoryController::class, 'updateDestination'])->name('destinations.update');
         Route::patch('/destinations/{listing}/archive', [LguDirectoryController::class, 'archiveDestination'])->name('destinations.archive');

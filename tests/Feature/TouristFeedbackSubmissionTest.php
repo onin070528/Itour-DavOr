@@ -168,19 +168,20 @@ test('a listing slug in the URL preselects it; an ineligible one shows a notice 
         ->assertSee("That place isn't accepting feedback right now.", false);
 });
 
-test('eligible detail pages link to the form by slug; tour guides and staff previews do not', function () {
+test('eligible detail pages link to the form by slug and hold the inline form; tour guides and staff previews do not', function () {
     $objDestination = submissionListing('destination');
     $objEstablishment = submissionListing('establishment');
     $objTourGuide = submissionListing('establishment', 'PUBLISHED', ['category' => 'Travel & Tours', 'lst_type' => config('establishment_categories.tour_guide_type')]);
     $objDraft = submissionListing('destination', 'DRAFT');
     $strShareLink = fn (Listing $objListing) => 'href="'.e(route('feedback.create', ['listing' => $objListing->lst_slug])).'"';
+    $strInlineSlug = fn (Listing $objListing) => 'name="listing" value="'.$objListing->lst_slug.'"';
 
-    $this->get(route('listings.show', $objDestination))->assertOk()->assertSee('Share Your Experience')->assertSee($strShareLink($objDestination), false);
-    $this->get(route('listings.show', $objEstablishment))->assertOk()->assertSee($strShareLink($objEstablishment), false);
-    $this->get(route('listings.show', $objTourGuide))->assertOk()->assertDontSee('Share Your Experience');
+    $this->get(route('listings.show', $objDestination))->assertOk()->assertSee('Share Your Experience')->assertSee($strShareLink($objDestination), false)->assertSee($strInlineSlug($objDestination), false);
+    $this->get(route('listings.show', $objEstablishment))->assertOk()->assertSee($strShareLink($objEstablishment), false)->assertSee($strInlineSlug($objEstablishment), false);
+    $this->get(route('listings.show', $objTourGuide))->assertOk()->assertDontSee('Share Your Experience')->assertDontSee('data-feedback-form', false);
 
     $objPto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
-    $this->actingAs($objPto)->get(route('listings.show', $objDraft))->assertOk()->assertDontSee('Share Your Experience');
+    $this->actingAs($objPto)->get(route('listings.show', $objDraft))->assertOk()->assertDontSee('Share Your Experience')->assertDontSee('data-feedback-form', false);
 });
 
 test('a valid submission is stored with consent, processed after the response, and answered with a neutral thank-you', function () {

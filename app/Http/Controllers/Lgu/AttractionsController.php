@@ -16,6 +16,7 @@ use App\Models\EstablishmentImage;
 use App\Models\Listing;
 use App\Services\AttractionRecordService;
 use App\Services\EstablishmentImageUploader;
+use App\Support\TourismCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -35,7 +36,7 @@ class AttractionsController extends LguController
 
     public function create(Request $request): View
     {
-        return $this->renderLgu($request, 'lgu.directory.attractions.create', 'directory.establishments', 'Add Tourist Attraction');
+        return $this->renderLgu($request, 'lgu.directory.attractions.create', 'directory.establishments', 'Add Tourist Attraction', $this->_formOptions($request));
     }
 
     /**
@@ -113,7 +114,24 @@ class AttractionsController extends LguController
             'listing' => $listing,
             // A live attraction's held changes are what the LGU is editing.
             'formListing' => $listing->withPendingChanges(),
+            ...$this->_formOptions($request),
         ]);
+    }
+
+    /**
+     * The Add/Edit form's barangay list (the LGU's own municipality only)
+     * and its locked managing office. SaveAttractionRequest enforces both.
+     *
+     * @return array{barangays: array<int, string>, contactOffice: string}
+     */
+    private function _formOptions(Request $objRequest): array
+    {
+        $strMunicipality = (string) $objRequest->user()->usr_organization_subtitle;
+
+        return [
+            'barangays' => TourismCatalog::barangaysFor($strMunicipality),
+            'contactOffice' => TourismCatalog::tourismOfficeName($strMunicipality),
+        ];
     }
 
     /**

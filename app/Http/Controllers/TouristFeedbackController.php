@@ -16,6 +16,7 @@ use App\Http\Requests\StoreTouristFeedbackRequest;
 use App\Models\Category;
 use App\Models\Listing;
 use App\Services\FeedbackSubmissionService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -23,6 +24,9 @@ use Illuminate\View\View;
 
 class TouristFeedbackController extends Controller
 {
+    /** The one answer a script submission gets, whatever the outcome. */
+    public const THANK_YOU_MESSAGE = 'Thank you. Your feedback was sent to the tourism office.';
+
     /**
      * The feedback form. `?listing={slug}` preselects a listing (the
      * "Share Your Experience" button); an unknown or ineligible slug only
@@ -47,12 +51,20 @@ class TouristFeedbackController extends Controller
     }
 
     /**
-     * Stores the validated submission and always answers with the same
-     * thank-you page (stored, duplicate, or honeypot alike).
+     * Stores the validated submission and always gives the same answer
+     * (stored, duplicate, or honeypot alike): the thank-you page for a
+     * normal form post, or one fixed JSON message for the same form sent
+     * by script (resources/js/tourist_feedback_form.js), which shows it in
+     * place. Validation errors (422) and the rate limit (429) answer in
+     * JSON on their own for a script request.
      */
-    public function store(StoreTouristFeedbackRequest $objRequest, FeedbackSubmissionService $objSubmission): RedirectResponse
+    public function store(StoreTouristFeedbackRequest $objRequest, FeedbackSubmissionService $objSubmission): RedirectResponse|JsonResponse
     {
         $objSubmission->submit($objRequest->eligibleListing(), $objRequest->validated());
+
+        if ($objRequest->expectsJson()) {
+            return response()->json(['message' => self::THANK_YOU_MESSAGE]);
+        }
 
         return redirect()->route('feedback.thankYou');
     }

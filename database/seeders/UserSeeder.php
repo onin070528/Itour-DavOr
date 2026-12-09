@@ -13,11 +13,14 @@ namespace Database\Seeders;
 use App\Enums\UserRole;
 use App\Models\User;
 use App\Support\PtoMockData;
+use Database\Seeders\Concerns\RefusesProduction;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 
 class UserSeeder extends Seeder
 {
+    use RefusesProduction;
+
     /**
      * Seed one full-detail sample account per authenticated role, plus the
      * rest of App\Support\PtoMockData::users()' illustrative accounts (used
@@ -34,10 +37,18 @@ class UserSeeder extends Seeder
      * account per municipality (users_one_active_lgu_per_municipality_unique).
      * Inactive keeps these rows (and the report history that references
      * them) without letting them sign in.
+     *
+     * Create-only and never in production: an account whose email already
+     * exists is left exactly as it is, so re-seeding never resets a
+     * password, status, or profile that was changed after seeding.
      */
     public function run(): void
     {
-        User::query()->updateOrCreate(
+        if ($this->isRefusedInProduction('demo accounts')) {
+            return;
+        }
+
+        User::query()->firstOrCreate(
             ['usr_email' => 'ebautista@davaooriental.gov.ph'],
             [
                 'usr_name' => 'Ma. Elena Bautista',
@@ -51,7 +62,7 @@ class UserSeeder extends Seeder
             ]
         );
 
-        User::query()->updateOrCreate(
+        User::query()->firstOrCreate(
             ['usr_email' => 'adizon@mati.gov.ph'],
             [
                 'usr_name' => 'Arnel Dizon',
@@ -65,7 +76,7 @@ class UserSeeder extends Seeder
             ]
         );
 
-        User::query()->updateOrCreate(
+        User::query()->firstOrCreate(
             ['usr_email' => 'frontdesk@botanikaresort.ph'],
             [
                 'usr_name' => 'Front Desk Account',
@@ -98,7 +109,7 @@ class UserSeeder extends Seeder
             // uses, not a one-off guess for seed data.
             $objRole = $objRoleByTitle[$arrRow['role']] ?? UserRole::Lgu;
 
-            User::query()->updateOrCreate(
+            User::query()->firstOrCreate(
                 ['usr_email' => $arrRow['email']],
                 [
                     'usr_name' => $arrRow['name'],

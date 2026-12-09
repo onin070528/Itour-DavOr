@@ -13,6 +13,7 @@ import { initLocationPickers } from './location_picker';
 import { initManualEntryForms } from './manual_entry_form';
 import { initAutoSubmitSelects } from './report_filters';
 import { ensureMapbox } from './mapbox_loader';
+import { fetchWithTimeout } from './fetch_timeout';
 
 document.addEventListener('DOMContentLoaded', () => {
     initSidebarSubmenus();
@@ -1676,14 +1677,18 @@ function initPhotoReorder() {
 
             const order = Array.from(container.querySelectorAll('[data-photo-item]')).map((item) => item.dataset.imageId);
 
-            fetch(container.dataset.reorderAction, {
+            // Summary comment: an error status (expired page, server error)
+            // or a request that takes too long shows the same retry toast.
+            fetchWithTimeout(container.dataset.reorderAction, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
                 },
                 body: JSON.stringify({ order }),
-            }).catch(() => showToast("Couldn't save the new photo order. Please try again.", 'danger'));
+            }).then((response) => {
+                if (!response.ok) throw new Error('reorder failed');
+            }).catch(() => showToast("Couldn't save the new photo order. Please check your connection and try again.", 'danger'));
         });
     });
 }
@@ -1708,3 +1713,33 @@ function initCharCounters() {
 }
 
 initCharCounters();
+
+/**
+ * Slug from name (PTO activity form): `[data-slug-source="slugInputId"]`
+ * fills that slug input from the typed name until the slug is edited by
+ * hand. The server makes the slug unique and validates it.
+ */
+function initSlugFromName() {
+    document.querySelectorAll('[data-slug-source]').forEach((source) => {
+        const target = document.getElementById(source.dataset.slugSource);
+        if (!target) return;
+
+        let isEditedByHand = target.value !== '';
+        const toSlug = (text) => text
+            .toLowerCase()
+            .normalize('NFKD')
+            .replace(/[̀-ͯ]/g, '')
+            .replace(/['’]/g, '')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+
+        target.addEventListener('input', () => {
+            isEditedByHand = target.value !== '';
+        });
+        source.addEventListener('input', () => {
+            if (!isEditedByHand) target.value = toSlug(source.value);
+        });
+    });
+}
+
+initSlugFromName();
