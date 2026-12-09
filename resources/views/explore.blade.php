@@ -1,8 +1,10 @@
 {{--
     iTOUR — Davao Oriental Tourism Information System
 
-    Purpose: Public Explore page — the unified Tourism Directory of destinations and establishments,
-    searched, filtered, and paginated on the server (ExploreController), shown as a Grid, Table, or Map.
+    Purpose: Public Explore page — a header strip with the search and filters; on the unfiltered first
+    page, the municipality tiles, upcoming events, curated rows, and travel tips (ExploreShowcase); and
+    the unified Tourism Directory, searched, filtered, and paginated on the server (ExploreController),
+    with category chips and a Grid, Table, or Map view.
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
@@ -13,114 +15,83 @@
         fn ($mixValue, $strKey) => $mixValue !== '' && $mixValue !== null && ! ($strKey === 'view' && $mixValue === 'grid'),
         ARRAY_FILTER_USE_BOTH,
     ));
-    $blnHasFilters = $filters['q'] !== '' || $filters['municipality'] !== '' || $filters['category'] !== '' || $filters['type'] !== '' || $filters['activity'] !== '';
-    $strActiveCategoryLabel = $filters['category'] !== '' ? \App\Support\TourismCatalog::categoryLabel($filters['category']) : null;
-    $strChipBase = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors hover:border-primary-300';
-    $strRowBase = 'block w-full rounded-sm border-l-2 px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-sand-50';
+    $blnHasFilters = $hasFilters;
+    $strActiveCategoryLabel = $filters['category'] !== '' ? \App\Support\TourismCatalog::exploreCategoryLabel($filters['category']) : null;
+    $strChipBase = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors';
 @endphp
 
 <x-layouts.public title="Explore" description="Search tourist destinations, accommodation, food, and other tourism services across Davao Oriental." :canonical="route('explore')">
-    <div id="explore-root" class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        <h1 class="text-2xl sm:text-3xl">Explore the Heart of Davao Oriental</h1>
-        <p id="explore-count" class="mt-2 text-sm text-sand-600" aria-live="polite">
-            {{ $listings->total() }} verified {{ \Illuminate\Support\Str::plural('listing', $listings->total()) }} from the Provincial Tourism Office and the 11 municipal tourism offices.
-        </p>
+    <div id="explore-root">
+        <x-explore.header-strip :filters="$filters" :municipalities="$municipalities" :destination-types="$destinationTypes" :total="$listings->total()" />
 
-        {{-- Categories below `md`: horizontally-scrollable chips (same slugs as the sidebar). --}}
-        <nav id="explore-category-chips-mobile" class="mt-4 flex gap-2 overflow-x-auto pb-1 md:hidden" aria-label="Categories">
-            <a href="{{ $fnExploreUrl(['category' => '', 'type' => '']) }}" data-category-all aria-current="{{ $filters['category'] === '' ? 'true' : 'false' }}"
-                @class([$strChipBase, 'border-primary-300 bg-primary-100 text-primary-700' => $filters['category'] === '', 'border-sand-300 bg-sand-0 text-sand-700' => $filters['category'] !== ''])>
-                <i class="ti ti-apps" aria-hidden="true"></i>
-                All listings
-            </a>
-            @foreach ($categories as $category)
-                <a href="{{ $fnExploreUrl(['category' => $category['slug'], 'type' => $category['slug'] === 'destinations' ? $filters['type'] : '']) }}" data-category-chip="{{ $category['slug'] }}" aria-current="{{ $filters['category'] === $category['slug'] ? 'true' : 'false' }}"
-                    @class([$strChipBase, 'border-primary-300 bg-primary-100 text-primary-700' => $filters['category'] === $category['slug'], 'border-sand-300 bg-sand-0 text-sand-700' => $filters['category'] !== $category['slug']])>
-                    <i class="ti {{ $category['icon'] }}" aria-hidden="true"></i>
-                    {{ $category['label'] }}
-                </a>
-            @endforeach
-        </nav>
+        <div class="mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8">
+            {{-- Sections around the directory: unfiltered first page only (ExploreController::index()). --}}
+            @if ($showsShowcase)
+                @if ($municipalityTiles)
+                    <x-explore.municipality-tiles :tiles="$municipalityTiles" />
+                @endif
 
-        <div class="mt-4 flex flex-col gap-6 md:mt-6 md:flex-row md:items-start">
-            {{-- Categories sidebar: `md` and up only. --}}
-            <aside class="hidden shrink-0 rounded-md border border-sand-200 bg-sand-0 p-4 shadow-sm md:block md:w-60">
-                <h2 class="mb-2 font-display text-lg font-bold text-sand-900">Categories</h2>
-                <ul class="flex flex-col gap-0.5">
-                    <li>
-                        <a href="{{ $fnExploreUrl(['category' => '', 'type' => '']) }}" data-category-all aria-current="{{ $filters['category'] === '' ? 'true' : 'false' }}"
-                            @class([$strRowBase, 'border-primary-300 bg-primary-100 text-primary-700' => $filters['category'] === '', 'border-transparent text-sand-700' => $filters['category'] !== ''])>
-                            All listings
-                        </a>
-                    </li>
+                @if ($upcomingEvents->isNotEmpty())
+                    <x-explore.upcoming-events :events="$upcomingEvents" />
+                @endif
+
+                @if ($curatedRows !== [])
+                    <section id="explore-curated" aria-labelledby="explore-curated-title" class="mt-10">
+                        <h2 id="explore-curated-title" class="font-display text-xl font-bold text-sand-900">Places worth a visit</h2>
+                        @foreach ($curatedRows as $arrRow)
+                            <x-explore.curated-row :row="$arrRow" :photos="$municipalityPhotos" />
+                        @endforeach
+                    </section>
+                @endif
+
+                @if ($travelTips->isNotEmpty())
+                    <x-explore.travel-tips :tips="$travelTips" />
+                @endif
+            @endif
+
+            {{-- All listings: the existing directory. Tiles, rows, and "See all" links land here (#all-listings). --}}
+            <section id="all-listings" aria-labelledby="all-listings-title" class="mt-10 scroll-mt-[72px] lg:scroll-mt-[98px]">
+                <h2 id="all-listings-title" class="font-display text-xl font-bold text-sand-900">All listings</h2>
+
+                {{-- Category chips (same slugs and data-* hooks as before), with published counts under the
+                     current search and filters. A chip with no listings is shown but disabled. --}}
+                <nav id="explore-category-chips" class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Categories">
+                    @php
+                        $blnAllActive = $filters['category'] === '';
+                    @endphp
+                    <a href="{{ $fnExploreUrl(['category' => '', 'type' => '']) }}#all-listings" data-category-all aria-current="{{ $blnAllActive ? 'true' : 'false' }}"
+                        @class([$strChipBase, 'hover:border-primary-300', 'border-primary-300 bg-primary-100 text-primary-700' => $blnAllActive, 'border-sand-300 bg-sand-0 text-sand-700' => ! $blnAllActive])>
+                        <i class="ti ti-apps" aria-hidden="true"></i>
+                        All listings
+                        @if ($categoryCounts !== null)
+                            <span class="rounded-full bg-sand-0/70 px-1.5 text-[11px] font-bold" aria-label="{{ $categoryCounts['all'] }} listings">{{ $categoryCounts['all'] }}</span>
+                        @endif
+                    </a>
                     @foreach ($categories as $category)
-                        <li>
-                            <a href="{{ $fnExploreUrl(['category' => $category['slug'], 'type' => $category['slug'] === 'destinations' ? $filters['type'] : '']) }}" data-category-chip="{{ $category['slug'] }}" aria-current="{{ $filters['category'] === $category['slug'] ? 'true' : 'false' }}"
-                                @class([$strRowBase, 'border-primary-300 bg-primary-100 text-primary-700' => $filters['category'] === $category['slug'], 'border-transparent text-sand-700' => $filters['category'] !== $category['slug']])>
+                        @php
+                            $blnActive = $filters['category'] === $category['slug'];
+                            $intCount = $categoryCounts[$category['slug']] ?? null;
+                            $blnDisabled = $intCount === 0 && ! $blnActive;
+                        @endphp
+                        @if ($blnDisabled)
+                            <span data-category-chip="{{ $category['slug'] }}" aria-current="false" aria-disabled="true" title="No listings yet"
+                                class="{{ $strChipBase }} cursor-not-allowed border-sand-200 bg-sand-50 text-sand-400">
+                                <i class="ti {{ $category['icon'] }}" aria-hidden="true"></i>
                                 {{ $category['label'] }}
+                                <span class="rounded-full px-1.5 text-[11px] font-bold" aria-label="0 listings">0</span>
+                            </span>
+                        @else
+                            <a href="{{ $fnExploreUrl(['category' => $category['slug'], 'type' => $category['slug'] === 'destinations' ? $filters['type'] : '']) }}#all-listings" data-category-chip="{{ $category['slug'] }}" aria-current="{{ $blnActive ? 'true' : 'false' }}"
+                                @class([$strChipBase, 'hover:border-primary-300', 'border-primary-300 bg-primary-100 text-primary-700' => $blnActive, 'border-sand-300 bg-sand-0 text-sand-700' => ! $blnActive])>
+                                <i class="ti {{ $category['icon'] }}" aria-hidden="true"></i>
+                                {{ $category['label'] }}
+                                @if ($intCount !== null)
+                                    <span class="rounded-full bg-sand-100 px-1.5 text-[11px] font-bold" aria-label="{{ $intCount }} listings">{{ $intCount }}</span>
+                                @endif
                             </a>
-                        </li>
+                        @endif
                     @endforeach
-                </ul>
-            </aside>
-
-            <div class="min-w-0 flex-1">
-                {{-- Find Near Me (same component as the landing page) — separate from the keyword search below. --}}
-                <details class="group mb-4 rounded-md border border-sand-200 bg-sand-0 shadow-sm">
-                    <summary class="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold text-sand-800 hover:text-primary-700">
-                        <i class="ti ti-current-location text-primary-700" aria-hidden="true"></i>
-                        Find places near me
-                        <i class="ti ti-chevron-down ml-auto transition-transform group-open:rotate-180" aria-hidden="true"></i>
-                    </summary>
-                    <x-find-near-me class="m-3 mt-0 border-0 shadow-none" heading-level="h2" />
-                </details>
-
-                {{-- Filter bar: a plain GET form — the server does every filter. --}}
-                <form method="GET" action="{{ route('explore') }}" class="flex flex-col gap-3 rounded-md border border-sand-200 bg-sand-0 p-4 shadow-sm lg:flex-row lg:items-center" role="search">
-                    @if ($filters['category'] !== '')
-                        <input type="hidden" name="category" value="{{ $filters['category'] }}">
-                    @endif
-                    @if ($filters['view'] !== 'grid')
-                        <input type="hidden" name="view" value="{{ $filters['view'] }}">
-                    @endif
-                    @if ($filters['activity'] !== '')
-                        <input type="hidden" name="activity" value="{{ $filters['activity'] }}">
-                    @endif
-
-                    <div class="flex flex-1 items-center gap-2 rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5">
-                        <i class="ti ti-search text-sand-500" aria-hidden="true"></i>
-                        <label for="explore-search" class="sr-only">Search destinations, resorts, food...</label>
-                        <input id="explore-search" name="q" type="search" maxlength="100" value="{{ $filters['q'] }}" placeholder="Search destinations, resorts, food..."
-                            class="w-full border-0 bg-transparent text-sm text-sand-900 placeholder:text-sand-500 focus:outline-none">
-                    </div>
-
-                    <div class="flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 lg:w-52">
-                        <i class="ti ti-map-pin text-sand-500" aria-hidden="true"></i>
-                        <label for="explore-municipality" class="sr-only">Municipality</label>
-                        <select id="explore-municipality" name="municipality" class="w-full border-0 bg-transparent text-sm text-sand-900 focus:outline-none">
-                            <option value="">All municipalities</option>
-                            @foreach ($municipalities as $municipality)
-                                <option value="{{ $municipality['name'] }}" @selected($filters['municipality'] === $municipality['name'])>{{ $municipality['name'] }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 lg:w-48">
-                        <i class="ti ti-mountain text-sand-500" aria-hidden="true"></i>
-                        <label for="explore-type" class="sr-only">Destination type</label>
-                        <select id="explore-type" name="type" class="w-full border-0 bg-transparent text-sm text-sand-900 focus:outline-none">
-                            <option value="">All destination types</option>
-                            @foreach ($destinationTypes as $strDestinationType)
-                                <option value="{{ $strDestinationType }}" @selected($filters['type'] === $strDestinationType)>{{ $strDestinationType }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <button type="submit" class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">
-                        <i class="ti ti-search" aria-hidden="true"></i>
-                        Search
-                    </button>
-                </form>
+                </nav>
 
                 {{-- Active activity filter (from a landing "Things to do" tile): a removable chip. --}}
                 @if ($activity)
@@ -213,7 +184,7 @@
                                                     @endif
                                                 </span>
                                             </td>
-                                            <td class="px-4 py-3 text-sand-700">{{ $entry['destinationType'] ?: \App\Support\TourismCatalog::categoryLabel($entry['category']) }}</td>
+                                            <td class="px-4 py-3 text-sand-700">{{ $entry['categoryLabel'] }}</td>
                                             <td class="px-4 py-3 text-sand-700">{{ $entry['barangay'] }}, {{ $entry['municipality'] }}</td>
                                             <td class="px-4 py-3 text-sand-700">{{ $entry['contactOffice'] }}<br><span class="text-xs text-sand-500">{{ $entry['contactPhone'] }}</span></td>
                                             <td class="px-4 py-3 text-sand-700">{{ $entry['hours'] }}</td>
@@ -256,7 +227,7 @@
                                     <li data-map-item="{{ $entry['id'] }}" class="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors">
                                         <div class="min-w-0">
                                             <a href="{{ $entry['href'] }}" class="font-semibold text-sand-900 hover:text-primary-700">{{ $entry['name'] }}</a>
-                                            <p class="text-xs text-sand-500">{{ $entry['destinationType'] ?: \App\Support\TourismCatalog::categoryLabel($entry['category']) }} · {{ $entry['municipality'] }}</p>
+                                            <p class="text-xs text-sand-500">{{ $entry['categoryLabel'] }} · {{ $entry['municipality'] }}</p>
                                         </div>
                                         @if (in_array($entry['id'], $arrMappedSlugs, true))
                                             <button type="button" data-map-focus="{{ $entry['id'] }}" class="inline-flex shrink-0 items-center gap-1 rounded-sm border border-sand-300 px-2.5 py-1.5 text-xs font-semibold text-sand-800 hover:border-primary-300 hover:text-primary-700">
@@ -274,14 +245,19 @@
                     @else
                         <div id="explore-grid" class="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
                             @foreach ($entries as $entry)
-                                <x-explore-listing-card :listing="$entry" />
+                                <x-explore-listing-card :listing="$entry" :fallback-photo="$municipalityPhotos[$entry['municipality']] ?? null" />
                             @endforeach
                         </div>
                     @endif
                 </div>
 
                 <x-public-pagination :paginator="$listings" />
-            </div>
+            </section>
         </div>
+
+        {{-- Directions on a grid card opens this shared modal on the Mapbox map (no Google Maps). --}}
+        @if ($listingDetails !== [])
+            <x-listing-details-modal :listings="$listingDetails" />
+        @endif
     </div>
 </x-layouts.public>

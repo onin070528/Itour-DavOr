@@ -27,6 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initListingDetailMap();
     initEventMap();
     initFindNearMe();
+    initExploreNearMe();
     initNearbyMap();
     initListingDetailsModal();
     initChatbot();
@@ -721,6 +722,31 @@ async function initListingDetailMap() {
         places.forEach((place) => bounds.extend([place.lng, place.lat]));
         map.fitBounds(bounds, { padding: 50, maxZoom: 15, duration: 0 });
     }
+}
+
+/**
+ * Explore header "Near me" button (resources/views/components/explore/
+ * header-strip.blade.php): opens the existing Find Near Me panel, scrolls
+ * it into view, and moves focus to its "Allow Location" button. It does not
+ * ask for the location itself — the visitor reads the privacy notice and
+ * taps "Allow Location" (resources/js/find_near_me.js). Without JavaScript
+ * the button is a plain link to the panel.
+ */
+function initExploreNearMe() {
+    const panel = document.getElementById('explore-near-me');
+
+    if (!panel) {
+        return;
+    }
+
+    document.querySelectorAll('[data-explore-near-me]').forEach((button) => {
+        button.addEventListener('click', (event) => {
+            event.preventDefault();
+            panel.open = true;
+            panel.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+            panel.querySelector('[data-find-near-me-allow]')?.focus({ preventScroll: true });
+        });
+    });
 }
 
 /**

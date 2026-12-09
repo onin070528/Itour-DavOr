@@ -122,6 +122,67 @@ class TourismCatalog
     }
 
     /**
+     * Explore page only: the extra listing slugs an Explore chip matches.
+     * The "Others" chip (slug local-delicacies) also matches `others`, the
+     * slug Category::legacySlug() gives a category without its own slug, so
+     * no published listing is unreachable by a chip. No slug is renamed.
+     *
+     * @var array<string, array<int, string>>
+     */
+    public const EXPLORE_CATEGORY_ALIASES = ['local-delicacies' => ['local-delicacies', 'others']];
+
+    /**
+     * The public modal fields of a listing (the shared "View Details"
+     * modal, x-listing-details-modal) — an explicit allow-list, so no
+     * status, visibility flag, or stored file name reaches the page JSON.
+     *
+     * @var array<int, string>
+     */
+    public const PUBLIC_MODAL_FIELDS = [
+        'id', 'name', 'category', 'municipality', 'barangay', 'lat', 'lng', 'description', 'rating', 'tags',
+        'displayImageUrl', 'categoryIcon', 'contactOffice', 'contactPhone', 'hours', 'href', 'email', 'website',
+    ];
+
+    /**
+     * The listing category slugs one Explore chip filters on.
+     *
+     * @return array<int, string>
+     */
+    public static function exploreCategorySlugs(string $strChipSlug): array
+    {
+        return self::EXPLORE_CATEGORY_ALIASES[$strChipSlug] ?? [$strChipSlug];
+    }
+
+    /**
+     * The Explore chip slug that shows a listing category slug
+     * ("others" → "local-delicacies"; any other slug is its own chip).
+     */
+    public static function exploreChipFor(string $strCategorySlug): string
+    {
+        foreach (self::EXPLORE_CATEGORY_ALIASES as $strChipSlug => $arrSlugs) {
+            if (in_array($strCategorySlug, $arrSlugs, true)) {
+                return $strChipSlug;
+            }
+        } // end foreach alias
+
+        return $strCategorySlug;
+    }
+
+    /**
+     * Explore page card label for a category slug, from the same source as
+     * the Explore chips (exploreCategories()), so a card badge always reads
+     * like its chip ("restaurants" → "Food & Dining", "others" → "Others").
+     * Other pages keep categoryLabel().
+     */
+    public static function exploreCategoryLabel(string $strCategorySlug): string
+    {
+        $strChipSlug = self::exploreChipFor($strCategorySlug);
+
+        return collect(self::exploreCategories())->firstWhere('slug', $strChipSlug)['label']
+            ?? self::categoryLabel($strCategorySlug);
+    }
+
+    /**
      * The province's 11 municipalities, with an illustrative (not-to-scale)
      * position used to plot markers on the Explore hub's placeholder map.
      *

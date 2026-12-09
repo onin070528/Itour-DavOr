@@ -5,7 +5,9 @@
  *
  * Purpose: Renders the public Explore hub — the unified Tourism Directory of
  * destinations and tourism establishments, with server-side keyword search,
- * filters, and pagination, shown as a Grid, Table, or Map.
+ * filters, and pagination, shown as a Grid, Table, or Map — and, on the
+ * unfiltered first page, the municipality tiles, upcoming events, curated
+ * rows, and travel tips (App\Services\ExploreShowcase).
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
@@ -16,8 +18,10 @@ use App\Http\Requests\FindNearMeRequest;
 use App\Models\Activity;
 use App\Models\Announcement;
 use App\Models\Listing;
+use App\Services\ExploreShowcase;
 use App\Services\NearbySearchService;
 use App\Support\TourismCatalog;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -45,39 +49,60 @@ class ExploreController extends Controller
      * (a published activity's slug, from the landing "Things to do" tiles)
      * keeps listings that have any of that activity's tags. Unknown values
      * are ignored rather than rejected, since this is a public page.
+     *
+     * The sections above the directory (municipality tiles, upcoming events,
+     * curated rows, travel tips) show only on the unfiltered first page, so
+     * a search or filter shows its results straight away. The category
+     * chips carry counts under the current search and filters.
      */
-    public function index(Request $objRequest): View
+    public function index(Request $objRequest, ExploreShowcase $objShowcase): View
     {
         $objActivity = $this->_publishedActivity($objRequest);
         $arrFilters = [...$this->_publicFilters($objRequest), 'activity' => $objActivity?->act_slug ?? ''];
 
-        $objListings = Listing::query()
-            ->publiclyVisible()
+        $objListings = $this->_filteredListings($arrFilters, $objActivity)
             ->with(['categoryRecord', 'establishmentImages' => fn ($objQuery) => $objQuery->where('img_status', 'PUBLISHED')])
-            ->when($arrFilters['q'] !== '', fn ($objQuery) => $objQuery->matchingPublicSearch($arrFilters['q']))
-            ->when($arrFilters['municipality'] !== '', fn ($objQuery) => $objQuery->where('lst_municipality', $arrFilters['municipality']))
-            ->when($arrFilters['category'] !== '', fn ($objQuery) => $objQuery->where('lst_category', $arrFilters['category']))
+            ->when($arrFilters['category'] !== '', fn ($objQuery) => $objQuery->whereIn('lst_category', TourismCatalog::exploreCategorySlugs($arrFilters['category'])))
             ->when($arrFilters['type'] !== '', fn ($objQuery) => $objQuery->where('lst_category', 'destinations')->where('lst_type', $arrFilters['type']))
-            ->when($objActivity !== null, fn ($objQuery) => $objQuery->matchingActivity($objActivity))
             ->orderBy('lst_name')
             ->orderBy('lst_id')
             ->paginate((int) config('tourism_directory.results_per_page'))
             ->withQueryString();
 
         $arrEntries = $objListings->getCollection()
-            ->map(fn (Listing $objListing) => TourismCatalog::catalogEntry($objListing))
+            ->map(fn (Listing $objListing) => $objShowcase->exploreEntry($objListing))
             ->all();
+
+        $blnHasFilters = $arrFilters['q'] !== '' || $arrFilters['municipality'] !== '' || $arrFilters['category'] !== '' || $arrFilters['type'] !== '' || $arrFilters['activity'] !== '';
+        $blnShowsShowcase = ! $blnHasFilters && $objListings->currentPage() === 1;
+
+        // Summary comment: the showcase sections are only built when they show.
+        $arrTiles = $blnShowsShowcase ? $objShowcase->municipalityTiles() : null;
+        $arrRows = $blnShowsShowcase ? $objShowcase->curatedRows() : [];
+        $blnIsGrid = $arrFilters['view'] === 'grid';
+        $arrDirectionEntries = $blnIsGrid ? array_values(array_filter($arrEntries, fn (array $arrEntry) => $arrEntry['hasDirections'])) : [];
 
         return view('explore', [
             'listings' => $objListings,
             'entries' => $arrEntries,
             'mapPlaces' => $this->_mapPlaces($objListings->getCollection()),
             'filters' => $arrFilters,
+            'hasFilters' => $blnHasFilters,
             'categories' => TourismCatalog::exploreCategories(),
+            'categoryCounts' => $objShowcase->categoryCounts($this->_filteredListings($arrFilters, $objActivity), $arrFilters['type']),
             'municipalities' => TourismCatalog::municipalities(),
             'destinationTypes' => config('tourism_directory.destination_types'),
             'activity' => $objActivity,
             'waterAdvisory' => $objActivity?->act_water_based ? Announcement::activeWaterAdvisory() : null,
+            'showsShowcase' => $blnShowsShowcase,
+            'municipalityTiles' => $arrTiles,
+            // Fallback photos for grid cards and curated-row cards without a photo of their own.
+            'municipalityPhotos' => $blnIsGrid || $blnShowsShowcase ? $objShowcase->municipalityPhotos() : [],
+            'upcomingEvents' => $blnShowsShowcase ? $objShowcase->upcomingEvents() : collect(),
+            'curatedRows' => $arrRows,
+            'travelTips' => $blnShowsShowcase ? $objShowcase->travelTips() : collect(),
+            // Directions (grid cards with a valid map location) opens the shared details modal.
+            'listingDetails' => $objShowcase->listingDetails($arrDirectionEntries),
         ]);
     }
 
@@ -128,6 +153,23 @@ class ExploreController extends Controller
                 'results' => $objResults->getCollection()->map(fn (Listing $objListing) => $objNearby->toPublicResult($objListing))->values(),
             ])
             ->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * The publicly visible listings under the search, municipality, and
+     * activity filters — the directory query before its category and
+     * destination-type filters, ordering, and paging, so the category chip
+     * counts use exactly the same rules.
+     *
+     * @param  array<string, string>  $arrFilters
+     */
+    private function _filteredListings(array $arrFilters, ?Activity $objActivity): Builder
+    {
+        return Listing::query()
+            ->publiclyVisible()
+            ->when($arrFilters['q'] !== '', fn ($objQuery) => $objQuery->matchingPublicSearch($arrFilters['q']))
+            ->when($arrFilters['municipality'] !== '', fn ($objQuery) => $objQuery->where('lst_municipality', $arrFilters['municipality']))
+            ->when($objActivity !== null, fn ($objQuery) => $objQuery->matchingActivity($objActivity));
     }
 
     /**

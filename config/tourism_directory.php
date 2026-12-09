@@ -266,4 +266,22 @@ return [
 
     'event_image_min_shortest_side_px' => 800,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Explore Page Sections
+    |--------------------------------------------------------------------------
+    |
+    | Sizes of the Explore page sections built by App\Services\ExploreShowcase:
+    | how many upcoming events show (the full list is on /events), how many
+    | listings a curated row holds, and the fewest listings a curated row
+    | needs before it is shown (a thinner row is hidden).
+    |
+    */
+
+    'explore' => [
+        'events_limit' => 6,
+        'row_size' => 8,
+        'row_min_listings' => 3,
+    ],
+
 ];
