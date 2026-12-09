@@ -10,6 +10,7 @@ import { initContactNumberInputs } from './contact_number';
 import { initEstablishmentPhotoPreviews } from './establishment_form';
 import { initEstablishmentTypeSelects, isTourGuideTypeSelected, syncEstablishmentTypeOptions } from './establishment_type_select';
 import { initLocationPickers } from './location_picker';
+import { buildToastElement } from './toast';
 import { initManualEntryForms } from './manual_entry_form';
 import { initAutoSubmitSelects } from './report_filters';
 import { ensureMapbox } from './mapbox_loader';
@@ -1060,7 +1061,8 @@ function initToastTriggers() {
 }
 
 /**
- * Success/error toast, auto-dismissed after a few seconds.
+ * Success/error toast, auto-dismissed after a few seconds. The message is
+ * always shown as plain text.
  */
 function showToast(message, tone = 'success') {
     let root = document.getElementById('toast-root');
@@ -1071,12 +1073,8 @@ function showToast(message, tone = 'success') {
         document.body.appendChild(root);
     }
 
-    const toast = document.createElement('div');
-    const toneClasses = tone === 'danger'
-        ? 'bg-danger-bg text-danger border-danger/20'
-        : 'bg-success-bg text-success border-success/20';
-    toast.className = `flex items-center gap-2 rounded-sm border px-4 py-2.5 text-sm font-semibold shadow-md ${toneClasses}`;
-    toast.innerHTML = `<i class="ti ${tone === 'danger' ? 'ti-alert-triangle' : 'ti-circle-check'}"></i>${message}`;
+    // The message is set as text, never HTML (resources/js/toast.js).
+    const toast = buildToastElement(document, message, tone);
     root.appendChild(toast);
 
     setTimeout(() => {
