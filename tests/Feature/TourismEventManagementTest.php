@@ -18,8 +18,12 @@ use App\Models\OperationLog;
 use App\Models\SecurityLog;
 use App\Models\TourismEvent;
 use App\Models\User;
+use App\Notifications\TourismEventPublished;
+use App\Notifications\TourismEventReturned;
+use App\Notifications\TourismEventSubmittedForReview;
 use App\Support\DashboardNavigation;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -144,6 +148,38 @@ test('an LGU gets 403 on every page and action of another municipality event, an
         ->and($objForeign->evt_status)->toBe(TourismEvent::STATUS_DRAFT)
         ->and(deniedCount($objLgu))->toBe(5)
         ->and(SecurityLog::query()->where('usr_id', $objLgu->usr_id)->first()->mun_id)->not->toBeNull();
+});
+
+test('crafted LGU write requests (PUT, POST with _method, PATCH) against another municipality event ID get 403 and each is logged by SecurityLogger with the target municipality', function () {
+    $objLgu = eventLgu('City of Mati');
+    $objForeign = makeEvent('Cateel', TourismEvent::STATUS_DRAFT, null, ['evt_title' => 'Cateel Draft']);
+    $intForeignMunicipalityId = $objForeign->mun_id;
+
+    // Summary comment: each request names the other municipality's event ID
+    // directly in the URL; the ability each one must be refused under.
+    $arrAttempts = [
+        ['PUT', route('lgu.events.update', $objForeign->evt_id), eventPayload(['evt_title' => 'Hijacked']), 'update'],
+        ['POST', route('lgu.events.update', $objForeign->evt_id), eventPayload(['_method' => 'PUT', 'evt_title' => 'Hijacked']), 'update'],
+        ['PATCH', route('lgu.events.submit', $objForeign->evt_id), [], 'submit'],
+        ['PATCH', route('lgu.events.withdraw', $objForeign->evt_id), [], 'withdraw'],
+        ['PATCH', route('lgu.events.archive', $objForeign->evt_id), [], 'archive'],
+    ];
+
+    foreach ($arrAttempts as [$strMethod, $strUrl, $arrPayload, $strAbility]) {
+        $intBefore = deniedCount($objLgu);
+
+        test()->actingAs($objLgu)->call($strMethod, $strUrl, $arrPayload)->assertForbidden();
+
+        $objLog = SecurityLog::query()->where('usr_id', $objLgu->usr_id)->where('sec_event_type', 'access_denied')->latest('sec_id')->first();
+        expect(deniedCount($objLgu))->toBe($intBefore + 1)
+            ->and($objLog->sec_details['ability'])->toBe($strAbility)
+            ->and($objLog->sec_details['resource'])->toBe(TourismEvent::class)
+            ->and($objLog->sec_details['target_municipality_id'])->toBe($intForeignMunicipalityId);
+    }
+
+    $objForeign->refresh();
+    expect($objForeign->evt_title)->toBe('Cateel Draft')
+        ->and($objForeign->evt_status)->toBe(TourismEvent::STATUS_DRAFT);
 });
 
 test('an LGU edits only Draft and For Correction events; pending, published, and archived ones are refused', function () {
@@ -342,6 +378,30 @@ test('an event photo is stored under a random name in the event folder, and non-
     Storage::disk('public')->assertExists($objEvent->evt_image);
 });
 
+test('event photos may be portrait or landscape; the shortest side must be at least 800 px (activities keep their own rule)', function () {
+    Storage::fake('public');
+    $objLgu = eventLgu('City of Mati');
+
+    // Summary comment: a portrait festival poster and a landscape photo are both accepted.
+    foreach ([[800, 1200], [1080, 1920], [1200, 800]] as $intIndex => [$intWidth, $intHeight]) {
+        test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_title' => "Photo {$intIndex}", 'image' => UploadedFile::fake()->image('poster.jpg', $intWidth, $intHeight)]))
+            ->assertSessionHasNoErrors();
+    }
+
+    // Summary comment: a side under 800 px is refused, whichever side it is.
+    foreach ([[799, 1600], [1600, 799]] as [$intWidth, $intHeight]) {
+        test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['image' => UploadedFile::fake()->image('small.jpg', $intWidth, $intHeight)]))
+            ->assertSessionHasErrors('image');
+    }
+
+    test()->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['image' => UploadedFile::fake()->image('big.jpg', 1200, 1600)->size(5121)]))
+        ->assertSessionHasErrors('image');
+
+    expect(TourismEvent::query()->count())->toBe(3)
+        ->and(config('establishment_images.min_width_px'))->toBe(1200)
+        ->and(config('establishment_images.min_height_px'))->toBe(800);
+});
+
 test('establishment users get 403 on event pages and guests are sent to log in', function () {
     $objEstablishment = User::factory()->create(['usr_role' => UserRole::Establishment]);
     $objEvent = makeEvent('City of Mati');
@@ -375,4 +435,99 @@ test('the dashboard shows Events to the PTO and the LGU, and Travel Tips to the 
         ->and($arrPtoLinks)->toContain(route('pto.travelTips.index'))
         ->and($arrLguLinks)->toContain(route('lgu.events.index'))
         ->and($arrLguLinks)->not->toContain(route('pto.travelTips.index'));
+});
+
+// ---------------------------------------------------------------------
+// Notifications (same database channel and recipients as listings)
+// ---------------------------------------------------------------------
+
+test('an LGU submission notifies every active PTO administrator, and no one else', function () {
+    Notification::fake();
+    $objLgu = eventLgu('City of Mati');
+    $objOtherLgu = eventLgu('Cateel');
+    $objPto = eventPto();
+    $objInactivePto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator, 'usr_status' => 'Inactive']);
+    $objEvent = makeEvent('City of Mati', TourismEvent::STATUS_DRAFT, $objLgu, ['evt_title' => 'Sambuokan Festival']);
+
+    test()->actingAs($objLgu)->patch(route('lgu.events.submit', $objEvent))->assertRedirect();
+
+    Notification::assertSentTo($objPto, TourismEventSubmittedForReview::class, function (TourismEventSubmittedForReview $objNotice) use ($objPto, $objEvent) {
+        $arrData = $objNotice->toDatabase($objPto);
+
+        return $arrData['event_id'] === $objEvent->evt_id
+            && $arrData['message'] === 'Event for Review: Sambuokan Festival submitted by City of Mati LGU'
+            && $arrData['url'] === route('pto.events.show', $objEvent, false);
+    });
+    Notification::assertNotSentTo([$objInactivePto, $objLgu, $objOtherLgu], TourismEventSubmittedForReview::class);
+});
+
+test('a PTO return notifies the LGU of that municipality with the remarks, and a publish after review notifies it too', function () {
+    Notification::fake();
+    $objLgu = eventLgu('City of Mati');
+    $objOtherLgu = eventLgu('Cateel');
+    $objPto = eventPto();
+    $objEvent = makeEvent('City of Mati', TourismEvent::STATUS_FOR_PTO_REVIEW, $objLgu, ['evt_title' => 'Sambuokan Festival']);
+
+    test()->actingAs($objPto)->patch(route('pto.events.return', $objEvent), ['remarks' => 'Add the venue address.'])->assertRedirect();
+
+    Notification::assertSentTo($objLgu, TourismEventReturned::class, function (TourismEventReturned $objNotice) use ($objLgu, $objEvent) {
+        $arrData = $objNotice->toDatabase($objLgu);
+
+        return $arrData['reason'] === 'Add the venue address.'
+            && $arrData['message'] === 'PTO returned the event "Sambuokan Festival": Add the venue address.'
+            && $arrData['url'] === route('lgu.events.show', $objEvent, false);
+    });
+
+    test()->actingAs($objLgu)->patch(route('lgu.events.submit', $objEvent))->assertRedirect();
+    test()->actingAs($objPto)->patch(route('pto.events.publish', $objEvent))->assertRedirect();
+
+    Notification::assertSentTo($objLgu, TourismEventPublished::class, fn (TourismEventPublished $objNotice) => $objNotice->toDatabase($objLgu)['url'] === route('lgu.events.show', $objEvent, false));
+    Notification::assertNotSentTo($objOtherLgu, TourismEventReturned::class);
+    Notification::assertNotSentTo($objOtherLgu, TourismEventPublished::class);
+});
+
+test('a PTO publishing its own draft directly sends no LGU notification', function () {
+    Notification::fake();
+    $objLgu = eventLgu('City of Mati');
+    $objPto = eventPto();
+    $objEvent = makeEvent('City of Mati', TourismEvent::STATUS_DRAFT, $objPto);
+
+    test()->actingAs($objPto)->patch(route('pto.events.publish', $objEvent))->assertRedirect();
+
+    expect($objEvent->refresh()->evt_status)->toBe(TourismEvent::STATUS_PUBLISHED);
+    Notification::assertNothingSentTo($objLgu);
+});
+
+test('the notification bell opens the event page for its recipient', function () {
+    $objLgu = eventLgu('City of Mati');
+    $objPto = eventPto();
+    $objEvent = makeEvent('City of Mati', TourismEvent::STATUS_DRAFT, $objLgu);
+
+    test()->actingAs($objLgu)->patch(route('lgu.events.submit', $objEvent));
+    $objNotice = $objPto->notifications()->sole();
+
+    expect($objNotice->type)->toBe(TourismEventSubmittedForReview::class);
+    test()->actingAs($objPto)->post(route('notifications.open', $objNotice->id))->assertRedirect(route('pto.events.show', $objEvent));
+});
+
+test('an LGU event title with HTML is escaped in the toast for the LGU and the PTO', function () {
+    $strAttack = '<img src=x onerror=alert(1)>';
+    $strEscaped = e($strAttack);
+    $objLgu = eventLgu('City of Mati');
+    $objPto = eventPto();
+
+    $objCreate = $this->actingAs($objLgu)->post(route('lgu.events.store'), eventPayload(['evt_title' => $strAttack]));
+    $objEvent = TourismEvent::query()->sole();
+    $objCreate->assertRedirect(route('lgu.events.show', $objEvent))->assertSessionHas('toast', $strAttack.' was saved as a draft. It is not public until it is published.');
+
+    $strLguPage = $this->actingAs($objLgu)->get(route('lgu.events.show', $objEvent))->assertOk()->getContent();
+    expect($strLguPage)->toContain('data-flash-toast="'.$strEscaped.' was saved as a draft.')
+        ->and($strLguPage)->not->toContain($strAttack);
+
+    $this->actingAs($objLgu)->patch(route('lgu.events.submit', $objEvent));
+    $this->actingAs($objPto)->patch(route('pto.events.publish', $objEvent));
+
+    $strPtoPage = $this->actingAs($objPto)->get(route('pto.events.show', $objEvent))->assertOk()->getContent();
+    expect($strPtoPage)->toContain('data-flash-toast="'.$strEscaped.' was published.')
+        ->and($strPtoPage)->not->toContain($strAttack);
 });

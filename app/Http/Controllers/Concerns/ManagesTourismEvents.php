@@ -103,7 +103,7 @@ trait ManagesTourismEvents
 
         return redirect()
             ->route($this->eventRoutePrefix().'.show', $objEvent)
-            ->with('toast', 'The event was saved as a draft. It is not public until it is published.');
+            ->with('toast', "{$objEvent->evt_title} was saved as a draft. It is not public until it is published.");
     }
 
     public function show(Request $objRequest, TourismEvent $event): View
@@ -152,7 +152,7 @@ trait ManagesTourismEvents
             return back()->withInput()->with('toast', 'Something went wrong while saving. Please try again.')->with('toast_tone', 'danger');
         }
 
-        return redirect()->route($this->eventRoutePrefix().'.show', $event)->with('toast', 'Event saved.');
+        return redirect()->route($this->eventRoutePrefix().'.show', $event)->with('toast', "{$event->evt_title} was saved.");
     }
 
     /**

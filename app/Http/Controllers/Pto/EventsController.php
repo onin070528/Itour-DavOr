@@ -33,7 +33,7 @@ class EventsController extends PtoController
     {
         abort_unless($objRequest->user()->can('publish', $event), 403);
 
-        return $this->runEventStep($event, fn () => $this->objEventService->publish($objRequest->user(), $event), 'The event was published. It now appears on the public site while it is upcoming.');
+        return $this->runEventStep($event, fn () => $this->objEventService->publish($objRequest->user(), $event), "{$event->evt_title} was published. It appears on the public site until it ends.");
     }
 
     /**
@@ -48,21 +48,21 @@ class EventsController extends PtoController
             ['remarks.required' => 'Enter the remarks the LGU should address.'],
         );
 
-        return $this->runEventStep($event, fn () => $this->objEventService->returnForCorrection($objRequest->user(), $event, trim($arrData['remarks'])), 'The event was returned to the LGU for correction.');
+        return $this->runEventStep($event, fn () => $this->objEventService->returnForCorrection($objRequest->user(), $event, trim($arrData['remarks'])), "{$event->evt_title} was returned to the LGU for correction.");
     }
 
     public function archive(Request $objRequest, TourismEvent $event): RedirectResponse
     {
         abort_unless($objRequest->user()->can('archive', $event), 403);
 
-        return $this->runEventStep($event, fn () => $this->objEventService->archive($objRequest->user(), $event), 'The event was archived. It is kept as a historical record and is no longer public.');
+        return $this->runEventStep($event, fn () => $this->objEventService->archive($objRequest->user(), $event), "{$event->evt_title} was archived. It is kept as a historical record and is no longer public.");
     }
 
     public function restore(Request $objRequest, TourismEvent $event): RedirectResponse
     {
         abort_unless($objRequest->user()->can('restore', $event), 403);
 
-        return $this->runEventStep($event, fn () => $this->objEventService->restore($objRequest->user(), $event), 'The event was restored to Draft. It must be published again before it is public.');
+        return $this->runEventStep($event, fn () => $this->objEventService->restore($objRequest->user(), $event), "{$event->evt_title} was restored to Draft. It must be published again before it is public.");
     }
 
     /**

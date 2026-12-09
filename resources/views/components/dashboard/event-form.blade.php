@@ -104,7 +104,7 @@
         <div>
             <label for="event-image" class="form-label">{{ $event->evt_image ? 'Replace photo' : 'Photo' }}</label>
             <input id="event-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="block w-full text-sm text-sand-700 file:mr-3 file:rounded-sm file:border-0 file:bg-primary-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-primary-700">
-            <p class="form-hint">Optional. JPG, PNG, or WebP, up to {{ intdiv($maxImageKb, 1024) }} MB, at least 1200 × 800 px. Resized to 1600 px wide.</p>
+            <p class="form-hint">Optional. JPG, PNG, or WebP, up to {{ intdiv($maxImageKb, 1024) }} MB. Landscape or portrait (a festival poster is fine); the shortest side must be at least {{ config('tourism_directory.event_image_min_shortest_side_px') }} px. Resized to at most 1600 px wide.</p>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
             <x-dashboard.photo-credit-fields

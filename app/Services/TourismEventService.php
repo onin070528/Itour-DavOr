@@ -12,11 +12,17 @@
 
 namespace App\Services;
 
+use App\Enums\UserRole;
+use App\Models\Listing;
 use App\Models\TourismEvent;
 use App\Models\User;
+use App\Notifications\TourismEventPublished;
+use App\Notifications\TourismEventReturned;
+use App\Notifications\TourismEventSubmittedForReview;
 use App\Support\OperationLogger;
 use Closure;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -148,6 +154,7 @@ class TourismEventService
                 $objLocked->forceFill(['evt_status' => TourismEvent::STATUS_FOR_PTO_REVIEW, 'evt_updated_by' => $objLgu->usr_id])->save();
 
                 OperationLogger::workflowStep($objLgu, 'submit', self::ENTITY_TYPE, $objLocked->evt_id, $objLocked->mun_id, OperationLogger::diff($arrBefore, $objLocked));
+                $this->_notifyPto(new TourismEventSubmittedForReview($objLocked->load('municipality')));
             },
         );
     } // end submit
@@ -183,6 +190,7 @@ class TourismEventService
             'This event cannot be published from its current status. An LGU draft must be sent for review first. Please refresh and try again.',
             function (TourismEvent $objLocked) use ($objPto) {
                 $arrBefore = $objLocked->getOriginal();
+                $blnWasSentForReview = $objLocked->evt_status === TourismEvent::STATUS_FOR_PTO_REVIEW;
                 $objLocked->forceFill([
                     'evt_status' => TourismEvent::STATUS_PUBLISHED,
                     'evt_review_remarks' => null,
@@ -190,6 +198,12 @@ class TourismEventService
                 ])->save();
 
                 OperationLogger::workflowStep($objPto, 'publish', self::ENTITY_TYPE, $objLocked->evt_id, $objLocked->mun_id, OperationLogger::diff($arrBefore, $objLocked));
+
+                // Summary comment: the LGU hears back on an event it sent for
+                // review; a PTO-created draft published directly needs no notice.
+                if ($blnWasSentForReview) {
+                    $this->_notifyLgu($objLocked, new TourismEventPublished($objLocked));
+                }
             },
         );
     } // end publish
@@ -213,6 +227,7 @@ class TourismEventService
                 ])->save();
 
                 OperationLogger::returned($objPto, self::ENTITY_TYPE, $objLocked->evt_id, $strRemarks, $objLocked->mun_id, OperationLogger::diff($arrBefore, $objLocked));
+                $this->_notifyLgu($objLocked, new TourismEventReturned($objLocked, $strRemarks));
             },
         );
     } // end returnForCorrection
@@ -371,6 +386,32 @@ class TourismEventService
         }
 
         return $strSlug;
+    }
+
+    /**
+     * Every active PTO Administrator — the same recipients as the listing
+     * review notifications (ListingPublishWorkflow::_notifyPto()).
+     */
+    private function _notifyPto(Notification $objNotification): void
+    {
+        User::query()
+            ->where('usr_role', UserRole::PtoAdministrator)
+            ->where('usr_status', Listing::ACCOUNT_STATUS_ACTIVE)
+            ->get()
+            ->each(fn (User $objPtoUser) => $objPtoUser->notify($objNotification));
+    }
+
+    /**
+     * Every LGU user of the event's own municipality — the same recipients
+     * as the listing notifications (ListingPublishWorkflow::_notifyLgu()).
+     */
+    private function _notifyLgu(TourismEvent $objEvent, Notification $objNotification): void
+    {
+        User::query()
+            ->where('usr_role', UserRole::Lgu)
+            ->where('mun_id', $objEvent->mun_id)
+            ->get()
+            ->each(fn (User $objLguUser) => $objLguUser->notify($objNotification));
     }
 
     /**

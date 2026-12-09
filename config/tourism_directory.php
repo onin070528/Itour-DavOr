@@ -252,4 +252,18 @@ return [
         'hotlines' => 'Emergency Hotlines page',
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Event Photos
+    |--------------------------------------------------------------------------
+    |
+    | The shortest side an event photo must have, in pixels, so portrait
+    | festival posters are accepted as well as landscape photos
+    | (App\Rules\MinimumShortestSide). File type and size limits are the
+    | same as for activity photos (App\Http\Requests\SaveTourismEventRequest).
+    |
+    */
+
+    'event_image_min_shortest_side_px' => 800,
+
 ];

@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initLoginForm();
     initExploreMap();
     initListingDetailMap();
+    initEventMap();
     initFindNearMe();
     initNearbyMap();
     initListingDetailsModal();
@@ -720,6 +721,58 @@ async function initListingDetailMap() {
         places.forEach((place) => bounds.extend([place.lng, place.lat]));
         map.fitBounds(bounds, { padding: 50, maxZoom: 15, duration: 0 });
     }
+}
+
+/**
+ * Public event page map (resources/views/events/show.blade.php): one pin at
+ * the venue's stored coordinates. The page renders the map only when the
+ * event has coordinates; shows the "Map can't be displayed" message when
+ * Mapbox is unavailable or fails. Mapbox order is [lng, lat].
+ */
+async function initEventMap() {
+    const mapContainer = document.getElementById('event-map');
+    const dataEl = document.getElementById('event-map-data');
+
+    if (!mapContainer || !dataEl) {
+        return;
+    }
+
+    const venue = JSON.parse(dataEl.textContent);
+    const mapboxToken = mapContainer.dataset.mapboxToken;
+
+    if (!(await ensureMapbox(mapboxToken))) {
+        console.error('[event-map] mapbox-gl unavailable, no public token, or no WebGL.');
+        showMapFallback(mapContainer);
+        return;
+    }
+
+    let map;
+
+    try {
+        mapboxgl.accessToken = mapboxToken;
+        map = new mapboxgl.Map({
+            container: mapContainer,
+            style: MAP_STYLES.satellite,
+            center: [venue.lng, venue.lat],
+            zoom: 14,
+        });
+    } catch (error) {
+        console.error('[event-map] mapboxgl.Map() threw:', error);
+        showMapFallback(mapContainer);
+        return;
+    }
+
+    map.addControl(new MapStyleToggleControl(), 'top-left');
+    map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+    watchMapLoadFailure(map, mapContainer, '[event-map]');
+
+    addPlaceMarker(
+        map,
+        venue,
+        MAP_MARKER_COLORS.reference,
+        `<p class="font-semibold text-sand-900">${escapeHtml(venue.name)}</p><p class="text-xs text-sand-600">${escapeHtml(venue.venue)}</p>`,
+        { scale: 1.2, label: `${venue.name} — ${venue.venue}` },
+    );
 }
 
 /**

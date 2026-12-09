@@ -22,6 +22,7 @@ use App\Http\Controllers\Establishment\ImagesController as EstablishmentImagesCo
 use App\Http\Controllers\Establishment\ProfileController as EstablishmentProfileController;
 use App\Http\Controllers\Establishment\SettingsController as EstablishmentSettingsController;
 use App\Http\Controllers\EstablishmentImageFileController;
+use App\Http\Controllers\EventsController as PublicEventsController;
 use App\Http\Controllers\ExploreController;
 use App\Http\Controllers\FeedbackController as PublicFeedbackController;
 use App\Http\Controllers\HotlinesController;
@@ -65,6 +66,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [LandingController::class, 'index'])->name('home');
 Route::get('/explore', [ExploreController::class, 'index'])->middleware('throttle:public-directory')->name('explore');
+// Public festival/event pages: reached from Explore, not from the main navigation.
+Route::get('/events', [PublicEventsController::class, 'index'])->middleware('throttle:public-directory')->name('events.index');
+Route::get('/events/{slug}', [PublicEventsController::class, 'show'])->middleware('throttle:public-directory')->name('events.show');
 Route::get('/weather', [WeatherController::class, 'index'])->middleware('throttle:weather')->name('weather.index');
 Route::get('/nearby', [LandingController::class, 'nearby'])->middleware('throttle:public-directory')->name('nearby');
 // Find Near Me: POST + JSON body so the visitor's coordinates never appear in a URL.

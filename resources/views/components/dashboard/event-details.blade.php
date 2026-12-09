@@ -56,7 +56,8 @@
     <section class="dashboard-panel">
         <h2 class="dashboard-panel-title">Photo</h2>
         @if ($event->evt_image)
-            <img src="{{ $event->imageUrl() }}" alt="Photo of {{ $event->evt_title }}" width="480" height="320" class="mt-3 h-56 w-full max-w-md rounded-sm border border-sand-200 object-cover">
+            {{-- The whole photo (a portrait poster is not cropped). --}}
+            <img src="{{ $event->imageUrl() }}" alt="Photo of {{ $event->evt_title }}" class="mt-3 max-h-96 w-auto max-w-full rounded-sm border border-sand-200 bg-sand-50 object-contain">
         @else
             <p class="mt-2 text-sm text-sand-500">No photo yet. The public page shows a placeholder.</p>
         @endif

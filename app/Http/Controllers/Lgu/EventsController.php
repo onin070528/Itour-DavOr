@@ -32,7 +32,7 @@ class EventsController extends LguController
     {
         abort_unless($objRequest->user()->can('submit', $event), 403);
 
-        return $this->runEventStep($event, fn () => $this->objEventService->submit($objRequest->user(), $event), 'The event was sent to the Provincial Tourism Office for review. It is not public until the PTO publishes it.');
+        return $this->runEventStep($event, fn () => $this->objEventService->submit($objRequest->user(), $event), "{$event->evt_title} was sent to the Provincial Tourism Office for review. It is not public until the PTO publishes it.");
     }
 
     /**
@@ -42,7 +42,7 @@ class EventsController extends LguController
     {
         abort_unless($objRequest->user()->can('withdraw', $event), 403);
 
-        return $this->runEventStep($event, fn () => $this->objEventService->withdraw($objRequest->user(), $event), 'The event was withdrawn to Draft.');
+        return $this->runEventStep($event, fn () => $this->objEventService->withdraw($objRequest->user(), $event), "{$event->evt_title} was withdrawn to Draft.");
     }
 
     /**

@@ -11,7 +11,7 @@
 namespace App\Http\Requests;
 
 use App\Models\TourismEvent;
-use App\Rules\MinimumImageDimensions;
+use App\Rules\MinimumShortestSide;
 use App\Rules\RealImageMimeType;
 use App\Rules\WithinDavaoOrientalBounds;
 use App\Support\PhotoCredit;
@@ -42,8 +42,9 @@ class SaveTourismEventRequest extends FormRequest
      * form by the PTO only; an LGU event always belongs to the LGU's own
      * municipality, so no mun_id is accepted from an LGU request. The
      * coordinates are optional, both or neither, inside Davao Oriental. The
-     * photo is checked by its real file type, size, and dimensions; the
-     * credit is required unless the photo is our own (PhotoCredit::rules()).
+     * photo is checked by its real file type, size, and shortest side
+     * (portrait posters are accepted); the credit is required unless the
+     * photo is our own (PhotoCredit::rules()).
      * Text is stored as plain text and always shown with Blade escaping.
      *
      * @return array<string, mixed>
@@ -59,7 +60,7 @@ class SaveTourismEventRequest extends FormRequest
             'evt_start_date' => ['required', 'date_format:Y-m-d'],
             'evt_end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:evt_start_date'],
             'evt_contact_info' => ['nullable', 'string', 'max:255'],
-            'image' => ['nullable', 'file', 'max:'.self::MAX_IMAGE_KB, new RealImageMimeType, new MinimumImageDimensions],
+            'image' => ['nullable', 'file', 'max:'.self::MAX_IMAGE_KB, new RealImageMimeType, new MinimumShortestSide((int) config('tourism_directory.event_image_min_shortest_side_px'))],
             ...PhotoCredit::rules(),
         ];
 
