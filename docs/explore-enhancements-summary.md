@@ -95,6 +95,8 @@ Travel tips have no review workflow: they are written and published by the PTO o
 
 Note: events store `ARCHIVED` in capitals, while listings store `Archived`. These are separate tables and separate status lists.
 
+On screen, the statuses are named in sentence case, the same on the event list, the event page, the form panel, the buttons, and the toasts: Draft, For PTO review, For correction, Published, Archived (`TourismEvent::STATUS_LABELS`).
+
 ### 3.2 Flow
 
 ```text
@@ -123,6 +125,43 @@ ARCHIVED → DRAFT (PTO restore; must be published again)
 | Delete | PTO | `DRAFT` only | removed | Hard delete; the photo file is removed. Recorded in the operation log. Events in any other status cannot be deleted. |
 
 Every status change re-checks the status under a row lock, so two administrators cannot act on the same event at once.
+
+### 3.4 Save buttons on the event form (combined actions)
+
+The add and edit form saves and, when asked, runs the next workflow step in the same request. `TourismEventService::saveAndContinue()` saves first, then calls the same `submit()` or `publish()` as the buttons on the event page. So every step keeps its status check, row lock, operation log entry, and notifications. The form posts the chosen action in `after_save` (`draft`, `submit` or `publish`).
+
+| Who | Event status | Primary button | Secondary button |
+|---|---|---|---|
+| PTO | new event | Save and publish | Save as draft |
+| PTO | `DRAFT` created by the PTO, or `FOR_PTO_REVIEW` | Save and publish | Save changes |
+| PTO | `PUBLISHED`, `FOR_CORRECTION`, or a `DRAFT` created by an LGU | Save changes | — |
+| LGU | new event or `DRAFT` | Save and submit for review | Save as draft |
+| LGU | `FOR_CORRECTION` | Save and resubmit | Save as draft |
+
+`TourismEventService::formActionsFor()` decides which buttons appear. The buttons do not grant anything; the server checks each request:
+
+- `SaveTourismEventRequest::authorize()` asks the policy for the step (`submit` or `publish`) before anything is saved. An LGU request with `after_save=publish`, or one for another municipality's event, gets 403 and is recorded by `SecurityLogger::accessDenied()` (through `Gate::after`).
+- If the step is refused after a successful save (for example, the event changed status in another tab, or the PTO tries to publish an LGU draft that was never sent for review), the changes are kept and the toast says the next step did not run, and why.
+- "Save as draft" saves without changing the status. A returned event saved this way stays For correction, so the PTO remarks stay visible.
+- Notifications are the same as for the event page buttons: an LGU submit or resubmit notifies the active PTO users; a PTO publish of an event sent for review notifies that municipality's LGU users; a PTO publishing its own event sends no LGU notice.
+- Operation log: a combined action writes the save entry (`create` or `update`) and then the step entry (`submit` or `publish`).
+
+When the end date is before today, the first click on Save and publish, Save and submit, or Save and resubmit shows "This event has already ended and won't appear in upcoming events." A second click continues. Save as draft is never held. This check runs in the browser only; the server does not refuse past events.
+
+### 3.5 The event form
+
+The form is the same for the PTO and the LGU (`x-dashboard.event-form`):
+
+- **Fields:** title, description, start and end dates, contact information, municipality (the PTO chooses it; the LGU's is fixed), venue (optional), map location, and photo with its credit. The description placeholder shows an example, with the hint "One or two sentences is enough. Plain text; line breaks are kept."
+- **Map location:** hidden behind an "Add map location" button. It opens on its own when the event already has coordinates, or when the form comes back with a coordinate value or error. The latitude and longitude fields and the map picker (with "Clear location") are inside it. Saving and validation are unchanged.
+- **Returned events:** the PTO remarks are shown at the top of the form.
+- **Guidance panel:** from 1280 px wide, the panel sits to the right of the form and stays in view while scrolling. On tablets and phones it is a collapsible "Preview" section above the form. It has:
+  - **Live preview:** the public event card (`x-event-card`, the same component as Explore and `/events`), updated while typing. It shows the title, date block, dates, venue and municipality, and the chosen photo (shown in the browser before upload; a placeholder icon when there is none). Text is set with `textContent` only (`resources/js/form_preview_panel.js`).
+  - **After you save:** the steps for the role (LGU: Draft → For PTO review → Published → Appears on Explore; PTO: Draft → Published → Appears on Explore). The current status is highlighted when editing.
+  - **Make it engaging:** a checklist (title and dates, municipality, photo, contact information, map location). It is a suggestion only and never blocks saving.
+  - **The save buttons** (wide screens; the same buttons are also under the form).
+
+The travel tip form uses the same layout: a live preview of the tip card (`x-explore.travel-tip-card`, shared with Explore) with its icon and opened text, a status card (Draft or Published), and the buttons "Save and publish" (primary) and "Save as draft".
 
 ---
 
@@ -198,6 +237,12 @@ The existing two-log design is unchanged; no new log table was added.
 
 Both events routes use the existing public rate limit (`throttle:public-directory`).
 
+**Event details window.** On Explore's "Upcoming festivals and events" and on `/events`, a plain click on an event card opens its details in a window (`x-event-details-modal`, `resources/js/event_details_modal.js`). The window follows the listing details window: same styling, a close button, Escape and a click outside to close, focus moved into the window and back to the card, and the page behind it does not scroll. It shows the whole photo (contained, not cropped), the title, dates, municipality, venue (hidden when empty), description with line breaks, contact information when there is any, and a Mapbox pin when the event has coordinates (the same on-demand loading and "Map can't be displayed" message as the event page). "Copy link" copies the `/events/{slug}` address and shows "Link copied".
+
+- Each card is still a normal link to `/events/{slug}`. Ctrl or Cmd-click, middle-click, "open in new tab", and browsing without JavaScript still open the event page.
+- There is no JSON route. The page embeds the public fields of the events it shows (`TourismEvent::publicDetails()`, through Blade `@json`), for published events only. Text is set with `textContent`, never as HTML.
+- `/events/{slug}` is unchanged. It stays the page for shared links and keeps the "This event has ended" note.
+
 Explore page sections, top to bottom:
 
 1. **Header band** with the page title, the number of verified listings, search, municipality and destination-type filters, and a "Near me" button. The button opens the existing Find Near Me panel but never asks for the location by itself.
@@ -242,6 +287,7 @@ Remove the SAMPLE records (or archive the events) before go-live.
 - **System features / functional requirements:** festival and event management with review, travel tips, and the new Explore sections and public events pages.
 - **User roles and access matrix:** the event and travel-tip permissions in section 4.
 - **Process flow / workflow diagrams:** the event workflow in section 3, next to the existing listing workflow.
+- **User interface design (screens):** the event form with its guidance panel and combined save buttons (sections 3.4 and 3.5), and the public event details window (section 7).
 - **Notifications:** the three event notifications.
 - **Use case diagrams:** public "View upcoming events"; LGU "Submit event for review" and "Withdraw event"; PTO "Review, publish, return, archive and restore events" and "Manage travel tips".
 - **Screenshots / user interface section:** the new Explore page, `/events`, the event detail page, and the dashboard Events and Travel Tips screens.

@@ -4,7 +4,7 @@ Known shortcuts and inconsistencies that work today but should be cleaned up. Ea
 
 Last reviewed: 2026-12-09 (Explore page enhancements, Phase 4).
 
-Status summary: items 4, 5 and 10 are **fixed** (see each item). Item 11 was found while fixing item 4. Everything else is open.
+Status summary: items 4, 5 and 10 are **fixed** (see each item). Item 11 was found while fixing item 4. Item 12 was added with the event form improvements (2026-12-09). Everything else is open.
 
 ---
 
@@ -93,3 +93,11 @@ Suggested fix: in `EnsureUserHasRole`, call `SecurityLogger::accessDenied()` bef
 `resources/js/ori_widget.js` calls `clampInPlace()` on every window resize. That replaces the stylesheet's bottom-right anchor with a fixed left/top position. After a phone rotation (portrait, landscape, portrait) the launcher stays at its landscape height (y 243 at 360x640) instead of returning to the corner, so it can sit over page content. On Explore, item 4's fix hides it while it would cover the header. On other pages it stays where it was left.
 
 Suggested fix: in `ori_widget.js`, remember whether the visitor has dragged the launcher. If not, clear the inline left/top on resize so the corner anchor applies again. This changes Ori on every page, so it needs approval.
+
+## 12. Apply the preview side panel pattern to the Activities, Announcements and Directory forms (future)
+
+The event and travel tip forms now have a guidance panel: a live preview of the public card, the steps after saving, a "Make it engaging" checklist, and the save buttons. It sits beside the form from 1280 px and is a collapsible "Preview" section on smaller screens (`resources/js/form_preview_panel.js`, `x-dashboard.form-save-actions`, `x-event-card` and `x-explore.travel-tip-card` in preview mode). The Activities, Announcements and Tourism Directory forms still use a single column with no preview.
+
+Why it matters: content managers see how an event will look before saving, but not an activity, an announcement, or a listing. The forms now behave differently.
+
+Suggested fix: give `x-activity-tile`, the announcement banner, and the listing card the same `preview` mode and data-preview hooks, then reuse the panel layout and `form-save-actions`. Each form's workflow and buttons differ (the listing form uses `ListingPublishWorkflow`), so do one form at a time, each with its own tests.
