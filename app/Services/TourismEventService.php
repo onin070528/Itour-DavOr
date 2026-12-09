@@ -1,0 +1,438 @@
+<?php
+
+/**
+ * iTOUR — Davao Oriental Tourism Information System
+ *
+ * Purpose: Saves festivals and events and moves them through the review
+ * workflow (Draft → Pending PTO Review → For Correction → Published →
+ * Archived), with photo processing and operation logging.
+ * Programmer/s: iTOUR Development Team
+ * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
+ */
+
+namespace App\Services;
+
+use App\Models\TourismEvent;
+use App\Models\User;
+use App\Support\OperationLogger;
+use Closure;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/**
+ * The single place that changes an event. Controllers check the policy
+ * (role and municipality) first; this service checks that the action is
+ * allowed from the event's current status, under a row lock, and throws a
+ * ValidationException with a friendly message when it is not.
+ *
+ * The workflow follows the listing workflow (CLAUDE.md section 9 and
+ * decision E3, 2026-12-09):
+ * - LGU: creates Drafts for its own municipality, edits only Draft and For
+ *   Correction events, submits them for PTO review, and may withdraw its
+ *   own unpublished event to Draft. It never publishes or archives.
+ * - PTO: publishes events sent for review and its own Drafts, returns
+ *   events for correction (remarks required), archives, restores an
+ *   archived event to Draft, and hard-deletes Drafts only (decision E4).
+ */
+class TourismEventService
+{
+    /** Event photos are public content, stored on the public disk. */
+    public const DISK = 'public';
+
+    /** Event photos are resized to at most this width (never upscaled). */
+    public const MAX_IMAGE_WIDTH = 1600;
+
+    /** The audit-log entity type of an event. */
+    public const ENTITY_TYPE = 'event';
+
+    public function __construct(private readonly EstablishmentImageProcessor $objProcessor) {}
+
+    /**
+     * Creates ($objEvent null) or updates an event from validated
+     * SaveTourismEventRequest data. A new event starts as Draft. An LGU
+     * event always belongs to the LGU's own municipality ($arrData's
+     * mun_id is used for the PTO only). A new photo is stored first and
+     * removed again if the save fails; the old photo is removed only after
+     * a successful save.
+     *
+     * @param  array<string, mixed>  $arrData  SaveTourismEventRequest::validated()
+     */
+    public function save(User $objUser, ?TourismEvent $objEvent, array $arrData, ?UploadedFile $objImage): TourismEvent
+    {
+        $blnIsNew = $objEvent === null;
+
+        if (! $blnIsNew) {
+            $this->_assertEditable($objUser, $objEvent);
+        }
+
+        $objEvent ??= new TourismEvent;
+        $arrBefore = $objEvent->getAttributes();
+        $strOldImage = $objEvent->evt_image;
+        $strNewImage = $objImage !== null ? $this->storeImage($objImage) : null;
+
+        try {
+            DB::transaction(function () use ($objUser, $objEvent, $arrData, $strNewImage, $blnIsNew) {
+                if (! $blnIsNew) {
+                    // Summary comment: re-check the status under a row lock so an
+                    // edit cannot slip in after a concurrent submit or publish.
+                    $objLocked = TourismEvent::query()->lockForUpdate()->findOrFail($objEvent->evt_id);
+                    $this->_assertEditable($objUser, $objLocked);
+                }
+
+                $objEvent->fill([
+                    'evt_title' => $arrData['evt_title'],
+                    'evt_description' => $arrData['evt_description'],
+                    'evt_venue' => $arrData['evt_venue'],
+                    'evt_lat' => $arrData['lat'] ?? null,
+                    'evt_lng' => $arrData['lng'] ?? null,
+                    'evt_start_date' => $arrData['evt_start_date'],
+                    'evt_end_date' => $arrData['evt_end_date'],
+                    'evt_contact_info' => $arrData['evt_contact_info'] ?? null,
+                    'evt_photo_status' => $arrData['photo_status'],
+                    'evt_photo_credit' => $arrData['credit'] ?? null,
+                    'evt_photo_credit_short' => $arrData['credit_short'] ?? null,
+                    'evt_photo_source_url' => $arrData['source_url'] ?? null,
+                ]);
+
+                // Summary comment: municipality, slug, status, photo path, and
+                // audit columns are set here, never mass assigned.
+                $objEvent->mun_id = $this->_municipalityFor($objUser, $objEvent, $arrData);
+                $objEvent->evt_updated_by = $objUser->usr_id;
+
+                if ($strNewImage !== null) {
+                    $objEvent->evt_image = $strNewImage;
+                }
+
+                if ($blnIsNew) {
+                    $objEvent->evt_slug = $this->_uniqueSlug($arrData['evt_title']);
+                    $objEvent->evt_status = TourismEvent::STATUS_DRAFT;
+                    $objEvent->evt_created_by = $objUser->usr_id;
+                }
+
+                $objEvent->save();
+            });
+        } catch (Throwable $errSave) {
+            if ($strNewImage !== null) {
+                $this->deleteImage($strNewImage);
+            }
+
+            throw $errSave;
+        }
+
+        if ($strNewImage !== null && $strOldImage !== null) {
+            $this->deleteImage($strOldImage);
+        }
+
+        $this->_logSave($objUser, $objEvent, $blnIsNew, $arrBefore);
+
+        return $objEvent;
+    }
+
+    /**
+     * LGU: Draft or For Correction → Pending PTO Review. Keeps the PTO's
+     * previous remarks visible to the PTO until it decides again.
+     */
+    public function submit(User $objLgu, TourismEvent $objEvent): void
+    {
+        $this->_transition(
+            $objEvent,
+            fn (TourismEvent $objLocked) => in_array($objLocked->evt_status, TourismEvent::LGU_EDITABLE_STATUSES, true),
+            'This event can only be sent for review from Draft or For Correction. Please refresh and try again.',
+            function (TourismEvent $objLocked) use ($objLgu) {
+                $arrBefore = $objLocked->getOriginal();
+                $objLocked->forceFill(['evt_status' => TourismEvent::STATUS_FOR_PTO_REVIEW, 'evt_updated_by' => $objLgu->usr_id])->save();
+
+                OperationLogger::workflowStep($objLgu, 'submit', self::ENTITY_TYPE, $objLocked->evt_id, $objLocked->mun_id, OperationLogger::diff($arrBefore, $objLocked));
+            },
+        );
+    } // end submit
+
+    /**
+     * LGU: takes its own unpublished event (Pending PTO Review or For
+     * Correction) back to Draft.
+     */
+    public function withdraw(User $objLgu, TourismEvent $objEvent): void
+    {
+        $this->_transition(
+            $objEvent,
+            fn (TourismEvent $objLocked) => in_array($objLocked->evt_status, [TourismEvent::STATUS_FOR_PTO_REVIEW, TourismEvent::STATUS_FOR_CORRECTION], true),
+            'Only an event waiting for review or returned for correction can be withdrawn to Draft. Please refresh and try again.',
+            function (TourismEvent $objLocked) use ($objLgu) {
+                $arrBefore = $objLocked->getOriginal();
+                $objLocked->forceFill(['evt_status' => TourismEvent::STATUS_DRAFT, 'evt_updated_by' => $objLgu->usr_id])->save();
+
+                OperationLogger::updated($objLgu, self::ENTITY_TYPE, $objLocked->evt_id, $objLocked->mun_id, null, OperationLogger::diff($arrBefore, $objLocked), 'Withdrawn to Draft by the LGU.');
+            },
+        );
+    } // end withdraw
+
+    /**
+     * PTO: Pending PTO Review → Published, or a PTO-created Draft →
+     * Published (TourismEvent::isPublishableByPto()). Clears old remarks.
+     */
+    public function publish(User $objPto, TourismEvent $objEvent): void
+    {
+        $this->_transition(
+            $objEvent,
+            fn (TourismEvent $objLocked) => $objLocked->isPublishableByPto(),
+            'This event cannot be published from its current status. An LGU draft must be sent for review first. Please refresh and try again.',
+            function (TourismEvent $objLocked) use ($objPto) {
+                $arrBefore = $objLocked->getOriginal();
+                $objLocked->forceFill([
+                    'evt_status' => TourismEvent::STATUS_PUBLISHED,
+                    'evt_review_remarks' => null,
+                    'evt_updated_by' => $objPto->usr_id,
+                ])->save();
+
+                OperationLogger::workflowStep($objPto, 'publish', self::ENTITY_TYPE, $objLocked->evt_id, $objLocked->mun_id, OperationLogger::diff($arrBefore, $objLocked));
+            },
+        );
+    } // end publish
+
+    /**
+     * PTO: Pending PTO Review → For Correction, with the required remarks
+     * the LGU sees on the event.
+     */
+    public function returnForCorrection(User $objPto, TourismEvent $objEvent, string $strRemarks): void
+    {
+        $this->_transition(
+            $objEvent,
+            fn (TourismEvent $objLocked) => $objLocked->evt_status === TourismEvent::STATUS_FOR_PTO_REVIEW,
+            'Only an event waiting for PTO review can be returned for correction. Please refresh and try again.',
+            function (TourismEvent $objLocked) use ($objPto, $strRemarks) {
+                $arrBefore = $objLocked->getOriginal();
+                $objLocked->forceFill([
+                    'evt_status' => TourismEvent::STATUS_FOR_CORRECTION,
+                    'evt_review_remarks' => $strRemarks,
+                    'evt_updated_by' => $objPto->usr_id,
+                ])->save();
+
+                OperationLogger::returned($objPto, self::ENTITY_TYPE, $objLocked->evt_id, $strRemarks, $objLocked->mun_id, OperationLogger::diff($arrBefore, $objLocked));
+            },
+        );
+    } // end returnForCorrection
+
+    /**
+     * PTO: any status but Archived → Archived. The event is kept as a
+     * historical record and is never public again until restored and
+     * published again.
+     */
+    public function archive(User $objPto, TourismEvent $objEvent): void
+    {
+        $this->_transition(
+            $objEvent,
+            fn (TourismEvent $objLocked) => $objLocked->evt_status !== TourismEvent::STATUS_ARCHIVED,
+            'This event is already archived. Please refresh and try again.',
+            function (TourismEvent $objLocked) use ($objPto) {
+                $arrBefore = $objLocked->getOriginal();
+                $objLocked->forceFill(['evt_status' => TourismEvent::STATUS_ARCHIVED, 'evt_updated_by' => $objPto->usr_id])->save();
+
+                OperationLogger::updated($objPto, self::ENTITY_TYPE, $objLocked->evt_id, $objLocked->mun_id, null, OperationLogger::diff($arrBefore, $objLocked), 'Archived by the PTO.');
+            },
+        );
+    } // end archive
+
+    /**
+     * PTO: Archived → Draft. It must pass review again before it is public.
+     */
+    public function restore(User $objPto, TourismEvent $objEvent): void
+    {
+        $this->_transition(
+            $objEvent,
+            fn (TourismEvent $objLocked) => $objLocked->evt_status === TourismEvent::STATUS_ARCHIVED,
+            'Only an archived event can be restored. Please refresh and try again.',
+            function (TourismEvent $objLocked) use ($objPto) {
+                $arrBefore = $objLocked->getOriginal();
+                $objLocked->forceFill([
+                    'evt_status' => TourismEvent::STATUS_DRAFT,
+                    'evt_review_remarks' => null,
+                    'evt_updated_by' => $objPto->usr_id,
+                ])->save();
+
+                OperationLogger::updated($objPto, self::ENTITY_TYPE, $objLocked->evt_id, $objLocked->mun_id, null, OperationLogger::diff($arrBefore, $objLocked), 'Restored to Draft by the PTO.');
+            },
+        );
+    } // end restore
+
+    /**
+     * PTO: hard-deletes a Draft (decision E4) and logs the full row so it
+     * can still be read from the operation log. Any other status is
+     * refused: archived events are kept as historical records. The photo
+     * is removed after the delete succeeds.
+     */
+    public function delete(User $objPto, TourismEvent $objEvent): void
+    {
+        $arrOldValues = [];
+        $strImage = null;
+
+        $this->_transition(
+            $objEvent,
+            fn (TourismEvent $objLocked) => $objLocked->evt_status === TourismEvent::STATUS_DRAFT,
+            'Only a Draft event can be deleted. Archive it instead.',
+            function (TourismEvent $objLocked) use (&$arrOldValues, &$strImage) {
+                $arrOldValues = $objLocked->getAttributes();
+                $strImage = $objLocked->evt_image;
+                $objLocked->delete();
+            },
+        );
+
+        if ($strImage !== null) {
+            $this->deleteImage($strImage);
+        }
+
+        OperationLogger::deleted($objPto, self::ENTITY_TYPE, (int) $arrOldValues['evt_id'], (int) $arrOldValues['mun_id'], null, $arrOldValues);
+    } // end delete
+
+    /**
+     * Re-encodes (stripping metadata), resizes to 1600px wide, and stores a
+     * photo under a random name in its original format. Returns the stored
+     * path on the public disk.
+     */
+    public function storeImage(UploadedFile $objImage): string
+    {
+        $strContents = $this->objProcessor->processFull($objImage, self::MAX_IMAGE_WIDTH);
+        $strPath = TourismEvent::IMAGE_FOLDER.'/'.Str::random(40).'.'.$this->_extensionFor($objImage);
+
+        Storage::disk(self::DISK)->put($strPath, $strContents);
+
+        return $strPath;
+    }
+
+    /**
+     * Removes a stored event photo. Only paths inside the event photo
+     * folder are ever removed.
+     */
+    public function deleteImage(string $strPath): void
+    {
+        $blnIsEventImage = str_starts_with($strPath, TourismEvent::IMAGE_FOLDER.'/') && ! str_contains($strPath, '..');
+
+        if (! $blnIsEventImage) {
+            return;
+        }
+
+        try {
+            Storage::disk(self::DISK)->delete($strPath);
+        } catch (Throwable $errDelete) {
+            report($errDelete);
+        }
+    }
+
+    /**
+     * Refuses an edit the event's status does not allow for this role:
+     * the LGU only Draft and For Correction events, the PTO anything but
+     * an archived one.
+     */
+    private function _assertEditable(User $objUser, TourismEvent $objEvent): void
+    {
+        $blnIsEditable = $objUser->isPto() ? $objEvent->isEditableByPto() : $objEvent->isEditableByLgu();
+
+        if (! $blnIsEditable) {
+            $strMessage = $objUser->isPto()
+                ? 'An archived event cannot be edited. Restore it to Draft first.'
+                : 'This event can no longer be edited here. Only Draft and For Correction events can be edited; withdraw a pending event to Draft first.';
+
+            throw ValidationException::withMessages(['status' => $strMessage]);
+        }
+    }
+
+    /**
+     * The event's municipality: always the LGU's own; for the PTO, the one
+     * chosen on the form (validated to exist).
+     *
+     * @param  array<string, mixed>  $arrData
+     */
+    private function _municipalityFor(User $objUser, TourismEvent $objEvent, array $arrData): int
+    {
+        if ($objUser->isPto()) {
+            return (int) ($arrData['mun_id'] ?? $objEvent->mun_id);
+        }
+
+        return (int) $objUser->mun_id;
+    }
+
+    /**
+     * A unique slug made from the title, generated once on create and kept
+     * when the event is renamed (like listing slugs).
+     */
+    private function _uniqueSlug(string $strTitle): string
+    {
+        $strBase = Str::slug($strTitle) ?: 'event';
+        $strSlug = $strBase;
+        $intSuffix = 2;
+
+        while (TourismEvent::query()->where('evt_slug', $strSlug)->exists()) {
+            $strSlug = $strBase.'-'.$intSuffix;
+            $intSuffix++;
+        }
+
+        return $strSlug;
+    }
+
+    /**
+     * Runs $fnMutate on a locked copy of the event when $fnPreconditionHolds
+     * on it; otherwise throws a ValidationException with $strStaleMessage.
+     * Any other failure is logged and reported as a friendly message.
+     */
+    private function _transition(TourismEvent $objEvent, Closure $fnPreconditionHolds, string $strStaleMessage, Closure $fnMutate): void
+    {
+        try {
+            DB::transaction(function () use ($objEvent, $fnPreconditionHolds, $strStaleMessage, $fnMutate) {
+                $objLocked = TourismEvent::query()->with('createdBy')->lockForUpdate()->findOrFail($objEvent->evt_id);
+
+                if (! $fnPreconditionHolds($objLocked)) {
+                    throw ValidationException::withMessages(['status' => $strStaleMessage]);
+                }
+
+                $fnMutate($objLocked);
+            });
+        } catch (ValidationException $errValidation) {
+            throw $errValidation;
+        } catch (Throwable $errTransition) {
+            Log::error('Failed to change an event in the review workflow.', ['exception' => $errTransition, 'evt_id' => $objEvent->evt_id]);
+
+            throw ValidationException::withMessages(['status' => 'Something went wrong while saving. Please try again.']);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $arrBefore
+     */
+    private function _logSave(User $objUser, TourismEvent $objEvent, bool $blnIsNew, array $arrBefore): void
+    {
+        if ($blnIsNew) {
+            $arrValues = collect($objEvent->getAttributes())
+                ->except(['evt_created_at', 'evt_updated_at'])
+                ->all();
+            OperationLogger::created($objUser, self::ENTITY_TYPE, $objEvent->evt_id, $objEvent->mun_id, null, $arrValues);
+
+            return;
+        }
+
+        $arrDiff = OperationLogger::diff($arrBefore, $objEvent);
+
+        if ($arrDiff !== null) {
+            OperationLogger::updated($objUser, self::ENTITY_TYPE, $objEvent->evt_id, $objEvent->mun_id, null, $arrDiff);
+        }
+    }
+
+    /**
+     * File extension from the photo's real (content-sniffed) type.
+     */
+    private function _extensionFor(UploadedFile $objImage): string
+    {
+        $objFileInfo = finfo_open(FILEINFO_MIME_TYPE);
+        $strRealMimeType = finfo_file($objFileInfo, $objImage->getRealPath());
+        finfo_close($objFileInfo);
+
+        return match ($strRealMimeType) {
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            default => 'jpg',
+        };
+    }
+}

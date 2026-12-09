@@ -60,6 +60,8 @@ class DashboardNavigation
                 $item('hotlines', 'ti-phone', 'Hotlines', 'pto.hotlines.index'),
                 $item('announcements', 'ti-speakerphone', 'Announcements', 'pto.announcements.index'),
                 $item('activities', 'ti-compass', 'Activities', 'pto.activities.index'),
+                $item('events', 'ti-confetti', 'Events', 'pto.events.index'),
+                $item('travelTips', 'ti-bulb', 'Travel Tips', 'pto.travelTips.index'),
             ],
             'Reports' => [
                 $item('municipalReports', 'ti-clipboard-check', 'LGU Submissions', 'pto.municipalReports.index'),
@@ -101,6 +103,7 @@ class DashboardNavigation
                     $item('directory.establishments', 'ti-building-store', 'Establishments', 'lgu.directory.establishments'),
                     $objAttractions,
                 ], $intImageApprovalCount ?: null),
+                $item('events', 'ti-confetti', 'Events', 'lgu.events.index'),
             ],
             'Management' => [
                 // Renamed from "Establishment Accounts" — the route (lgu.users) is

@@ -1,0 +1,248 @@
+<?php
+
+/**
+ * iTOUR — Davao Oriental Tourism Information System
+ *
+ * Purpose: Eloquent model for tbl_events, the festivals and events of a
+ * municipality, with the workflow statuses and the public visibility rule.
+ * Programmer/s: iTOUR Development Team
+ * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
+ */
+
+namespace App\Models;
+
+use App\Enums\UserRole;
+use App\Support\PhotoCredit;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * Named TourismEvent (not Event) so it never clashes with Laravel's Event
+ * facade. Status, municipality, slug, photo path, review remarks, and the
+ * audit columns are set by App\Services\TourismEventService, never mass
+ * assigned from request input.
+ */
+#[Table('tbl_events', key: 'evt_id')]
+#[Fillable(['evt_title', 'evt_description', 'evt_venue', 'evt_lat', 'evt_lng', 'evt_start_date', 'evt_end_date', 'evt_contact_info', 'evt_photo_status', 'evt_photo_credit', 'evt_photo_credit_short', 'evt_photo_source_url'])]
+class TourismEvent extends Model
+{
+    public const CREATED_AT = 'evt_created_at';
+
+    public const UPDATED_AT = 'evt_updated_at';
+
+    /** Folder of event photos on the public disk. */
+    public const IMAGE_FOLDER = 'event-images';
+
+    public const STATUS_DRAFT = 'DRAFT';
+
+    public const STATUS_FOR_PTO_REVIEW = 'FOR_PTO_REVIEW';
+
+    public const STATUS_FOR_CORRECTION = 'FOR_CORRECTION';
+
+    public const STATUS_PUBLISHED = 'PUBLISHED';
+
+    public const STATUS_ARCHIVED = 'ARCHIVED';
+
+    /** Every status, in workflow order (the admin status filter uses this order). */
+    public const STATUSES = [
+        self::STATUS_DRAFT,
+        self::STATUS_FOR_PTO_REVIEW,
+        self::STATUS_FOR_CORRECTION,
+        self::STATUS_PUBLISHED,
+        self::STATUS_ARCHIVED,
+    ];
+
+    /** Statuses in which the LGU may still edit its own event (decision E3). */
+    public const LGU_EDITABLE_STATUSES = [self::STATUS_DRAFT, self::STATUS_FOR_CORRECTION];
+
+    protected function casts(): array
+    {
+        return [
+            'evt_lat' => 'float',
+            'evt_lng' => 'float',
+            'evt_start_date' => 'date',
+            'evt_end_date' => 'date',
+        ];
+    }
+
+    public function municipality(): BelongsTo
+    {
+        return $this->belongsTo(Municipality::class, 'mun_id', 'mun_id');
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'evt_created_by', 'usr_id');
+    }
+
+    public function updatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'evt_updated_by', 'usr_id');
+    }
+
+    /**
+     * PTO sees every event; an LGU sees only its own municipality's events.
+     * Any other role sees none.
+     */
+    public function scopeVisibleTo(Builder $objQuery, User $objUser): Builder
+    {
+        return match ($objUser->usr_role) {
+            UserRole::PtoAdministrator => $objQuery,
+            UserRole::Lgu => $objQuery->where('mun_id', $objUser->mun_id),
+            default => $objQuery->whereRaw('1 = 0'),
+        };
+    }
+
+    /**
+     * Query form of isPubliclyVisible(): published events only.
+     */
+    public function scopePubliclyVisible(Builder $objQuery): Builder
+    {
+        return $objQuery->where('evt_status', self::STATUS_PUBLISHED);
+    }
+
+    /**
+     * Published events that have not ended yet (the end date is today or
+     * later, Asia/Manila), soonest first.
+     */
+    public function scopeUpcoming(Builder $objQuery): Builder
+    {
+        return $objQuery->publiclyVisible()
+            ->whereDate('evt_end_date', '>=', today())
+            ->orderBy('evt_start_date')
+            ->orderBy('evt_id');
+    }
+
+    /**
+     * Single source of truth for "may the public see this event": only a
+     * published one. Drafts, pending, returned, and archived events never
+     * reach public pages.
+     */
+    public function isPubliclyVisible(): bool
+    {
+        return $this->evt_status === self::STATUS_PUBLISHED;
+    }
+
+    /**
+     * Whether the LGU may still edit this event (its status only; the
+     * municipality is checked by App\Policies\TourismEventPolicy).
+     */
+    public function isEditableByLgu(): bool
+    {
+        return in_array($this->evt_status, self::LGU_EDITABLE_STATUSES, true);
+    }
+
+    /**
+     * Whether the PTO may edit this event: anything but an archived
+     * (historical) one, which must be restored to Draft first.
+     */
+    public function isEditableByPto(): bool
+    {
+        return $this->evt_status !== self::STATUS_ARCHIVED;
+    }
+
+    /**
+     * Whether the PTO may publish this event now: one an LGU sent for
+     * review, or a PTO-created draft (the PTO may publish its own events
+     * directly, decision E3). An LGU draft must be submitted first.
+     */
+    public function isPublishableByPto(): bool
+    {
+        if ($this->evt_status === self::STATUS_FOR_PTO_REVIEW) {
+            return true;
+        }
+
+        return $this->evt_status === self::STATUS_DRAFT && $this->isCreatedByPto();
+    }
+
+    /**
+     * Whether a PTO administrator created this event.
+     */
+    public function isCreatedByPto(): bool
+    {
+        return $this->createdBy?->usr_role === UserRole::PtoAdministrator;
+    }
+
+    /**
+     * Whether both coordinates are set (the form only accepts both or
+     * neither, inside Davao Oriental).
+     */
+    public function hasCoordinates(): bool
+    {
+        return $this->evt_lat !== null && $this->evt_lng !== null;
+    }
+
+    public function imageUrl(): ?string
+    {
+        return $this->evt_image !== null ? asset('storage/'.$this->evt_image) : null;
+    }
+
+    /**
+     * What the public credit badge shows, or null for our own photo.
+     *
+     * @return array{credit: string, short: string, url: ?string}|null
+     */
+    public function photoCredit(): ?array
+    {
+        return PhotoCredit::forDisplay($this->evt_photo_credit, $this->evt_photo_credit_short, $this->evt_photo_source_url, $this->evt_photo_status);
+    }
+
+    /**
+     * The status as shown to people.
+     */
+    public function statusLabel(): string
+    {
+        return match ($this->evt_status) {
+            self::STATUS_DRAFT => 'Draft',
+            self::STATUS_FOR_PTO_REVIEW => 'Pending PTO Review',
+            self::STATUS_FOR_CORRECTION => 'For Correction',
+            self::STATUS_PUBLISHED => 'Published',
+            self::STATUS_ARCHIVED => 'Archived',
+            default => (string) $this->evt_status,
+        };
+    }
+
+    /**
+     * The x-dashboard.status-badge tone of the status.
+     */
+    public function statusTone(): string
+    {
+        return match ($this->evt_status) {
+            self::STATUS_FOR_PTO_REVIEW => 'info',
+            self::STATUS_FOR_CORRECTION => 'warning',
+            self::STATUS_PUBLISHED => 'success',
+            default => 'neutral',
+        };
+    }
+
+    /**
+     * For example "Dec 12, 2026" or "Dec 12 – 15, 2026" or
+     * "Dec 30, 2026 – Jan 2, 2027".
+     */
+    public function dateRangeLabel(): string
+    {
+        $dtStart = $this->evt_start_date;
+        $dtEnd = $this->evt_end_date;
+
+        if ($dtStart === null || $dtEnd === null) {
+            return '';
+        }
+
+        if ($dtStart->isSameDay($dtEnd)) {
+            return $dtStart->format('M j, Y');
+        }
+
+        if ($dtStart->isSameMonth($dtEnd)) {
+            return $dtStart->format('M j').' – '.$dtEnd->format('j, Y');
+        }
+
+        if ($dtStart->isSameYear($dtEnd)) {
+            return $dtStart->format('M j').' – '.$dtEnd->format('M j, Y');
+        }
+
+        return $dtStart->format('M j, Y').' – '.$dtEnd->format('M j, Y');
+    }
+}

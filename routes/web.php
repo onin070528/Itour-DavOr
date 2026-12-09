@@ -32,6 +32,7 @@ use App\Http\Controllers\Lgu\DashboardController as LguDashboardController;
 use App\Http\Controllers\Lgu\DirectoryController as LguDirectoryController;
 use App\Http\Controllers\Lgu\EstablishmentAdoptionController as LguEstablishmentAdoptionController;
 use App\Http\Controllers\Lgu\EstablishmentsController as LguEstablishmentsController;
+use App\Http\Controllers\Lgu\EventsController as LguEventsController;
 use App\Http\Controllers\Lgu\FeedbackController as LguFeedbackController;
 use App\Http\Controllers\Lgu\ImagesController as LguImagesController;
 use App\Http\Controllers\Lgu\MonthlyReportsController as LguMonthlyReportsController;
@@ -47,12 +48,14 @@ use App\Http\Controllers\Pto\AuditLogsController as PtoAuditLogsController;
 use App\Http\Controllers\Pto\DashboardController as PtoDashboardController;
 use App\Http\Controllers\Pto\DestinationReviewsController as PtoDestinationReviewsController;
 use App\Http\Controllers\Pto\DirectoryController as PtoDirectoryController;
+use App\Http\Controllers\Pto\EventsController as PtoEventsController;
 use App\Http\Controllers\Pto\FeedbackController as PtoFeedbackController;
 use App\Http\Controllers\Pto\HotlinesController as PtoHotlinesController;
 use App\Http\Controllers\Pto\ImagesController as PtoImagesController;
 use App\Http\Controllers\Pto\MonthlyReportsController as PtoMonthlyReportsController;
 use App\Http\Controllers\Pto\MunicipalReportsController as PtoMunicipalReportsController;
 use App\Http\Controllers\Pto\SettingsController as PtoSettingsController;
+use App\Http\Controllers\Pto\TravelTipsController as PtoTravelTipsController;
 use App\Http\Controllers\Pto\UsersController as PtoUsersController;
 use App\Http\Controllers\QrCodeController;
 use App\Http\Controllers\ReportVerificationController;
@@ -212,6 +215,32 @@ Route::middleware(['auth', 'role:pto_administrator'])->prefix('pto')->name('pto.
         Route::delete('/{activity}', [PtoActivitiesController::class, 'destroy'])->name('destroy');
     });
 
+    // Festivals and events of every municipality (Explore "Upcoming festivals and events").
+    Route::prefix('events')->name('events.')->group(function () {
+        Route::get('/', [PtoEventsController::class, 'index'])->name('index');
+        Route::get('/create', [PtoEventsController::class, 'create'])->name('create');
+        Route::post('/', [PtoEventsController::class, 'store'])->middleware('throttle:establishment-image-upload')->name('store');
+        Route::get('/{event}', [PtoEventsController::class, 'show'])->name('show');
+        Route::get('/{event}/edit', [PtoEventsController::class, 'edit'])->name('edit');
+        Route::put('/{event}', [PtoEventsController::class, 'update'])->middleware('throttle:establishment-image-upload')->name('update');
+        Route::patch('/{event}/publish', [PtoEventsController::class, 'publish'])->name('publish');
+        Route::patch('/{event}/return', [PtoEventsController::class, 'returnForCorrection'])->name('return');
+        Route::patch('/{event}/archive', [PtoEventsController::class, 'archive'])->name('archive');
+        Route::patch('/{event}/restore', [PtoEventsController::class, 'restore'])->name('restore');
+        Route::delete('/{event}', [PtoEventsController::class, 'destroy'])->name('destroy');
+    });
+
+    // Explore "Know before you go" travel tips (PTO only).
+    Route::prefix('travel-tips')->name('travelTips.')->group(function () {
+        Route::get('/', [PtoTravelTipsController::class, 'index'])->name('index');
+        Route::get('/create', [PtoTravelTipsController::class, 'create'])->name('create');
+        Route::post('/', [PtoTravelTipsController::class, 'store'])->name('store');
+        Route::get('/{travelTip}/edit', [PtoTravelTipsController::class, 'edit'])->name('edit');
+        Route::put('/{travelTip}', [PtoTravelTipsController::class, 'update'])->name('update');
+        Route::put('/{travelTip}/publish', [PtoTravelTipsController::class, 'togglePublish'])->name('togglePublish');
+        Route::delete('/{travelTip}', [PtoTravelTipsController::class, 'destroy'])->name('destroy');
+    });
+
     Route::get('/users', [PtoUsersController::class, 'index'])->name('users');
     Route::get('/users/establishments', [PtoUsersController::class, 'availableEstablishments'])->name('users.availableEstablishments');
     Route::post('/users/resend-welcome-email', [PtoUsersController::class, 'resendWelcomeEmail'])->middleware('throttle:welcome-email-resend')->name('users.resendWelcomeEmail');
@@ -277,6 +306,20 @@ Route::middleware(['auth', 'role:lgu', 'lgu.municipality'])->prefix('lgu')->name
         Route::get('/attractions/{listing}/edit', [LguAttractionsController::class, 'edit'])->name('attractions.edit');
         Route::put('/attractions/{listing}', [LguAttractionsController::class, 'update'])->name('attractions.update');
         Route::patch('/attractions/{listing}/submit', [LguDirectoryController::class, 'submitToPto'])->name('attractions.submit');
+    });
+
+    // The municipality's festivals and events (reviewed and published by the PTO).
+    Route::prefix('events')->name('events.')->group(function () {
+        Route::get('/', [LguEventsController::class, 'index'])->name('index');
+        Route::get('/create', [LguEventsController::class, 'create'])->name('create');
+        Route::post('/', [LguEventsController::class, 'store'])->middleware('throttle:establishment-image-upload')->name('store');
+        Route::get('/{event}', [LguEventsController::class, 'show'])->name('show');
+        Route::get('/{event}/edit', [LguEventsController::class, 'edit'])->name('edit');
+        Route::put('/{event}', [LguEventsController::class, 'update'])->middleware('throttle:establishment-image-upload')->name('update');
+        Route::patch('/{event}/submit', [LguEventsController::class, 'submit'])->name('submit');
+        Route::patch('/{event}/withdraw', [LguEventsController::class, 'withdraw'])->name('withdraw');
+        // Always refused (the LGU may not archive) — kept so a direct attempt is logged.
+        Route::patch('/{event}/archive', [LguEventsController::class, 'archive'])->name('archive');
     });
 
     Route::prefix('monthly-reports')->name('monthlyReports.')->group(function () {
