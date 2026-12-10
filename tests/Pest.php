@@ -63,6 +63,23 @@ function something()
 }
 
 /**
+ * The written Visitor Guide every attraction must have
+ * (SaveAttractionRequest::visitorFieldRules(), required since 2026-12-10),
+ * for spreading into a destination create/update request.
+ *
+ * @return array<string, string>
+ */
+function destinationVisitorGuide(): array
+{
+    return [
+        'how_to_get_there' => 'Take the national highway, then follow the signs from the town center.',
+        'what_to_bring' => 'Water, sun protection, and comfortable footwear.',
+        'safety_rules' => 'Stay on marked trails and follow the guide\'s instructions.',
+        'best_time' => 'Dry season, early morning',
+    ];
+}
+
+/**
  * Create an establishment user linked to an existing seeded listing
  * (or create a new one if no seeded listing matches the name).
  *

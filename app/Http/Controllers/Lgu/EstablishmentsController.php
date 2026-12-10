@@ -87,19 +87,24 @@ class EstablishmentsController extends LguController
     }
 
     /**
-     * Saves the establishment, then (optionally) its photos through the
-     * existing photo workflow (EstablishmentImageUploader — LGU uploads go
-     * to the PTO for approval, unchanged). A photo problem never loses the
-     * establishment: it is saved first and the LGU lands on its edit page
-     * to retry the photos.
+     * Saves the establishment and (optionally) its photos together, through
+     * the existing photo workflow (EstablishmentImageUploader — LGU uploads
+     * go to the PTO for approval, unchanged). One transaction: if a photo
+     * fails after validation (the same photo chosen twice, a processing or
+     * storage error), nothing is kept — no establishment row, no log entry,
+     * and no files (the uploader removes the files it wrote) — and the form
+     * comes back with everything typed, asking only for the photos again.
      */
     public function store(SaveEstablishmentRequest $request, EstablishmentImageUploader $objUploader): RedirectResponse
     {
         $objLgu = $request->user();
         $arrFields = $this->_normalizedFields($request->establishmentFields());
+        $mixPhotos = $request->file('photos', []);
+        $arrPhotos = is_array($mixPhotos) ? $mixPhotos : [];
+        $strCredit = $request->validated('credit');
 
         try {
-            $objListing = DB::transaction(function () use ($arrFields, $objLgu): Listing {
+            $objListing = DB::transaction(function () use ($arrFields, $objLgu, $arrPhotos, $strCredit, $objUploader): Listing {
                 $objCategory = Category::query()->findOrFail($arrFields['cat_id']);
 
                 $objNewListing = Listing::query()->make([
@@ -115,48 +120,34 @@ class EstablishmentsController extends LguController
                 $objNewListing->lst_reporting_mode = ReportingMethod::default();
                 $objNewListing->save();
 
+                OperationLogger::created($objLgu, 'establishment', $objNewListing->lst_id, $objNewListing->mun_id, $objNewListing->lst_id, [
+                    'name' => $objNewListing->lst_name,
+                    'category' => $objCategory->cat_name,
+                    'type' => $objNewListing->lst_type,
+                    'municipality' => $objNewListing->lst_municipality,
+                    'reporting_mode' => $objNewListing->reportingMethod()->value,
+                ]);
+
+                if ($arrPhotos !== []) {
+                    $objUploader->upload($objLgu, $objNewListing, $arrPhotos, $strCredit);
+                }
+
                 return $objNewListing;
             });
+        } catch (ValidationException $e) {
+            // A photo was refused by the uploader; the establishment was not saved.
+            return back()->withInput()->withErrors($e->errors());
         } catch (\Throwable $e) {
             Log::error('Failed to create LGU establishment.', ['exception' => $e]);
 
             return back()->withInput()->with('toast', 'Something went wrong while saving. Please try again.')->with('toast_tone', 'danger');
         }
 
-        OperationLogger::created($objLgu, 'establishment', $objListing->lst_id, $objListing->mun_id, $objListing->lst_id, [
-            'name' => $objListing->lst_name,
-            'category' => $objListing->categoryRecord?->cat_name,
-            'type' => $objListing->lst_type,
-            'municipality' => $objListing->lst_municipality,
-            'reporting_mode' => $objListing->reportingMethod()->value,
-        ]);
+        $strMessage = $arrPhotos === []
+            ? "{$objListing->lst_name} was added."
+            : "{$objListing->lst_name} was added. Its photos were sent to the PTO for approval.";
 
-        $arrPhotos = $request->file('photos', []);
-
-        if ($arrPhotos === []) {
-            return redirect()->route('lgu.directory.establishments.show', $objListing)
-                ->with('toast', "{$objListing->lst_name} was added.");
-        }
-
-        // Summary comment: photos go through the unchanged photo workflow.
-        try {
-            $objUploader->upload($objLgu, $objListing, $arrPhotos, $request->validated('credit'));
-        } catch (ValidationException $e) {
-            return redirect()->route('lgu.directory.establishments.edit', $objListing)
-                ->withFragment('photos')
-                ->with('toast', "{$objListing->lst_name} was added, but the photos were not: {$e->validator->errors()->first()}")
-                ->with('toast_tone', 'danger');
-        } catch (\Throwable $e) {
-            Log::error('Failed to upload photos for a new LGU establishment.', ['exception' => $e, 'listing_id' => $objListing->lst_id]);
-
-            return redirect()->route('lgu.directory.establishments.edit', $objListing)
-                ->withFragment('photos')
-                ->with('toast', "{$objListing->lst_name} was added, but the photos could not be uploaded. Please try again below.")
-                ->with('toast_tone', 'danger');
-        }
-
-        return redirect()->route('lgu.directory.establishments.show', $objListing)
-            ->with('toast', "{$objListing->lst_name} was added. Its photos were sent to the PTO for approval.");
+        return redirect()->route('lgu.directory.establishments.show', $objListing)->with('toast', $strMessage);
     }
 
     /**

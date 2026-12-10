@@ -24,6 +24,9 @@
     // config-driven minimum (the enforced minimum is 1; see
     // establishment_images.min_live_images_per_listing).
     $blnShowMorePhotosSuggestion = $intLiveImageCount < 3;
+    // The photo dialog a failed submit came from (its hidden photo_form
+    // field), so that dialog reopens with its errors and typed values.
+    $strFailedPhotoForm = $errors->hasAny(['photo', 'photos', 'photos.*', 'ownership_declared']) ? (string) old('photo_form') : '';
 @endphp
 
 <div>
@@ -144,16 +147,27 @@
                         </x-dashboard.modal>
                     @endif
 
-                    <x-dashboard.modal id="replace-photo-{{ $image->img_id }}" title="Replace Photo">
+                    @php($blnIsFailedReplace = $strFailedPhotoForm === 'replace-'.$image->img_id)
+                    <x-dashboard.modal id="replace-photo-{{ $image->img_id }}" title="Replace Photo" :open="$blnIsFailedReplace">
                         <form id="replace-photo-form-{{ $image->img_id }}" method="POST" action="{{ route($replaceRouteName, $image) }}" enctype="multipart/form-data" class="flex flex-col gap-3">
                             @csrf
+                            <input type="hidden" name="photo_form" value="replace-{{ $image->img_id }}">
+                            <p class="text-xs text-sand-500">The current photo stays as it is until the new one is approved.</p>
+                            <x-dashboard.photo-file-input
+                                :id="'replace-photo-input-'.$image->img_id"
+                                name="photo"
+                                label="New Photo"
+                                :multiple="false"
+                                :required="true"
+                                :error-keys="['photo', 'photos']"
+                                :show-errors="$blnIsFailedReplace"
+                                label-class="mb-1 block text-xs font-semibold text-sand-700"
+                                input-class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"
+                                preview-class="grid-cols-2 sm:grid-cols-3"
+                            />
                             <div>
-                                <label class="mb-1 block text-xs font-semibold text-sand-700">New Photo <span class="text-danger" aria-hidden="true">*</span></label>
-                                <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
-                            </div>
-                            <div>
-                                <label class="mb-1 block text-xs font-semibold text-sand-700">Credit (optional)</label>
-                                <input name="credit" type="text" maxlength="255" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                                <label for="replace-photo-credit-{{ $image->img_id }}" class="mb-1 block text-xs font-semibold text-sand-700">Credit (optional)</label>
+                                <input id="replace-photo-credit-{{ $image->img_id }}" name="credit" type="text" maxlength="255" value="{{ $blnIsFailedReplace ? old('credit') : '' }}" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                             </div>
                         </form>
                         <x-slot:footer>
@@ -166,22 +180,33 @@
         @endif
     </div>
 
-    <x-dashboard.modal id="add-photo-modal" title="Add Photo">
+    @php($blnIsFailedAdd = $strFailedPhotoForm === 'add')
+    <x-dashboard.modal id="add-photo-modal" title="Add Photo" :open="$blnIsFailedAdd">
         <form id="add-photo-form" method="POST" action="{{ $uploadRoute }}" enctype="multipart/form-data" class="flex flex-col gap-3">
             @csrf
             <input type="hidden" name="listing_id" value="{{ $listing->lst_id }}">
+            <input type="hidden" name="photo_form" value="add">
+            <x-dashboard.photo-file-input
+                id="add-photo-input"
+                label="Photos"
+                :required="true"
+                :show-errors="$blnIsFailedAdd"
+                :max-files="max($intMaxLiveImages - $intLiveImageCount, 1)"
+                label-class="mb-1 block text-xs font-semibold text-sand-700"
+                input-class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"
+                preview-class="grid-cols-2 sm:grid-cols-3"
+            />
             <div>
-                <label class="mb-1 block text-xs font-semibold text-sand-700">Photos <span class="text-danger" aria-hidden="true">*</span></label>
-                <input name="photos[]" type="file" accept="image/jpeg,image/png,image/webp" multiple required class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
-            </div>
-            <div>
-                <label class="mb-1 block text-xs font-semibold text-sand-700">Credit (optional)</label>
-                <input name="credit" type="text" maxlength="255" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                <label for="add-photo-credit" class="mb-1 block text-xs font-semibold text-sand-700">Credit (optional)</label>
+                <input id="add-photo-credit" name="credit" type="text" maxlength="255" value="{{ $blnIsFailedAdd ? old('credit') : '' }}" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
             </div>
             <label class="flex items-start gap-2">
-                <input type="checkbox" name="ownership_declared" value="1" required class="mt-0.5 h-4 w-4 rounded border-sand-300 text-primary-700 focus:ring-primary-500">
+                <input type="checkbox" name="ownership_declared" value="1" required @checked($blnIsFailedAdd && old('ownership_declared')) class="mt-0.5 h-4 w-4 rounded border-sand-300 text-primary-700 focus:ring-primary-500">
                 <span class="text-sm text-sand-800">I have permission to use this photo.</span>
             </label>
+            @if ($blnIsFailedAdd)
+                @error('ownership_declared') <p class="-mt-1 text-xs text-danger">{{ $message }}</p> @enderror
+            @endif
         </form>
         <x-slot:footer>
             <button type="button" data-modal-close class="rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">Cancel</button>

@@ -6,7 +6,8 @@
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
 @php
-    $trendLabels = ['week' => 'This Week', 'month' => 'This Month', 'year' => 'This Year'];
+    $trendLabels = ['month' => (string) $trendYear, 'year' => 'All Years'];
+    $hasTrendData = collect($arrivalTrend['month'])->sum('value') > 0 || collect($arrivalTrend['year'])->sum('value') > 0;
     $sentimentTotal = array_sum($sentiment);
     $strDashboardTitle = $municipality === 'City of Mati' ? 'City Tourism Dashboard' : 'Municipal Tourism Dashboard';
     $positivePct = $sentimentTotal ? round(($sentiment['positive'] / $sentimentTotal) * 100) : 0;
@@ -31,8 +32,9 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h2 class="font-display text-base font-bold text-sand-900">Tourist Arrival Overview</h2>
-                    <p class="text-xs text-sand-500">Arrivals in {{ $municipality }}</p>
+                    <p class="text-xs text-sand-500">Verified arrivals in {{ $municipality }}</p>
                 </div>
+                @if ($hasTrendData)
                 <div class="flex items-center gap-1 rounded-sm border border-sand-300 bg-sand-50 p-1 text-xs font-semibold">
                     @foreach ($trendLabels as $period => $label)
                         <button
@@ -43,13 +45,18 @@
                         >{{ $label }}</button>
                     @endforeach
                 </div>
+                @endif
             </div>
 
-            <div class="mt-4" id="lgu-dashboard-trend" data-trend-chart="lgu-dashboard-trend-data">
-                <svg class="h-36 w-full" preserveAspectRatio="none"></svg>
-                <div class="mt-2 flex justify-between text-[10px] text-sand-500" data-trend-labels></div>
-            </div>
-            <script type="application/json" id="lgu-dashboard-trend-data">@json($arrivalTrend)</script>
+            @if ($hasTrendData)
+                <div class="mt-4" id="lgu-dashboard-trend" data-trend-chart="lgu-dashboard-trend-data">
+                    <svg class="h-36 w-full" preserveAspectRatio="none"></svg>
+                    <div class="mt-2 flex justify-between text-[10px] text-sand-500" data-trend-labels></div>
+                </div>
+                <script type="application/json" id="lgu-dashboard-trend-data">@json($arrivalTrend)</script>
+            @else
+                <p class="mt-4 text-sm text-sand-500">No verified monthly reports for {{ $municipality }} yet.</p>
+            @endif
         </div>
 
         {{-- Tourist Experience Overview --}}
@@ -88,33 +95,46 @@
         {{-- Top Destinations --}}
         <div class="rounded-md border border-sand-200 bg-sand-0 p-5 lg:col-span-2">
             <div class="flex items-center justify-between">
-                <h2 class="font-display text-base font-bold text-sand-900">Top Destinations</h2>
+                <div>
+                    <h2 class="font-display text-base font-bold text-sand-900">Destination Performance</h2>
+                    <p class="text-xs text-sand-500">Ranked by verified arrivals in {{ $trendYear }}</p>
+                </div>
                 <a href="{{ route('lgu.directory.destinations') }}" class="text-xs font-semibold text-primary-700 hover:text-primary-900">View all</a>
             </div>
 
             @if (count($topDestinations))
                 <div class="mt-3 overflow-x-auto">
-                    <table class="w-full min-w-[380px] text-sm">
+                    <table class="w-full min-w-[480px] text-sm">
                         <thead>
                             <tr class="border-b border-sand-200 text-left text-xs font-semibold text-sand-500 uppercase">
                                 <th class="py-2 pr-2">#</th>
                                 <th class="py-2 pr-2">Destination</th>
-                                <th class="py-2 pr-2 text-right">Visits</th>
+                                <th class="py-2 pr-2 text-right">Verified Arrivals</th>
+                                <th class="py-2 pr-2 text-right">Feedback</th>
+                                <th class="py-2 pr-2 text-right">Positive</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-sand-100">
                             @foreach ($topDestinations as $row)
                                 <tr>
-                                    <td class="py-2 pr-2 text-sand-500">{{ $row['rank'] }}</td>
+                                    <td class="py-2 pr-2 text-sand-500">{{ $row['rank'] ?? '—' }}</td>
                                     <td class="py-2 pr-2 font-medium text-sand-900">{{ $row['destination'] }}</td>
-                                    <td class="py-2 pr-2 text-right font-semibold text-sand-800">{{ number_format($row['visits']) }}</td>
+                                    <td class="py-2 pr-2 text-right">
+                                        @if ($row['total'] !== null)
+                                            <span class="font-semibold text-sand-800">{{ number_format($row['total']) }}</span>
+                                        @else
+                                            <span class="text-xs text-sand-400">No report</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-2 pr-2 text-right text-sand-700">{{ number_format($row['feedbackCount']) }}</td>
+                                    <td class="py-2 pr-2 text-right text-sand-700">{{ $row['positivePercent'] !== null ? $row['positivePercent'].'%' : '—' }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 </div>
             @else
-                <p class="mt-3 text-sm text-sand-500">No destination visit data recorded for {{ $municipality }} yet.</p>
+                <p class="mt-3 text-sm text-sand-500">No destinations registered for {{ $municipality }} yet.</p>
             @endif
         </div>
 
@@ -131,7 +151,7 @@
                             <div class="min-w-0">
                                 <p class="text-xs font-semibold text-sand-900">{{ $activity['title'] }}</p>
                                 <p class="text-xs text-sand-500">{{ $activity['description'] }}</p>
-                                <p class="mt-0.5 text-[10px] text-sand-400">{{ $activity['time'] }}</p>
+                                <p class="mt-0.5 text-[10px] text-sand-400">{{ $activity['time']->diffForHumans() }}</p>
                             </div>
                         </li>
                     @endforeach

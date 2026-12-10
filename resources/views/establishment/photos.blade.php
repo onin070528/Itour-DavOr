@@ -8,7 +8,7 @@
 <x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('establishment.settings')">
     <x-dashboard.page-header
         title="Photos"
-        description="Upload photos of {{ $establishmentName }}. Each new photo is sent to your LGU for approval before it appears publicly."
+        :description="'Upload photos of '.$establishmentName.'. Each new photo is sent to your LGU for approval before it appears publicly.'"
     />
 
     <section id="photos" class="mt-6">

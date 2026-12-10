@@ -194,7 +194,7 @@ class ExploreShowcase
         $blnHasWaterfallRow = $colWaterfalls->count() >= $this->_rowMinimum();
 
         $arrDefinitions = [
-            ['top-rated', 'Top-rated places', 'ti-star', null, $colPool->whereNotNull('lst_rating')],
+            ['top-rated', 'Top-rated places', 'ti-star', null, $colPool->filter(fn (Listing $objListing) => $objListing->publicRating() !== null)],
             $blnHasWaterfallRow
                 ? ['waterfalls', 'Must-see waterfalls', 'ti-droplet', ['type' => self::WATERFALL_TYPE], $colWaterfalls]
                 : ['destinations', 'Must-see destinations', 'ti-map-pin', ['category' => 'destinations'], $colDestinations],
@@ -327,6 +327,7 @@ class ExploreShowcase
             $this->colPool = Listing::query()
                 ->publiclyVisible()
                 ->with(['establishmentImages' => fn ($objQuery) => $objQuery->where('img_status', 'PUBLISHED')])
+                ->withRatingSummary()
                 ->orderBy('lst_id')
                 ->get();
         } catch (Throwable $errQuery) {
@@ -346,8 +347,9 @@ class ExploreShowcase
     private function _rankByRating(Collection $colListings): Collection
     {
         return $colListings->sort(function (Listing $objFirst, Listing $objSecond) {
-            $fltFirst = $objFirst->lst_rating !== null ? (float) $objFirst->lst_rating : -1.0;
-            $fltSecond = $objSecond->lst_rating !== null ? (float) $objSecond->lst_rating : -1.0;
+            // The same rating the cards show (Listing::publicRating()).
+            $fltFirst = $objFirst->publicRating() ?? -1.0;
+            $fltSecond = $objSecond->publicRating() ?? -1.0;
 
             if ($fltFirst !== $fltSecond) {
                 return $fltSecond <=> $fltFirst;

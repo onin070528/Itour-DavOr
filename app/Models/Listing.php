@@ -10,6 +10,7 @@
 
 namespace App\Models;
 
+use App\Enums\FeedbackAnalysisStatus;
 use App\Enums\ImageStatus;
 use App\Enums\ManagingLevel;
 use App\Enums\ReportingMethod;
@@ -483,6 +484,64 @@ class Listing extends Model
     public function feedbacks(): HasMany
     {
         return $this->hasMany(Feedback::class, 'lst_id', 'lst_id');
+    }
+
+    /**
+     * Tourist star ratings that count toward the public rating: every
+     * submitted feedback row with a valid 1-5 star rating, whatever its
+     * analysis status. Sentiment analysis and translation run after the
+     * rating is stored, so Pending, Analyzed and Failed (analysis or
+     * translation did not finish) all count. Only Rejected feedback
+     * (honeypot spam, or text the analysis pipeline refused as invalid)
+     * is excluded. Duplicate submissions are never stored and feedback
+     * has no soft delete, so a deleted row simply no longer counts.
+     */
+    public function qualifyingRatings(): HasMany
+    {
+        return $this->feedbacks()
+            ->whereNotNull('fbk_rating')
+            ->whereBetween('fbk_rating', [1, 5])
+            ->where('fbk_status', '!=', FeedbackAnalysisStatus::Rejected->value);
+    }
+
+    /**
+     * Adds the qualifying rating count and average to each row in one
+     * query (qualifying_ratings_count, qualifying_ratings_avg_fbk_rating),
+     * so listing cards never run a rating query per card.
+     */
+    public function scopeWithRatingSummary(Builder $objQuery): Builder
+    {
+        return $objQuery
+            ->withCount('qualifyingRatings')
+            ->withAvg('qualifyingRatings', 'fbk_rating');
+    }
+
+    /**
+     * The rating shown publicly: the average of the qualifying tourist
+     * ratings, rounded to one decimal place, when there is at least one;
+     * otherwise null, which cards show as "New". The seeded demo value in
+     * lst_rating is deliberately never used, so a listing without real
+     * ratings cannot appear rated or rank in "Top-rated places". Uses
+     * the withRatingSummary() values when loaded, and
+     * otherwise reads them once from the database (always current — no
+     * cached copy that could go stale).
+     */
+    public function publicRating(): ?float
+    {
+        $blnIsSummaryLoaded = array_key_exists('qualifying_ratings_count', $this->attributes);
+
+        if (! $blnIsSummaryLoaded) {
+            $this->loadCount('qualifyingRatings');
+            $this->loadAvg('qualifyingRatings', 'fbk_rating');
+        }
+
+        $intRatingCount = (int) $this->getAttribute('qualifying_ratings_count');
+
+        if ($intRatingCount > 0) {
+            return round((float) $this->getAttribute('qualifying_ratings_avg_fbk_rating'), 1);
+        }
+
+        return null;
     }
 
     public function municipalityRecord(): BelongsTo

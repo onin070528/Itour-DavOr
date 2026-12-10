@@ -61,17 +61,27 @@ class EstablishmentImageUploader
         $objSourceRole = $this->_resolveSourceRole($objUploader);
         $objStatus = $objSourceRole->isAutoPublished() ? ImageStatus::Published : ImageStatus::Pending;
 
-        // Processed first (outside the DB transaction — file I/O isn't
-        // transactional), so a storage failure never leaves a half-written
-        // database row behind.
         $arrPreparedImages = [];
-        foreach ($arrUploadedFiles as $objUploadedFile) {
-            $arrPreparedImages[] = $this->_prepareImage($objListing, $objUploadedFile);
-        }
-
         $arrCreatedImages = [];
 
         try {
+            // Processed first (outside the DB transaction — file I/O isn't
+            // transactional), so a storage failure never leaves a half-written
+            // database row behind. Inside the try so a failure on a later
+            // photo also removes the files already written for earlier ones.
+            $arrBatchHashes = [];
+
+            foreach ($arrUploadedFiles as $objUploadedFile) {
+                $arrPrepared = $this->_prepareImage($objListing, $objUploadedFile);
+                $arrPreparedImages[] = $arrPrepared;
+
+                if (in_array($arrPrepared['hash'], $arrBatchHashes, true)) {
+                    throw ValidationException::withMessages(['photos' => 'The same photo was selected more than once. Please choose each photo only once.']);
+                }
+
+                $arrBatchHashes[] = $arrPrepared['hash'];
+            } // end foreach uploaded file
+
             DB::transaction(function () use ($objListing, $objUploader, $objSourceRole, $objStatus, $strCredit, $arrPreparedImages, &$arrCreatedImages) {
                 // Locks the establishment's own row so two simultaneous
                 // uploads for the same listing serialize here — the second
@@ -162,8 +172,36 @@ class EstablishmentImageUploader
         $objSourceRole = $this->_resolveSourceRole($objUploader);
         $arrPrepared = $this->_prepareImage($objListing, $objUploadedFile);
 
-        $objNewImage = EstablishmentImage::query()->create([
-            'lst_id' => $objListing->lst_id,
+        // The old photo is never touched here; if the new row cannot be
+        // saved, the files just written are removed so none are orphaned.
+        try {
+            $objNewImage = $this->_createReplacementRow($objUploader, $objOldImage, $objSourceRole, $strCredit, $arrPrepared);
+        } catch (\Throwable $objException) {
+            Storage::disk(self::DISK)->delete([$arrPrepared['path'], $arrPrepared['thumbnailPath']]);
+
+            throw $objException;
+        }
+
+        OperationLogger::replaced($objUploader, 'establishment_image', $objNewImage->img_id, $objListing->mun_id, $objListing->lst_id, [
+            'replaces_image_id' => $objOldImage->img_id,
+        ]);
+
+        if ($objSourceRole->isAutoPublished()) {
+            $this->objReviewer->approve($objUploader, $objNewImage);
+        }
+
+        return $objNewImage;
+    }
+
+    /**
+     * The pending replacement row for $objOldImage, from already-stored files.
+     *
+     * @param  array{path: string, thumbnailPath: string, hash: string}  $arrPrepared
+     */
+    private function _createReplacementRow(User $objUploader, EstablishmentImage $objOldImage, ImageSourceRole $objSourceRole, ?string $strCredit, array $arrPrepared): EstablishmentImage
+    {
+        return EstablishmentImage::query()->create([
+            'lst_id' => $objOldImage->lst_id,
             'img_path' => $arrPrepared['path'],
             'img_thumbnail_path' => $arrPrepared['thumbnailPath'],
             'img_alt_text' => $objOldImage->img_alt_text,
@@ -179,16 +217,6 @@ class EstablishmentImageUploader
             'img_has_ownership_declared' => true,
             'img_replaces_id' => $objOldImage->img_id,
         ]);
-
-        OperationLogger::replaced($objUploader, 'establishment_image', $objNewImage->img_id, $objListing->mun_id, $objListing->lst_id, [
-            'replaces_image_id' => $objOldImage->img_id,
-        ]);
-
-        if ($objSourceRole->isAutoPublished()) {
-            $this->objReviewer->approve($objUploader, $objNewImage);
-        }
-
-        return $objNewImage;
     }
 
     private function _resolveSourceRole(User $objUploader): ImageSourceRole
@@ -221,8 +249,19 @@ class EstablishmentImageUploader
         $strPath = "establishment-images/{$objListing->lst_id}/{$strRandomName}.{$strExtension}";
         $strThumbnailPath = "establishment-images/{$objListing->lst_id}/{$strRandomName}_thumb.{$strExtension}";
 
-        Storage::disk(self::DISK)->put($strPath, $strProcessedFull);
-        Storage::disk(self::DISK)->put($strThumbnailPath, $strProcessedThumbnail);
+        // Both files or neither: a failed thumbnail write removes the full copy.
+        try {
+            $blnIsFullStored = Storage::disk(self::DISK)->put($strPath, $strProcessedFull);
+            $blnIsThumbnailStored = $blnIsFullStored && Storage::disk(self::DISK)->put($strThumbnailPath, $strProcessedThumbnail);
+
+            if (! $blnIsThumbnailStored) {
+                throw new \RuntimeException('An establishment image file could not be stored.');
+            }
+        } catch (\Throwable $objException) {
+            Storage::disk(self::DISK)->delete([$strPath, $strThumbnailPath]);
+
+            throw $objException;
+        }
 
         return ['path' => $strPath, 'thumbnailPath' => $strThumbnailPath, 'hash' => $strHash];
     }

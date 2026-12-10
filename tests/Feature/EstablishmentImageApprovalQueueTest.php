@@ -307,7 +307,7 @@ test('the badge counts establishments, not images', function () {
 
     // 3 pending photos across 2 establishments — the badge shows 2. Uses
     // the Photos page itself (not the dashboard) so this test doesn't also
-    // depend on LguMockData's own municipality-name wiring.
+    // depend on the dashboard's own data.
     $response = test()->actingAs($lgu)->get(route('lgu.images.index'));
 
     $response->assertOk();

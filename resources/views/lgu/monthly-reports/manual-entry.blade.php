@@ -9,7 +9,7 @@
 --}}
 <x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], ['Manual Entry', route('lgu.monthlyReports.manualEntry.index', ['period' => $month->format('Y-m'), ...$listQuery])], [$listing->lst_name.' — '.$month->format('F Y'), null]]">
     <x-dashboard.page-header
-        title="Manual Entry — {{ $listing->lst_name }}"
+        :title="'Manual Entry — '.$listing->lst_name"
         description="Encode {{ $month->format('F Y') }}'s paper monthly report into iTOUR."
     >
         <x-slot:actions>

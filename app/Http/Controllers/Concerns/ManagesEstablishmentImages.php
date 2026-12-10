@@ -12,11 +12,10 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Enums\PhotoStatus;
+use App\Http\Requests\UploadEstablishmentImageRequest;
 use App\Models\EstablishmentImage;
 use App\Models\Listing;
 use App\Policies\ImagePolicy;
-use App\Rules\MinimumImageDimensions;
-use App\Rules\RealImageMimeType;
 use App\Services\EstablishmentImageManager;
 use App\Services\EstablishmentImageUploader;
 use App\Services\ListingPublishWorkflow;
@@ -40,11 +39,13 @@ trait ManagesEstablishmentImages
     {
         abort_unless($objRequest->user()->can('replace', $image), 403);
 
+        // Same per-file rules and messages as every other photo upload. On
+        // failure the old photo is untouched and the old input (credit and
+        // which Replace dialog was open) comes back; the file must be chosen again.
         $arrData = $objRequest->validate([
-            'photo' => ['required', 'file', 'max:'.(int) config('establishment_images.max_file_size_kb'),
-                new RealImageMimeType, new MinimumImageDimensions],
+            'photo' => UploadEstablishmentImageRequest::photoFileRules(),
             'credit' => ['nullable', 'string', 'max:255'],
-        ]);
+        ], UploadEstablishmentImageRequest::photoMessages('photo'));
 
         try {
             $objUploader->replace($objRequest->user(), $image, $arrData['photo'], $arrData['credit'] ?? null);
@@ -54,7 +55,7 @@ trait ManagesEstablishmentImages
                 app(ListingPublishWorkflow::class)->openEstablishmentChangeRequest($objRequest->user(), $image->listing);
             }
         } catch (ValidationException $objException) {
-            return back()->withErrors($objException->errors());
+            return back()->withInput()->withErrors($objException->errors());
         } catch (\Throwable $objException) {
             return $this->_imageActionFailed('replace an establishment image', $objException, $image);
         }

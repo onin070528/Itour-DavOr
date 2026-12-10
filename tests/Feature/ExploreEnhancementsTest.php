@@ -15,6 +15,7 @@
  */
 
 use App\Models\Category;
+use App\Models\Feedback;
 use App\Models\Listing;
 use App\Models\Municipality;
 use App\Models\TourismEvent;
@@ -170,8 +171,21 @@ test('upcoming events show published, not-ended events only, with View all event
 });
 
 test('curated rows: top-rated by rating, limit 8, rows under 3 listings hidden, waterfalls only with 3 or more', function () {
+    // Real tourist ratings (the seeded lst_rating is not used): two each,
+    // averaging 1.0, 1.5, ... 5.0 so "Rated 9" is highest.
     foreach (range(1, 9) as $intIndex) {
-        showcaseListing("Rated {$intIndex}", ['lst_rating' => $intIndex / 2]);
+        $objRated = showcaseListing("Rated {$intIndex}");
+        $intFirstRating = intdiv($intIndex + 1, 2);
+        foreach ([$intFirstRating, $intIndex + 1 - $intFirstRating] as $intRating) {
+            Feedback::query()->forceCreate([
+                'lst_id' => $objRated->lst_id,
+                'fbk_original_text' => 'A lovely place',
+                'fbk_consent_at' => now(),
+                'fbk_content_hash' => hash('sha256', Str::random(16)),
+                'fbk_rating' => $intRating,
+                'fbk_status' => 'analyzed',
+            ]);
+        } // end foreach rating
     } // end foreach rated listing
     showcaseListing('Lone Resort', ['category_name' => 'Accommodation']);
     showcaseListing('Second Resort', ['category_name' => 'Accommodation']);

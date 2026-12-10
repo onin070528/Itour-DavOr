@@ -302,6 +302,7 @@ test('an LGU can create a destination-only attraction without an account, QR, or
         'barangay' => 'Brgy. Dahican',
         'description' => 'A destination-only tourism record.',
         'municipality_id' => $objBaganga->mun_id,
+        ...destinationVisitorGuide(),
     ])->assertSessionHasNoErrors()->assertRedirect();
 
     $objAttraction = Listing::query()->where('lst_name', 'Aliwagwag Falls')->firstOrFail();
@@ -392,6 +393,7 @@ test('two attractions with the same name get distinct, stable slugs', function (
         test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), [
             'name' => 'Aliwagwag Falls',
             'barangay' => 'Brgy. Dahican',
+            ...destinationVisitorGuide(),
         ])->assertSessionHasNoErrors();
     } // end foreach attempt
 
@@ -417,9 +419,9 @@ test('attraction coordinates must be numeric, paired, and inside Davao Oriental'
     expect(Listing::query()->whereIn('lst_name', ['Half Pin', 'Manila Pin', 'Text Pin'])->exists())->toBeFalse();
 
     // Summary comment: a point inside Davao Oriental, or no location at all, is accepted.
-    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Dahican Pin', 'barangay' => 'Brgy. Dahican', 'lat' => 6.9578, 'lng' => 126.2478])
+    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Dahican Pin', 'barangay' => 'Brgy. Dahican', 'lat' => 6.9578, 'lng' => 126.2478, ...destinationVisitorGuide()])
         ->assertSessionHasNoErrors();
-    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'No Pin Yet', 'barangay' => 'Brgy. Dahican'])
+    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'No Pin Yet', 'barangay' => 'Brgy. Dahican', ...destinationVisitorGuide()])
         ->assertSessionHasNoErrors();
 
     expect(Listing::query()->where('lst_name', 'Dahican Pin')->first()?->lst_lat)->toBe(6.9578);

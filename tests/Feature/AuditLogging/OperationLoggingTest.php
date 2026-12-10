@@ -42,6 +42,7 @@ function operationLogDirectoryPayload(Category $objCategory, array $arrOverrides
         'email' => 'tourism@cateel.example.test',
         'opening_time' => '08:00',
         'closing_time' => '17:00',
+        ...destinationVisitorGuide(),
     ], $arrOverrides);
 }
 

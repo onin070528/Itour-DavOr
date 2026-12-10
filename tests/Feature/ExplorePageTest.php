@@ -332,6 +332,7 @@ test('saving a listing keeps its stored accreditation and ignores a submitted on
         'email' => 'falls@example.com',
         'opening_time' => '08:00',
         'closing_time' => '17:00',
+        ...destinationVisitorGuide(),
     ])->assertSessionHasNoErrors();
 
     expect($objFalls->fresh()->lst_name)->toBe('Edit Falls Renamed')

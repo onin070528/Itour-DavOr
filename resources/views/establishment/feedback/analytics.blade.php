@@ -9,7 +9,7 @@
 <x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('establishment.settings')">
     <x-dashboard.page-header
         title="Tourist Experience Analytics"
-        description="How tourists experience {{ $ownListing?->lst_name ?? $establishmentName }}, based on lexicon-based analysis of their feedback."
+        :description="'How tourists experience '.($ownListing?->lst_name ?? $establishmentName).', based on lexicon-based analysis of their feedback.'"
     >
         <x-slot:actions>
             <a href="{{ route('establishment.feedback.index', request()->only(['period', 'from', 'to'])) }}" class="btn-secondary">

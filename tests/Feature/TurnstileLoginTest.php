@@ -96,3 +96,63 @@ test('login still works end-to-end in the automated test suite (Turnstile is byp
 
     test()->assertAuthenticatedAs($user);
 });
+
+// Cloudflare's always-pass test secret accepts the public dummy token, so it
+// is allowed only for local development and the automated suite. Any other
+// environment fails closed without calling Cloudflare.
+
+test('a Cloudflare test secret is refused outside the local and testing environments', function (string $strEnvironment) {
+    Http::fake();
+    config(['services.turnstile.secret_key' => '1x0000000000000000000000000000000AA']);
+    app()->detectEnvironment(fn () => $strEnvironment);
+
+    $validator = Validator::make(
+        ['cf-turnstile-response' => 'XXXX.DUMMY.TOKEN.XXXX'],
+        ['cf-turnstile-response' => ['required', 'string', new Turnstile('127.0.0.1')]]
+    );
+
+    expect($validator->fails())->toBeTrue();
+    expect($validator->errors()->first('cf-turnstile-response'))->toBe('Verification check failed. Please try again.');
+    Http::assertNothingSent();
+})->with(['production', 'staging']);
+
+test('a Cloudflare test secret still verifies through siteverify in the local environment', function () {
+    Http::fake([
+        'challenges.cloudflare.com/*' => Http::response(['success' => true, 'hostname' => 'example.com']),
+    ]);
+    config(['services.turnstile.secret_key' => '1x0000000000000000000000000000000AA']);
+    app()->detectEnvironment(fn () => 'local');
+
+    $validator = Validator::make(
+        ['cf-turnstile-response' => 'XXXX.DUMMY.TOKEN.XXXX'],
+        ['cf-turnstile-response' => ['required', 'string', new Turnstile('127.0.0.1')]]
+    );
+
+    expect($validator->passes())->toBeTrue();
+    Http::assertSentCount(1);
+});
+
+test('a real secret key is verified through siteverify in production, and a failure still fails', function () {
+    Http::fake([
+        'challenges.cloudflare.com/*' => Http::sequence()
+            ->push(['success' => true, 'hostname' => 'itour.example'])
+            ->push(['success' => false, 'error-codes' => ['invalid-input-response']]),
+    ]);
+    config(['services.turnstile.secret_key' => '0x4AAAAAAA-real-format-secret']);
+    app()->detectEnvironment(fn () => 'production');
+    $arrRules = ['cf-turnstile-response' => ['required', 'string', new Turnstile('127.0.0.1')]];
+
+    expect(Validator::make(['cf-turnstile-response' => 'a-real-token'], $arrRules)->passes())->toBeTrue();
+    expect(Validator::make(['cf-turnstile-response' => 'a-forged-token'], $arrRules)->fails())->toBeTrue();
+    Http::assertSentCount(2);
+});
+
+test('only Cloudflare\'s published dummy keys are treated as test keys', function () {
+    expect(Turnstile::isCloudflareTestKey('1x00000000000000000000AA'))->toBeTrue();
+    expect(Turnstile::isCloudflareTestKey('2x00000000000000000000AB'))->toBeTrue();
+    expect(Turnstile::isCloudflareTestKey('3x00000000000000000000FF'))->toBeTrue();
+    expect(Turnstile::isCloudflareTestKey('1x0000000000000000000000000000000AA'))->toBeTrue();
+    expect(Turnstile::isCloudflareTestKey('0x4AAAAAAA-real-format-secret'))->toBeFalse();
+    expect(Turnstile::isCloudflareTestKey(''))->toBeFalse();
+    expect(Turnstile::isCloudflareTestKey(null))->toBeFalse();
+});

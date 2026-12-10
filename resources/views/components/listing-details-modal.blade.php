@@ -66,7 +66,7 @@
             <span id="listing-details-location"></span>
         </p>
 
-        <p id="listing-details-description" class="mt-4 text-sm leading-relaxed text-sand-700"></p>
+        <p id="listing-details-description" class="mt-4 text-sm leading-relaxed text-sand-700 sm:text-justify sm:hyphens-auto"></p>
 
         <div id="listing-details-tags" class="mt-4 flex flex-wrap gap-1.5"></div>
 

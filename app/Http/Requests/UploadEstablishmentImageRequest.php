@@ -13,10 +13,15 @@ namespace App\Http\Requests;
 
 use App\Models\Listing;
 use App\Policies\ImagePolicy;
+use App\Rules\MaximumImagePixels;
 use App\Rules\MinimumImageDimensions;
 use App\Rules\RealImageMimeType;
+use App\Support\PhotoUploadLimits;
 use App\Support\SecurityLogger;
+use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 
 /**
@@ -93,22 +98,84 @@ class UploadEstablishmentImageRequest extends FormRequest
             'max:'.$intMaxFileSizeKb,
             new RealImageMimeType,
             new MinimumImageDimensions,
+            new MaximumImagePixels,
         ];
     }
 
     /**
      * Messages shared with every form that uses photoFileRules().
+     * $strFileKey is the file field: 'photos.*' for a multi-photo upload,
+     * 'photo' for a single replacement.
      *
      * @return array<string, string>
      */
-    public static function photoMessages(): array
+    public static function photoMessages(string $strFileKey = 'photos.*'): array
     {
+        $strMaxLabel = PhotoUploadLimits::maxPhotoLabel();
+
         return [
-            'photos.*.max' => 'This photo is too large. Please use a file under 5 MB.',
+            "{$strFileKey}.required" => 'Please choose a photo to upload.',
+            "{$strFileKey}.file" => 'This file could not be read. Please choose the photo again.',
+            // PHP refused the file before Laravel saw it (usually upload_max_filesize).
+            "{$strFileKey}.uploaded" => "This photo could not be uploaded. It may be larger than {$strMaxLabel}; please choose a smaller photo.",
+            "{$strFileKey}.max" => "This photo is too large. Please use a file under {$strMaxLabel}.",
             'ownership_declared.required' => 'Please confirm you have permission to use this photo.',
             'ownership_declared.required_with' => 'Please confirm you have permission to use this photo.',
             'ownership_declared.accepted' => 'Please confirm you have permission to use this photo.',
         ];
+    }
+
+    /**
+     * Prefixes each per-file error (photos.0, photos.1, ...) with the name
+     * of the file it belongs to, so a person uploading several photos can
+     * tell which one failed. The file name is the visitor's own text and is
+     * escaped wherever it is shown, like any other message.
+     *
+     * @param  array<string, array<int, string>>  $arrMessages
+     * @param  array<int, mixed>  $arrFiles
+     * @return array<string, array<int, string>>
+     */
+    public static function labelledPhotoErrors(array $arrMessages, array $arrFiles): array
+    {
+        $arrLabelled = [];
+
+        foreach ($arrMessages as $strKey => $arrKeyMessages) {
+            $blnIsPhotoKey = preg_match('/^photos\.(\d+)$/', $strKey, $arrMatch) === 1;
+
+            if (! $blnIsPhotoKey) {
+                $arrLabelled[$strKey] = $arrKeyMessages;
+
+                continue;
+            }
+
+            $intIndex = (int) $arrMatch[1];
+            $objFile = $arrFiles[$intIndex] ?? null;
+            $strName = $objFile instanceof UploadedFile ? trim(basename($objFile->getClientOriginalName())) : '';
+            $strLabel = $strName !== '' ? mb_strimwidth($strName, 0, 60, '…') : 'Photo '.($intIndex + 1);
+
+            $arrLabelled[$strKey] = array_map(fn (string $strMessage) => "{$strLabel}: {$strMessage}", $arrKeyMessages);
+        } // end foreach error key
+
+        return $arrLabelled;
+    }
+
+    /**
+     * Throws the standard validation redirect (old input kept, files
+     * excluded as browsers require) with per-file errors labelled.
+     */
+    public static function throwLabelledPhotoErrors(FormRequest $objRequest, ValidatorContract $objValidator, string $strRedirectUrl, string $strErrorBag): never
+    {
+        $mixFiles = $objRequest->file('photos', []);
+        $arrMessages = self::labelledPhotoErrors($objValidator->errors()->messages(), is_array($mixFiles) ? $mixFiles : []);
+
+        throw ValidationException::withMessages($arrMessages)
+            ->errorBag($strErrorBag)
+            ->redirectTo($strRedirectUrl);
+    }
+
+    protected function failedValidation(ValidatorContract $objValidator): void
+    {
+        self::throwLabelledPhotoErrors($this, $objValidator, $this->getRedirectUrl(), $this->errorBag);
     }
 
     /**

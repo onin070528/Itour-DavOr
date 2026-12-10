@@ -62,6 +62,7 @@ class ExploreController extends Controller
 
         $objListings = $this->_filteredListings($arrFilters, $objActivity)
             ->with(['categoryRecord', 'establishmentImages' => fn ($objQuery) => $objQuery->where('img_status', 'PUBLISHED')])
+            ->withRatingSummary()
             ->when($arrFilters['category'] !== '', fn ($objQuery) => $objQuery->whereIn('lst_category', TourismCatalog::exploreCategorySlugs($arrFilters['category'])))
             ->when($arrFilters['type'] !== '', fn ($objQuery) => $objQuery->where('lst_category', 'destinations')->where('lst_type', $arrFilters['type']))
             ->orderBy('lst_name')

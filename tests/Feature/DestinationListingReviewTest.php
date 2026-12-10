@@ -632,7 +632,7 @@ test('a new LGU attraction is LGU-managed, records its creator, and only accepts
     test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Bay Islet', 'barangay' => 'Brgy. Badas', 'type' => 'Island'])
         ->assertSessionHasErrors(['type' => 'Choose a destination type from the list.']);
 
-    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Dahican Beach', 'barangay' => 'Brgy. Dahican', 'type' => 'Beach'])
+    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Dahican Beach', 'barangay' => 'Brgy. Dahican', 'type' => 'Beach', ...destinationVisitorGuide()])
         ->assertSessionHasNoErrors();
 
     $objBeach = Listing::query()->where('lst_name', 'Dahican Beach')->firstOrFail();

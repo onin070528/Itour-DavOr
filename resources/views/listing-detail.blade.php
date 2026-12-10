@@ -49,16 +49,18 @@
                     {{ $listing->lst_barangay }}, {{ $listing->lst_municipality }}
                 </p>
             </div>
-            @if ($listing->lst_rating !== null)
-                <span class="inline-flex items-center gap-1 text-sm font-semibold text-sand-800">
-                    <i class="ti ti-star text-accent-500" aria-hidden="true"></i>
-                    {{ number_format((float) $listing->lst_rating, 1) }}
-                </span>
-            @endif
+            {{-- The same rating the directory cards show (Listing::publicRating()); "New" without real ratings. --}}
+            @php
+                $fltPublicRating = $listing->publicRating();
+            @endphp
+            <span class="inline-flex items-center gap-1 text-sm font-semibold text-sand-800" data-listing-rating>
+                <i class="ti ti-star text-accent-500" aria-hidden="true"></i>
+                {{ $fltPublicRating !== null ? number_format($fltPublicRating, 1) : 'New' }}
+            </span>
         </div>
 
         @if ($listing->lst_description)
-            <p class="mt-4 max-w-3xl text-sm leading-relaxed text-sand-700">{{ $listing->lst_description }}</p>
+            <p class="mt-4 max-w-3xl text-sm leading-relaxed text-sand-700 sm:text-justify sm:hyphens-auto">{{ $listing->lst_description }}</p>
         @endif
 
         @if (! empty($listing->lst_tags))
@@ -121,7 +123,7 @@
         @if ($isDestination && $listing->lst_visitor_information)
             <section class="mt-8 border-t border-sand-200 pt-6">
                 <h2 class="font-display text-lg font-bold text-sand-900">Visitor information</h2>
-                <p class="mt-2 max-w-3xl text-sm leading-relaxed whitespace-pre-line text-sand-700">{{ $listing->lst_visitor_information }}</p>
+                <p class="mt-2 max-w-3xl text-sm leading-relaxed whitespace-pre-line text-sand-700 sm:text-justify sm:hyphens-auto">{{ $listing->lst_visitor_information }}</p>
             </section>
         @endif
 
@@ -141,7 +143,7 @@
                     @foreach ($arrGuideSections as $strGuideTitle => $strGuideText)
                         <div>
                             <dt class="text-sm font-semibold text-sand-900">{{ $strGuideTitle }}</dt>
-                            <dd class="mt-1 text-sm leading-relaxed whitespace-pre-line text-sand-700">{{ $strGuideText }}</dd>
+                            <dd class="mt-1 text-sm leading-relaxed whitespace-pre-line text-sand-700 sm:text-justify sm:hyphens-auto">{{ $strGuideText }}</dd>
                         </div>
                     @endforeach
                 </dl>

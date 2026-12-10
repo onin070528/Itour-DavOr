@@ -137,7 +137,7 @@ test('the LGU destination form lists only its own municipality barangays and loc
         ->assertSessionHasErrors('barangay');
     expect(Listing::query()->where('lst_name', 'Wrong Town Falls')->exists())->toBeFalse();
 
-    test()->actingAs($user)->post(route('lgu.directory.attractions.store'), ['name' => 'Own Town Falls', 'barangay' => 'Brgy. Dahican', 'contact_office' => 'Some Other Office'])
+    test()->actingAs($user)->post(route('lgu.directory.attractions.store'), ['name' => 'Own Town Falls', 'barangay' => 'Brgy. Dahican', 'contact_office' => 'Some Other Office', ...destinationVisitorGuide()])
         ->assertSessionHasNoErrors();
     $listing = Listing::query()->where('lst_name', 'Own Town Falls')->sole();
     expect($listing->lst_barangay)->toBe('Brgy. Dahican')
@@ -150,7 +150,7 @@ test('the LGU destination form lists only its own municipality barangays and loc
         ->assertSee('value="Mati City Tourism Office" readonly', false);
     test()->actingAs($user)->put(route('lgu.directory.attractions.update', $listing), ['name' => 'Own Town Falls', 'barangay' => 'Brgy. Aliwagwag'])
         ->assertSessionHasErrors('barangay');
-    test()->actingAs($user)->put(route('lgu.directory.attractions.update', $listing), ['name' => 'Own Town Falls', 'barangay' => 'Brgy. Dahican', 'contact_office' => 'Some Other Office'])
+    test()->actingAs($user)->put(route('lgu.directory.attractions.update', $listing), ['name' => 'Own Town Falls', 'barangay' => 'Brgy. Dahican', 'contact_office' => 'Some Other Office', ...destinationVisitorGuide()])
         ->assertSessionHasNoErrors();
     expect($listing->fresh()->lst_barangay)->toBe('Brgy. Dahican')
         ->and($listing->fresh()->lst_contact_office)->toBe('Mati City Tourism Office');

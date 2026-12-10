@@ -11,7 +11,7 @@
 @php($strQrStatus = $listing->getQrStatus())
 
 @if (in_array($strQrStatus, [\App\Models\Listing::QR_STATUS_ACTIVE, \App\Models\Listing::QR_STATUS_SWITCHED_OFF], true))
-    <x-dashboard.modal id="qr-view-{{ $listing->lst_id }}" title="{{ $listing->lst_name }} QR Code">
+    <x-dashboard.modal id="qr-view-{{ $listing->lst_id }}" :title="$listing->lst_name.' QR Code'">
         @if ($strQrStatus === \App\Models\Listing::QR_STATUS_ACTIVE)
             <div class="mx-auto flex h-56 w-56 items-center justify-center rounded-md border border-sand-200 bg-sand-0 p-2">
                 <img src="{{ route('qrCodes.show', $listing) }}" loading="lazy" alt="Check-in QR code for {{ $listing->lst_name }}" class="h-full w-full">

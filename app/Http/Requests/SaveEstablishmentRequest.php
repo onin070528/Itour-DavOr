@@ -17,6 +17,7 @@ use App\Rules\WithinDavaoOrientalBounds;
 use App\Support\ContactNumber as ContactNumberFormat;
 use App\Support\SecurityLogger;
 use App\Support\TourismCatalog;
+use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -184,6 +185,15 @@ class SaveEstablishmentRequest extends FormRequest
             'photos.max' => 'You can add up to :max photos.',
             ...UploadEstablishmentImageRequest::photoMessages(),
         ];
+    }
+
+    /**
+     * The standard redirect back with old input, with each photo error
+     * naming the file it belongs to.
+     */
+    protected function failedValidation(ValidatorContract $objValidator): void
+    {
+        UploadEstablishmentImageRequest::throwLabelledPhotoErrors($this, $objValidator, $this->getRedirectUrl(), $this->errorBag);
     }
 
     /**

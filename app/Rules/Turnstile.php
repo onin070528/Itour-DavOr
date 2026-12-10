@@ -26,7 +26,23 @@ class Turnstile implements ValidationRule
 {
     private const VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
+    // Cloudflare's published dummy keys (for example 1x00000000000000000000AA
+    // and 1x0000000000000000000000000000000AA). The always-pass test secret
+    // accepts the public dummy token, so it would let anyone through.
+    private const TEST_KEY_PATTERN = '/^[123]x0+[A-Z]{2}$/';
+
+    // The only environments allowed to verify with a Cloudflare test key.
+    private const TEST_KEY_ENVIRONMENTS = ['local', 'testing'];
+
     public function __construct(private readonly ?string $remoteIp = null) {}
+
+    /**
+     * Whether the given key is one of Cloudflare's published Turnstile test keys.
+     */
+    public static function isCloudflareTestKey(?string $strKey): bool
+    {
+        return is_string($strKey) && preg_match(self::TEST_KEY_PATTERN, $strKey) === 1;
+    }
 
     public function validate(string $strAttribute, mixed $value, Closure $fnFail): void
     {
@@ -36,9 +52,24 @@ class Turnstile implements ValidationRule
             return;
         }
 
+        // Fail closed when a development test secret reaches any environment
+        // other than local or testing, so test keys can never weaken a real
+        // deployment. The key value itself is never logged.
+        $strSecret = config('services.turnstile.secret_key');
+        $blnIsTestKeyRefused = self::isCloudflareTestKey($strSecret)
+            && ! app()->environment(self::TEST_KEY_ENVIRONMENTS);
+
+        if ($blnIsTestKeyRefused) {
+            Log::error('Turnstile verification refused: a Cloudflare test secret key is configured outside the local environment.');
+
+            $fnFail('Verification check failed. Please try again.');
+
+            return;
+        }
+
         try {
             $objResponse = Http::asForm()->post(self::VERIFY_URL, [
-                'secret' => config('services.turnstile.secret_key'),
+                'secret' => $strSecret,
                 'response' => $value,
                 'remoteip' => $this->remoteIp,
             ]);

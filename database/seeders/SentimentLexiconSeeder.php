@@ -23,7 +23,9 @@ use Illuminate\Database\Seeder;
  * N in the documented examples. Negation ("not good", "not very clean") is
  * handled by the analysis service, not by lexicon entries. Words whose
  * meaning depends on context are left out on purpose ("kind" as in "kind
- * of", "late" as in "late afternoon", "problem" as in "no problem").
+ * of", "problem" as in "no problem"). "late" was added on 2026-12-10 at
+ * the PTO team's request after the accuracy check, accepting that "late
+ * afternoon" now counts as negative.
  * Re-running the seeder only adds or updates these words; it never removes
  * a word added through the database.
  */
@@ -47,6 +49,10 @@ class SentimentLexiconSeeder extends Seeder
         'delightful', 'gorgeous', 'charming', 'impressive', 'outstanding', 'attentive',
         'accommodating', 'neat', 'tidy', 'cozy', 'serene', 'tranquil', 'picturesque',
         'unforgettable', 'spectacular',
+        // Accuracy-check additions (2026-12-10): correctly translated reviews
+        // that scored Neutral because these words were missing.
+        'polite', 'useful', 'help', 'liked', 'quiet', 'smooth', 'cheap',
+        'knowledgeable', 'patient',
     ];
 
     /**
@@ -68,6 +74,8 @@ class SentimentLexiconSeeder extends Seeder
         'neglected', 'unkempt', 'mediocre', 'unpleasant', 'annoying', 'waste', 'wasted',
         'hate', 'hated', 'worse', 'scam', 'pricey', 'bland', 'slow', 'delayed',
         'leaking', 'leaky', 'unorganized', 'unattended',
+        // Accuracy-check additions (2026-12-10).
+        'loud', 'cold', 'late',
     ];
 
     public function run(): void

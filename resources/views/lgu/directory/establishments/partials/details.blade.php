@@ -32,13 +32,13 @@
 
         <div class="sm:col-span-2">
             <dt class="detail-term">Description</dt>
-            <dd class="detail-value whitespace-pre-line">{{ $listing->lst_description ?: 'No description yet.' }}</dd>
+            <dd class="detail-value whitespace-pre-line sm:text-justify sm:hyphens-auto">{{ $listing->lst_description ?: 'No description yet.' }}</dd>
         </div>
         @foreach ([['lst_how_to_get_there', 'How to get there'], ['lst_what_to_bring', 'What to bring'], ['lst_safety_rules', 'Rules and safety'], ['lst_best_time', 'Best time to visit']] as [$strGuideColumn, $strGuideLabel])
             @if (filled($listing->{$strGuideColumn}))
                 <div class="sm:col-span-2">
                     <dt class="detail-term">{{ $strGuideLabel }}</dt>
-                    <dd class="detail-value whitespace-pre-line">{{ $listing->{$strGuideColumn} }}</dd>
+                    <dd class="detail-value whitespace-pre-line sm:text-justify sm:hyphens-auto">{{ $listing->{$strGuideColumn} }}</dd>
                 </div>
             @endif
         @endforeach

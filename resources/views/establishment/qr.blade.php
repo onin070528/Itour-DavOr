@@ -38,7 +38,7 @@
 <x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('establishment.settings')">
     <x-dashboard.page-header
         title="QR Codes"
-        description="{{ $establishmentName }} has two separate QR codes: one for tourist arrivals and one for visitor feedback."
+        :description="$establishmentName.' has two separate QR codes: one for tourist arrivals and one for visitor feedback.'"
     />
 
     @if ($arrCards)
@@ -151,7 +151,7 @@
             class="mt-6"
             icon="ti-player-pause"
             title="QR check-in is turned off"
-            description="Guests who scan the QR code for {{ $establishmentName }} see that it is not accepting registrations. Turn it back on to accept QR check-ins again — the same printed QR code works."
+            :description="'Guests who scan the QR code for '.$establishmentName.' see that it is not accepting registrations. Turn it back on to accept QR check-ins again — the same printed QR code works.'"
         >
             @if ($canManageQr)
                 <x-slot:action>
@@ -172,14 +172,14 @@
             class="mt-6"
             icon="ti-qrcode"
             title="QR check-in isn't available yet"
-            description="{{ $establishmentName }} can't accept QR check-ins right now. A check-in QR code appears here once your LGU has set your establishment to Online iTOUR reporting with an active account, and QR check-in is switched on for it. Contact your LGU if you think this is wrong."
+            :description="$establishmentName.' can\'t accept QR check-ins right now. A check-in QR code appears here once your LGU has set your establishment to Online iTOUR reporting with an active account, and QR check-in is switched on for it. Contact your LGU if you think this is wrong.'"
         />
     @elseif (! $arrCards)
         <x-dashboard.empty-state
             class="mt-6"
             icon="ti-qrcode"
             title="No QR codes to show yet"
-            description="The feedback QR code for {{ $establishmentName }} appears here once its listing is published in the tourism directory. Contact your LGU if you think this is wrong."
+            :description="'The feedback QR code for '.$establishmentName.' appears here once its listing is published in the tourism directory. Contact your LGU if you think this is wrong.'"
         />
     @endif
 </x-layouts.dashboard>

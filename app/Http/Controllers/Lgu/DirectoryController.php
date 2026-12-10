@@ -19,35 +19,16 @@ use App\Models\Listing;
 use App\Services\AttractionRecordService;
 use App\Services\ListingPublishWorkflow;
 use App\Support\BusinessHours;
-use App\Support\LguMockData;
 use App\Support\TourismCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Illuminate\View\View;
 
 class DirectoryController extends LguController
 {
     use AuthorizesOwnMunicipality, ManagesDestinationListings;
-
-    /**
-     * Destinations: full management access, scoped to this municipality.
-     * New/edited destinations are always saved under the LGU's own
-     * municipality — there is no municipality selector in the form.
-     */
-    public function destinations(Request $objRequest): View
-    {
-        $objMunicipality = $objRequest->user()->usr_organization_subtitle;
-
-        return $this->renderLgu($objRequest, 'lgu.directory.destinations', 'directory.destinations', 'Destinations', [
-            'municipality' => $objMunicipality,
-            'destinations' => LguMockData::destinations($objMunicipality),
-            'barangays' => TourismCatalog::barangaysFor($objMunicipality),
-            'contactOffice' => TourismCatalog::tourismOfficeName($objMunicipality),
-        ]);
-    }
 
     /**
      * Same fields as the shared validation, but the barangay must belong to

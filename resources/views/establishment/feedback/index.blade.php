@@ -9,7 +9,7 @@
 <x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('establishment.settings')">
     <x-dashboard.page-header
         title="Tourist Feedback"
-        description="What tourists say about {{ $ownListing?->lst_name ?? $establishmentName }}."
+        :description="'What tourists say about '.($ownListing?->lst_name ?? $establishmentName).'.'"
     >
         <x-slot:actions>
             <a href="{{ route('establishment.feedback.analytics', request()->only(['period', 'from', 'to'])) }}" class="inline-flex items-center gap-2 rounded-sm bg-accent-500 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-accent-600">

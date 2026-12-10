@@ -9,6 +9,8 @@
     $hasTrendData = collect($arrivalTrend['month'])->sum('value') > 0 || collect($arrivalTrend['year'])->sum('value') > 0;
     $classificationTotal = $classification['local'] + $classification['foreign'];
     $genderTotal = $classification['male'] + $classification['female'];
+    $destinationPeriod = $filters['month'] ? \Carbon\CarbonImmutable::create($filters['year'], $filters['month'], 1)->format('F Y') : (string) $filters['year'];
+    $destinationMunicipality = $filters['municipalityId'] ? $municipalities->firstWhere('mun_id', $filters['municipalityId'])?->mun_name : null;
     $statusTone = fn (string $status) => match ($status) {
         'Verified' => 'success',
         'For Review' => 'warning',
@@ -23,7 +25,8 @@
         description="Tourist arrivals, destinations, establishments, and tourist experience across Davao Oriental."
     />
 
-    {{-- Filters: every section below respects these, applied server-side.
+    {{-- Filters: every section below respects these, applied server-side
+         (Destination Performance skips the Establishment filter).
          Only Verified reports ever count toward a total — see
          App\Support\TourismAnalytics. --}}
     <form method="GET" action="{{ route('pto.dashboard') }}" class="mt-6 flex flex-wrap items-end gap-3 rounded-md border border-sand-200 bg-sand-0 p-4">
@@ -202,9 +205,9 @@
         </div>
     </div>
 
-    <div class="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <div class="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
         {{-- Reporting Status --}}
-        <div class="rounded-md border border-sand-200 bg-sand-0 p-5 lg:col-span-2">
+        <div class="rounded-md border border-sand-200 bg-sand-0 p-5">
             <h2 class="font-display text-base font-bold text-sand-900">LGU Reporting Status</h2>
             <p class="text-xs text-sand-500">A municipality with no report yet always shows as Not Submitted — never a zero.</p>
 
@@ -241,17 +244,53 @@
             @endif
         </div>
 
-        {{-- Destination Performance — not yet available: destinations have
-             no arrival-tracking link today, only establishments report
-             arrivals. Shown honestly rather than faked. --}}
+        {{-- Destination Performance: TourismAnalytics::destinationRanking()
+             via Concerns\ShowsDestinationRanking, the same rows as the LGU
+             dashboard. A destination with no Verified report shows
+             "No report", never a zero. --}}
         <div class="rounded-md border border-sand-200 bg-sand-0 p-5">
             <h2 class="font-display text-base font-bold text-sand-900">Destination Performance</h2>
-            <x-dashboard.empty-state
-                class="mt-3"
-                icon="ti-map-pin-off"
-                title="Not available yet"
-                description="Destination-level arrival tracking isn't connected yet — only establishments currently submit arrival reports."
-            />
+            <p class="text-xs text-sand-500">
+                Ranked by verified arrivals in {{ $destinationPeriod }}{{ $destinationMunicipality ? ', '.$destinationMunicipality : '' }}{{ $filters['classification'] ? ' ('.$filters['classification'].' visitors)' : '' }}.
+                Feedback covers all time; the Establishment filter does not apply here.
+            </p>
+
+            @if (count($topDestinations))
+                <div class="mt-3 max-h-96 overflow-auto">
+                    <table class="w-full min-w-[480px] text-sm">
+                        <thead>
+                            <tr class="border-b border-sand-200 text-left text-xs font-semibold text-sand-500 uppercase">
+                                <th class="py-2 pr-2">#</th>
+                                <th class="py-2 pr-2">Destination</th>
+                                <th class="py-2 pr-2">Municipality</th>
+                                <th class="py-2 pr-2 text-right">Verified Arrivals</th>
+                                <th class="py-2 pr-2 text-right">Feedback</th>
+                                <th class="py-2 pr-2 text-right">Positive</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-sand-100">
+                            @foreach ($topDestinations as $row)
+                                <tr>
+                                    <td class="py-2 pr-2 text-sand-500">{{ $row['rank'] ?? '—' }}</td>
+                                    <td class="py-2 pr-2 font-medium text-sand-900">{{ $row['destination'] }}</td>
+                                    <td class="py-2 pr-2 text-sand-700">{{ $row['municipality'] ?? '—' }}</td>
+                                    <td class="py-2 pr-2 text-right">
+                                        @if ($row['total'] !== null)
+                                            <span class="font-semibold text-sand-800">{{ number_format($row['total']) }}</span>
+                                        @else
+                                            <span class="text-xs text-sand-400">No report</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-2 pr-2 text-right text-sand-700">{{ number_format($row['feedbackCount']) }}</td>
+                                    <td class="py-2 pr-2 text-right text-sand-700">{{ $row['positivePercent'] !== null ? $row['positivePercent'].'%' : '—' }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <x-dashboard.empty-state class="mt-3" icon="ti-map-pin-off" title="No destinations to show" description="No destination records match this filter." />
+            @endif
         </div>
     </div>
 

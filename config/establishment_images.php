@@ -34,6 +34,12 @@ return [
 
     'min_height_px' => 800,
 
+    // Largest resolution accepted (width x height). GD needs about 4 MB of
+    // memory per megapixel to re-encode a photo, so 40 MP stays well inside
+    // PHP's 256 MB memory_limit and blocks "decompression bomb" files that
+    // are small on disk but huge once decoded.
+    'max_pixels' => 40000000,
+
     /*
     |--------------------------------------------------------------------------
     | Live Image Cap

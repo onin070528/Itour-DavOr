@@ -16,6 +16,7 @@
 namespace App\Support;
 
 use App\Enums\MonthlyReportStatus;
+use App\Models\Listing;
 use App\Models\MonthlyArrivalReport;
 use App\Models\Municipality;
 use App\Models\MunicipalReport;
@@ -106,17 +107,7 @@ class TourismAnalytics
 
         $intAttentionCount = $intForReviewCount + $intForClarificationMunicipalities + $notSubmittedMunicipalities;
 
-        $strArrivalsDelta = match ($arrComparison['label']) {
-            'Increased' => '+'.number_format(abs($arrComparison['percentageChange']), 1).'% '.$arrComparison['periodLabel'],
-            'Decreased' => '-'.number_format(abs($arrComparison['percentageChange']), 1).'% '.$arrComparison['periodLabel'],
-            'Stable' => 'Stable '.$arrComparison['periodLabel'],
-            default => 'No comparison available',
-        };
-        $strArrivalsTone = match ($arrComparison['label']) {
-            'Increased' => 'success',
-            'Decreased' => 'danger',
-            default => 'neutral',
-        };
+        [$strArrivalsDelta, $strArrivalsTone] = self::comparisonDelta($arrComparison);
 
         return [
             ['label' => 'Total Tourist Arrivals', 'value' => number_format($intTotalArrivals), 'delta' => $strArrivalsDelta, 'tone' => $strArrivalsTone],
@@ -137,6 +128,32 @@ class TourismAnalytics
             ],
         ];
     }
+
+    /**
+     * The KPI card delta text and tone for a periodComparison() result,
+     * e.g. ['+12.5% vs last year', 'success']. Shared by the PTO, LGU, and
+     * Establishment dashboards so all three word a change the same way.
+     *
+     * @param  array<string, mixed>  $arrComparison  periodComparison() output.
+     * @return array{0: string, 1: string}
+     */
+    public static function comparisonDelta(array $arrComparison): array
+    {
+        $strDelta = match ($arrComparison['label']) {
+            'Increased' => '+'.number_format(abs((float) $arrComparison['percentageChange']), 1).'% '.$arrComparison['periodLabel'],
+            'Decreased' => '-'.number_format(abs((float) $arrComparison['percentageChange']), 1).'% '.$arrComparison['periodLabel'],
+            'Stable' => 'Stable '.$arrComparison['periodLabel'],
+            default => 'No comparison available',
+        };
+
+        $strTone = match ($arrComparison['label']) {
+            'Increased' => 'success',
+            'Decreased' => 'danger',
+            default => 'neutral',
+        };
+
+        return [$strDelta, $strTone];
+    } // end comparisonDelta
 
     /**
      * Shaped for direct reuse with resources/js/dashboard.js's existing
@@ -318,16 +335,21 @@ class TourismAnalytics
 
     /**
      * Real reporting events (create/validate/consolidate/approve/return),
-     * replacing PtoMockData::recentActivity()'s fabricated feed.
+     * replacing PtoMockData::recentActivity()'s fabricated feed. With
+     * $intListingId, only that establishment's own monthly reports — matched
+     * by report id, since not every logged step stores the listing.
      *
      * @return Collection<int, array{icon: string, title: string, description: string, time: CarbonImmutable}>
      */
-    public static function recentActivity(?int $intMunicipalityId, int $intLimit = 6): Collection
+    public static function recentActivity(?int $intMunicipalityId, int $intLimit = 6, ?int $intListingId = null): Collection
     {
         return OperationLog::query()
             ->whereIn('opl_entity_type', ['monthly_arrival_report', 'municipal_report'])
             ->whereIn('opl_action', ['create', 'validate', 'consolidate', 'approve', 'return', 'reopen'])
             ->when($intMunicipalityId, fn (Builder $objQuery, int $intId) => $objQuery->where('mun_id', $intId))
+            ->when($intListingId, fn (Builder $objQuery, int $intId) => $objQuery
+                ->where('opl_entity_type', 'monthly_arrival_report')
+                ->whereIn('opl_entity_id', MonthlyArrivalReport::query()->where('lst_id', $intId)->select('mar_id')))
             ->with('user')
             ->orderByDesc('opl_created_at')
             ->limit($intLimit)
@@ -682,6 +704,50 @@ class TourismAnalytics
             ->sortByDesc('total')
             ->values();
     } // end establishmentBreakdown
+
+    /**
+     * Destination performance: every non-archived destination-only listing
+     * in scope with its Verified arrivals for the selected year (and month,
+     * if set). Destinations with Verified data come first, ranked by total;
+     * the rest follow by name with total = null ("No report", never zero).
+     *
+     * @param  array<string, mixed>  $arrFilters
+     * @return Collection<int, array{listing: Listing, name: string, rank: ?int, total: ?int, reportCount: int}>
+     */
+    public static function destinationRanking(array $arrFilters): Collection
+    {
+        $colDestinations = Listing::query()
+            ->where('lst_category', 'destinations')
+            ->where('lst_status', '!=', 'Archived')
+            ->when($arrFilters['municipalityId'] ?? null, fn (Builder $objQuery, int $intId) => $objQuery->where('mun_id', $intId))
+            ->orderBy('lst_name')
+            ->get(['lst_id', 'lst_name', 'lst_slug', 'lst_category', 'lst_status', 'mun_id']);
+
+        $colTotals = self::verifiedReportsQuery($arrFilters)
+            ->whereIn('lst_id', $colDestinations->pluck('lst_id'))
+            ->toBase()
+            ->selectRaw('lst_id, SUM('.self::arrivalColumn($arrFilters).') AS arrival_total, COUNT(*) AS report_count')
+            ->groupBy('lst_id')
+            ->get()
+            ->keyBy('lst_id');
+
+        $colRows = $colDestinations->map(function (Listing $objListing) use ($colTotals) {
+            $objTotal = $colTotals->get($objListing->lst_id);
+
+            return [
+                'listing' => $objListing,
+                'name' => $objListing->lst_name,
+                'rank' => null,
+                'total' => $objTotal !== null ? (int) $objTotal->arrival_total : null,
+                'reportCount' => $objTotal !== null ? (int) $objTotal->report_count : 0,
+            ];
+        });
+
+        $colRanked = $colRows->whereNotNull('total')->sortByDesc('total')->values()
+            ->map(fn (array $arrRow, int $intIndex) => [...$arrRow, 'rank' => $intIndex + 1]);
+
+        return $colRanked->concat($colRows->whereNull('total'))->values();
+    } // end destinationRanking
 
     /**
      * Verified arrivals grouped by establishment category (the stand-in for

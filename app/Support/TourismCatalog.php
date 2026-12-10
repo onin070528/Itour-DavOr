@@ -13,12 +13,13 @@ namespace App\Support;
 use App\Models\Listing;
 
 /**
- * Shared mock tourism data for the public site.
+ * Shared tourism catalog for the public site.
  *
  * This is the single source of truth for destinations and tourism
  * establishments used by both the landing page preview sections and the
- * consolidated /explore hub. Swapping this for real Eloquent-backed data
- * later only means replacing the bodies of these static methods.
+ * consolidated /explore hub. Listings are read from tbl_listings (only
+ * publicly visible records, see publicListings()); the static lookups
+ * (categories, municipalities, barangays) keep their labels in one place.
  */
 class TourismCatalog
 {
@@ -275,6 +276,7 @@ class TourismCatalog
     {
         return Listing::query()
             ->with(['establishmentImages' => fn ($objQuery) => $objQuery->where('img_status', 'PUBLISHED')])
+            ->withRatingSummary()
             ->orderBy('lst_id')
             ->get()
             ->map(fn (Listing $objListing) => self::catalogEntry($objListing))
@@ -293,6 +295,7 @@ class TourismCatalog
         return Listing::query()
             ->publiclyVisible()
             ->with(['establishmentImages' => fn ($objQuery) => $objQuery->where('img_status', 'PUBLISHED')])
+            ->withRatingSummary()
             ->orderBy('lst_id')
             ->get()
             ->map(fn (Listing $objListing) => self::catalogEntry($objListing))
@@ -323,7 +326,8 @@ class TourismCatalog
             'summary' => TextSummary::excerpt($objListing->lst_description),
             // Public yes/no only — the stored accreditation text never reaches the page.
             'isDotAccredited' => $objListing->isDotAccredited(),
-            'rating' => $objListing->lst_rating !== null ? (float) $objListing->lst_rating : null,
+            // Real tourist ratings when there are any (Listing::publicRating()); null shows as "New".
+            'rating' => $objListing->publicRating(),
             'tags' => $objListing->lst_tags ?? [],
             'image' => $objListing->lst_image,
             'displayImageUrl' => $objListing->publicCoverImageUrl(),
