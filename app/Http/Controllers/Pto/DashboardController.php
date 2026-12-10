@@ -4,28 +4,33 @@
  * iTOUR — Davao Oriental Tourism Information System
  *
  * Purpose: Renders the PTO Tourism Monitoring Dashboard — KPIs, arrival
- * trend, LGU visitation statistics, reporting status, and visitor
- * classification, aggregated from real Verified MonthlyArrivalReport /
- * MunicipalReport data via App\Support\TourismAnalytics. PTO watches and
- * validates this data; it never re-encodes it.
+ * trend, LGU visitation statistics, reporting status, visitor
+ * classification, and destination performance, aggregated from real
+ * Verified MonthlyArrivalReport / MunicipalReport data via
+ * App\Support\TourismAnalytics. PTO watches and validates this data; it
+ * never re-encodes it.
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
 
 namespace App\Http\Controllers\Pto;
 
+use App\Http\Controllers\Concerns\ShowsDestinationRanking;
 use App\Models\Listing;
 use App\Models\Municipality;
+use App\Services\FeedbackAnalyticsService;
 use App\Support\TourismAnalytics;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class DashboardController extends PtoController
 {
+    use ShowsDestinationRanking;
+
     /**
      * The PTO landing page: the province-wide Tourism Monitoring Dashboard.
      */
-    public function index(Request $objRequest): View
+    public function index(Request $objRequest, FeedbackAnalyticsService $objAnalytics): View
     {
         $arrFilters = TourismAnalytics::resolveFilters($objRequest);
         $arrComparison = TourismAnalytics::periodComparison($arrFilters);
@@ -46,6 +51,11 @@ class DashboardController extends PtoController
         $objReportingStatus = TourismAnalytics::reportingStatus($arrFilters);
         $intNotYetReportedCount = $objReportingStatus->where('status', '!=', 'Verified')->count();
 
+        // Destination Performance follows the year, month, municipality, and
+        // classification filters. The Establishment filter is left out on
+        // purpose: one establishment would leave every destination blank.
+        $arrDestinationFilters = [...$arrFilters, 'listingId' => null];
+
         return $this->renderPto($objRequest, 'pto.dashboard', 'dashboard', 'Tourism Monitoring Dashboard', [
             'filters' => $arrFilters,
             'yearOptions' => TourismAnalytics::yearOptions(),
@@ -58,6 +68,7 @@ class DashboardController extends PtoController
             'notYetReportedCount' => $intNotYetReportedCount,
             'classification' => TourismAnalytics::classificationBreakdown($arrFilters),
             'recentActivity' => TourismAnalytics::recentActivity($arrFilters['municipalityId']),
+            'topDestinations' => $this->destinationRankingRows($arrDestinationFilters, $objAnalytics->scopedQuery($objRequest->user()), $objAnalytics),
         ]);
     }
 }

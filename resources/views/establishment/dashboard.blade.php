@@ -6,7 +6,8 @@
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
 @php
-    $trendLabels = ['week' => 'This Week', 'month' => 'This Month', 'year' => 'This Year'];
+    $trendLabels = ['month' => (string) $trendYear, 'year' => 'All Years'];
+    $hasTrendData = collect($arrivalTrend['month'])->sum('value') > 0 || collect($arrivalTrend['year'])->sum('value') > 0;
     $totalClassified = $classificationBreakdown->sum();
     $blnRecordsArrivals = $user->establishment?->requiresArrivalRecords() ?? false;
     // Heading and address come from the linked listing; the account label is only a fallback.
@@ -42,8 +43,9 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h2 class="font-display text-base font-bold text-sand-900">Tourist Arrival Overview</h2>
-                    <p class="text-xs text-sand-500">Arrivals recorded at {{ $establishmentName }}</p>
+                    <p class="text-xs text-sand-500">Verified arrivals at {{ $strHeadingName }}</p>
                 </div>
+                @if ($hasTrendData)
                 <div class="flex items-center gap-1 rounded-sm border border-sand-300 bg-sand-50 p-1 text-xs font-semibold">
                     @foreach ($trendLabels as $period => $label)
                         <button
@@ -54,13 +56,18 @@
                         >{{ $label }}</button>
                     @endforeach
                 </div>
+                @endif
             </div>
 
-            <div class="mt-4" id="est-dashboard-trend" data-trend-chart="est-dashboard-trend-data">
-                <svg class="h-36 w-full" preserveAspectRatio="none"></svg>
-                <div class="mt-2 flex justify-between text-[10px] text-sand-500" data-trend-labels></div>
-            </div>
-            <script type="application/json" id="est-dashboard-trend-data">@json($arrivalTrend)</script>
+            @if ($hasTrendData)
+                <div class="mt-4" id="est-dashboard-trend" data-trend-chart="est-dashboard-trend-data">
+                    <svg class="h-36 w-full" preserveAspectRatio="none"></svg>
+                    <div class="mt-2 flex justify-between text-[10px] text-sand-500" data-trend-labels></div>
+                </div>
+                <script type="application/json" id="est-dashboard-trend-data">@json($arrivalTrend)</script>
+            @else
+                <p class="mt-4 text-sm text-sand-500">No verified monthly reports yet. Figures appear here once your LGU verifies a monthly report.</p>
+            @endif
         </div>
 
         {{-- Tourist Experience Overview --}}
@@ -100,7 +107,7 @@
         {{-- Visitor Classification --}}
         <div class="rounded-md border border-sand-200 bg-sand-0 p-5 lg:col-span-2">
             <h2 class="font-display text-base font-bold text-sand-900">Visitor Classification</h2>
-            <p class="text-xs text-sand-500">Recorded arrivals by tourist classification</p>
+            <p class="text-xs text-sand-500">Verified arrivals in {{ $trendYear }} by residence</p>
 
             @if ($totalClassified)
                 <div class="mt-4 flex flex-col gap-3">
@@ -115,7 +122,7 @@
                     @endforeach
                 </div>
             @else
-                <p class="mt-4 text-sm text-sand-500">No arrivals recorded yet. Use Record Tourist Arrival to log your first guest.</p>
+                <p class="mt-4 text-sm text-sand-500">No verified arrivals in {{ $trendYear }} yet.</p>
             @endif
         </div>
 
@@ -132,7 +139,7 @@
                             <div class="min-w-0">
                                 <p class="text-xs font-semibold text-sand-900">{{ $activity['title'] }}</p>
                                 <p class="text-xs text-sand-500">{{ $activity['description'] }}</p>
-                                <p class="mt-0.5 text-[10px] text-sand-400">{{ $activity['time'] }}</p>
+                                <p class="mt-0.5 text-[10px] text-sand-400">{{ $activity['time']->diffForHumans() }}</p>
                             </div>
                         </li>
                     @endforeach

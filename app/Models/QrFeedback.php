@@ -18,8 +18,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Formal QR-form tourist feedback (separate from the analytics Feedback model on tbl_feedbacks). Sentiment, polarity and language are computed at
- * submission by App\Services\SentimentAnalyzer and stored here.
+ * Formal QR-form tourist feedback (separate from the analytics Feedback model on tbl_feedbacks). Its sentiment, polarity and language columns
+ * were filled by the former App\Services\SentimentAnalyzer (removed 2026-12-10); new feedback goes to tbl_feedbacks and
+ * App\Services\FeedbackAnalysisService.
  */
 #[Table('tbl_feedback', key: 'fbk_id')]
 #[Fillable([

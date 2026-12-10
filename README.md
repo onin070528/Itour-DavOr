@@ -11,6 +11,16 @@
 
 This is the iTOUR backend. For local development demo accounts (PTO / LGU / Establishment logins), see [docs/DEV_ACCOUNTS.md](docs/DEV_ACCOUNTS.md).
 
+### Updating an existing dev database
+
+The sentiment word list (`tbl_sentiment_lexicons`) grew from 70 to 143 words. This change is seed data, not a migration, so pulling the code does not apply it. If you pull this branch onto an existing dev database, run:
+
+```bash
+php artisan db:seed --class=SentimentLexiconSeeder
+```
+
+The seeder only adds or updates words (`updateOrCreate`), so it is safe to run more than once.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

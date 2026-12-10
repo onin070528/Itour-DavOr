@@ -159,7 +159,8 @@ test('the dashboard page renders for PTO with real sections', function () {
     $response->assertSee('Tourism Monitoring Dashboard');
     $response->assertSee('LGU Visitation Statistics');
     $response->assertSee('LGU Reporting Status');
-    $response->assertSee('Not available yet');
+    $response->assertSee('Destination Performance');
+    $response->assertDontSee('Not available yet');
 });
 
 test('non-PTO roles cannot access the dashboard', function () {

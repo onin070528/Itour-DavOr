@@ -13,12 +13,13 @@ namespace App\Support;
 use App\Models\Listing;
 
 /**
- * Shared mock tourism data for the public site.
+ * Shared tourism catalog for the public site.
  *
  * This is the single source of truth for destinations and tourism
  * establishments used by both the landing page preview sections and the
- * consolidated /explore hub. Swapping this for real Eloquent-backed data
- * later only means replacing the bodies of these static methods.
+ * consolidated /explore hub. Listings are read from tbl_listings (only
+ * publicly visible records, see publicListings()); the static lookups
+ * (categories, municipalities, barangays) keep their labels in one place.
  */
 class TourismCatalog
 {

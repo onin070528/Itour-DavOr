@@ -49,7 +49,11 @@ class EnglishTextDetector
 
     /**
      * Frequent Cebuano and Tagalog words; one is enough to send the text
-     * to the provider (Taglish and Bisaya-English mixes).
+     * to the provider (Taglish and Bisaya-English mixes). The words after
+     * the first block were merged on 2026-12-10 from config/sentiment.php's
+     * Filipino and Bisaya lists (local sentiment words, negators, contrast
+     * words, and language markers), deduplicated; "kahanga-hanga" is listed
+     * as "kahanga" because the tokenizer splits words at hyphens.
      *
      * @var array<int, string>
      */
@@ -58,6 +62,13 @@ class EnglishTextDetector
         'lami', 'gyud', 'jud', 'pud', 'diri', 'dili', 'wala', 'kami', 'namo', 'nako', 'ganda', 'maganda',
         'masarap', 'mahal', 'lugar', 'dito', 'hindi', 'naman', 'talaga', 'sobrang', 'medyo', 'grabe', 'po',
         'lang', 'din', 'rin', 'salamat', 'ayos', 'mabaho', 'baho', 'dagat', 'tubig', 'kayo', 'ba', 'ko', 'mo',
+        'mabait', 'malinis', 'tahimik', 'payapa', 'sulit', 'magaling', 'mahusay', 'maayos', 'masaya', 'maginhawa',
+        'ligtas', 'babalik', 'kahanga', 'astig', 'mura', 'matulungin', 'magalang', 'limpyo', 'malinawon', 'buotan',
+        'ganahan', 'balikan', 'gwapo', 'hilom', 'matinabangon', 'barato', 'pangit', 'madumi', 'marumi', 'mabagal',
+        'masama', 'bastos', 'maingay', 'siksikan', 'delikado', 'sira', 'nakakadismaya', 'nakakainis', 'kulang',
+        'sayang', 'mahirap', 'magulo', 'matagal', 'hugaw', 'daot', 'hinay', 'huot', 'lisud', 'di', 'walang',
+        "wala'y", 'ayaw', 'napaka', 'ngunit', 'kaso', 'apan', 'subalit', 'namin', 'sana', 'ito', 'siya', 'ay',
+        'unsa', 'mao', 'gikan', 'ako', 'mi',
     ];
 
     public function __construct(private readonly FeedbackTextTokenizer $objTokenizer) {}

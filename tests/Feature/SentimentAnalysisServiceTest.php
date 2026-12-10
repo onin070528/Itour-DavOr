@@ -231,10 +231,10 @@ test('the seeded lexicon has no duplicates, no word on both sides, and only sing
 
     expect(SentimentLexicon::query()->count())->toBe($arrWords->count())
         ->and($arrWords->keys()->every(fn (string $strWord) => preg_match('/^[a-z]+$/', $strWord) === 1))->toBeTrue()
-        ->and($arrWords->filter(fn ($strPolarity) => $strPolarity === SentimentLexicon::POLARITY_POSITIVE)->count())->toBe(65)
-        ->and($arrWords->filter(fn ($strPolarity) => $strPolarity === SentimentLexicon::POLARITY_NEGATIVE)->count())->toBe(66);
+        ->and($arrWords->filter(fn ($strPolarity) => $strPolarity === SentimentLexicon::POLARITY_POSITIVE)->count())->toBe(74)
+        ->and($arrWords->filter(fn ($strPolarity) => $strPolarity === SentimentLexicon::POLARITY_NEGATIVE)->count())->toBe(69);
 
     // Re-running the seeder is idempotent.
     test()->seed(SentimentLexiconSeeder::class);
-    expect(SentimentLexicon::query()->count())->toBe(131);
+    expect(SentimentLexicon::query()->count())->toBe(143);
 });

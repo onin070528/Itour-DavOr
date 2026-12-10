@@ -170,7 +170,7 @@ test('forged status, municipality, managing-level, and audit fields are ignored'
         'lst_uuid' => (string) Str::uuid(), 'lst_slug' => 'forged-slug',
     ];
 
-    $this->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Forged Falls', 'barangay' => 'Brgy. Dahican', ...$arrForged])->assertSessionHasNoErrors();
+    $this->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Forged Falls', 'barangay' => 'Brgy. Dahican', ...destinationVisitorGuide(), ...$arrForged])->assertSessionHasNoErrors();
     $objCreated = Listing::query()->where('lst_name', 'Forged Falls')->firstOrFail();
 
     expect($objCreated->lst_status)->toBe('DRAFT');
@@ -179,7 +179,7 @@ test('forged status, municipality, managing-level, and audit fields are ignored'
     expect($objCreated->lst_created_by)->toBe($objLgu->usr_id);
     expect($objCreated->lst_slug)->not->toBe('forged-slug');
 
-    $this->actingAs($objLgu)->put(route('lgu.directory.attractions.update', $objCreated), ['name' => 'Forged Falls', 'barangay' => 'Brgy. Dahican', ...$arrForged])->assertSessionHasNoErrors();
+    $this->actingAs($objLgu)->put(route('lgu.directory.attractions.update', $objCreated), ['name' => 'Forged Falls', 'barangay' => 'Brgy. Dahican', ...destinationVisitorGuide(), ...$arrForged])->assertSessionHasNoErrors();
     $objUpdated = $objCreated->fresh();
 
     expect($objUpdated->only(['lst_status', 'mun_id', 'lst_slug', 'lst_uuid']))->toBe($objCreated->only(['lst_status', 'mun_id', 'lst_slug', 'lst_uuid']));
@@ -194,7 +194,7 @@ test('forged status, municipality, managing-level, and audit fields are ignored'
         'barangay' => 'Poblacion', 'municipality' => 'City of Mati', 'lst_status' => 'Active', 'status' => 'Active',
         'owner_name' => 'Provincial Tourism Office', 'description' => 'A waterfall managed by the province.',
         'contact_office' => 'Provincial Tourism Office', 'contact_phone' => '09985987121', 'email' => 'pto@example.com',
-        'opening_time' => '08:00', 'closing_time' => '17:00',
+        'opening_time' => '08:00', 'closing_time' => '17:00', ...destinationVisitorGuide(),
     ])->assertSessionHasNoErrors();
     expect(Listing::query()->where('lst_name', 'Forged PTO Falls')->value('lst_status'))->toBe('DRAFT');
 });

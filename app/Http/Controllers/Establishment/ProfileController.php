@@ -277,8 +277,8 @@ class ProfileController extends EstablishmentController
 
             // The account's usr_organization_name is a display label only (the
             // join to $objListing is via lst_id, not this string) —
-            // still kept in sync so EstablishmentMockData's name-keyed
-            // lookups (arrivals/feedback reads) don't go stale.
+            // still kept in sync so the account label shown across the
+            // establishment pages matches the listing name.
             if ($objListing->lst_name !== $objRequest->user()->usr_organization_name) {
                 $objRequest->user()->update(['usr_organization_name' => $objListing->lst_name]);
             }
