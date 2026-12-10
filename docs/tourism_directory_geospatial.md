@@ -35,7 +35,10 @@ Validation status (2026-10-08): implementation complete; automated tests pass (S
 
 ### Maps
 
-- Mapbox only displays: the directory's Map view, the destination location map, and the management location picker. It never calculates distance and is never the source of truth.
+- Mapbox only displays: the directory's Map view, the Location map on listing detail pages, and the management location picker. It never calculates distance and is never the source of truth.
+- Location map on the detail page (`/listings/{slug}`, `ListingDetailController`): every published destination or establishment with valid stored coordinates (`Listing::hasValidCoordinates()`) gets an interactive map with the Satellite/Streets toggle, zoom controls, and one marker at its own `lst_lat`/`lst_lng`, labelled "This destination" or "This establishment". There are no fallback or default coordinates.
+- Only a destination's map also shows the nearby destinations and tourism services found by `NearbySearchService`, matching its Nearby Tourism Services list. An establishment's map shows just its own marker; establishments have no nearby list.
+- Without valid coordinates, a destination's Location section says "Map location not set yet"; an establishment shows no Location section. If Mapbox fails to load, the page shows "Map can't be displayed right now" and keeps working.
 - The browser only ever receives a public Mapbox token (`pk.`); `App\Support\MapboxToken::browserToken()` withholds any other token.
 
 ### Find Near Me (visitor location)

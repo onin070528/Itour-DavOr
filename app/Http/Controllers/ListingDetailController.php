@@ -35,6 +35,9 @@ class ListingDetailController extends Controller
      * public" link on a FOR_PTO_REVIEW listing relies on this. A destination
      * also shows its Nearby Tourism Services (Objective 3, R9): at most
      * 5 per category, nearest first, from App\Services\NearbySearchService.
+     * Any listing with a valid stored location — destination or
+     * establishment — gets a Location map of its own coordinates; only a
+     * destination's map adds the nearby listings.
      */
     public function show(Request $objRequest, Listing $listing, NearbySearchService $objNearby): View
     {
@@ -60,20 +63,22 @@ class ListingDetailController extends Controller
             'nearbyGroups' => $colNearbyGroups,
             'isNearbyUnavailable' => $blnIsNearbyUnavailable,
             'nearbyRadiusKm' => $objNearby->resolveRadiusKm(null),
-            'mapData' => $blnIsDestination && $blnHasLocation ? $this->_mapData($listing, $colNearbyGroups) : null,
+            'mapData' => $blnHasLocation ? $this->_mapData($listing, $colNearbyGroups) : null,
             'metaDescription' => $this->_metaDescription($listing),
         ]);
     }
 
     /**
-     * What the destination map plots (Objective 3, Phase 5): the destination
-     * itself at its stored coordinates, plus the nearby listings already
-     * found by NearbySearchService — their server-calculated distance
-     * labels included, so the browser never calculates a distance. Public
-     * fields only; links use the slug.
+     * What the Location map plots: the listing itself at its own stored
+     * coordinates (lst_lat, lst_lng — never a fallback point), labelled as
+     * a destination or an establishment, plus, for a destination, the
+     * nearby listings already found by NearbySearchService — their
+     * server-calculated distance labels included, so the browser never
+     * calculates a distance. An establishment has no nearby groups, so its
+     * map holds only its own marker. Public fields only; links use the slug.
      *
      * @param  Collection<int, array{label: string, categorySlug: ?string, items: array<int, array<string, mixed>>}>  $colNearbyGroups
-     * @return array{reference: array{name: string, lat: float, lng: float}, places: array<int, array<string, mixed>>}
+     * @return array{reference: array{name: string, label: string, lat: float, lng: float}, places: array<int, array<string, mixed>>}
      */
     private function _mapData(Listing $objListing, Collection $colNearbyGroups): array
     {
@@ -93,7 +98,12 @@ class ListingDetailController extends Controller
             ->all();
 
         return [
-            'reference' => ['name' => $objListing->lst_name, 'lat' => (float) $objListing->lst_lat, 'lng' => (float) $objListing->lst_lng],
+            'reference' => [
+                'name' => $objListing->lst_name,
+                'label' => $objListing->isDestinationOnly() ? 'This destination' : 'This establishment',
+                'lat' => (float) $objListing->lst_lat,
+                'lng' => (float) $objListing->lst_lng,
+            ],
             'places' => $arrPlaces,
         ];
     }

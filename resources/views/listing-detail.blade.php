@@ -177,13 +177,17 @@
             </div>
         @endif
 
-        {{-- Location map (destinations with a valid stored location only — never a fabricated point). --}}
-        @if ($isDestination)
+        {{-- Location map of the listing's own stored coordinates — never a fabricated point. A destination
+             always has this section ("not set" without a valid location); an establishment has it only with
+             a valid location, and its map shows just its own marker (nearby services are destination-only). --}}
+        @if ($isDestination || $mapData)
             <section id="location" class="mt-8 scroll-mt-6 border-t border-sand-200 pt-6">
                 <div class="flex flex-wrap items-end justify-between gap-2">
                     <h2 class="font-display text-lg font-bold text-sand-900">Location</h2>
-                    @if ($mapData)
+                    @if ($mapData && $isDestination)
                         <x-map-legend :items="['reference' => 'This destination', 'destination' => 'Nearby destination', 'establishment' => 'Nearby tourism service']" />
+                    @elseif ($mapData)
+                        <x-map-legend :items="['reference' => 'This establishment']" />
                     @endif
                 </div>
 
@@ -194,13 +198,13 @@
                             <div
                                 id="listing-map"
                                 role="region"
-                                aria-label="Map of {{ $listing->lst_name }} and nearby tourism services"
+                                aria-label="Map of {{ $listing->lst_name }}{{ $isDestination ? ' and nearby tourism services' : '' }}"
                                 data-mapbox-token="{{ \App\Support\MapboxToken::browserToken() }}"
                                 class="relative h-full w-full"
                             ></div>
                         </div>
                         <x-map-loading />
-                        <x-map-fallback hint="The address and the nearby list below still work." />
+                        <x-map-fallback :hint="$isDestination ? 'The address and the nearby list below still work.' : 'The address above still works.'" />
                     </div>
                     <script type="application/json" id="listing-map-data">@json($mapData)</script>
                 @else

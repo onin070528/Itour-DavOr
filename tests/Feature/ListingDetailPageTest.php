@@ -176,7 +176,8 @@ test('the public directory pages are rate-limited per visitor', function () {
 });
 
 /*
- * Objective 3, Phase 5 — the destination detail map and the management location picker.
+ * Objective 3, Phase 5 — the listing detail Location map (destinations and
+ * establishments) and the management location picker.
  */
 
 test('a destination with a valid location gets a map of its stored coordinates and public data only', function () {
@@ -193,7 +194,7 @@ test('a destination with a valid location gets a map of its stored coordinates a
         ->assertSee('data-mapbox-token="pk.test-public-value"', false)
         ->assertSee('This destination')
         ->assertSee('data-map-fallback', false);
-    expect($mapData['reference'])->toBe(['name' => 'Mapped Falls', 'lat' => 7.7947, 'lng' => 126.355]);
+    expect($mapData['reference'])->toBe(['name' => 'Mapped Falls', 'label' => 'This destination', 'lat' => 7.7947, 'lng' => 126.355]);
     expect(array_keys($mapData))->toBe(['reference', 'places']);
     expect($match[1])->not->toContain('Hidden Owner')->not->toContain($listing->lst_uuid);
 });
@@ -212,11 +213,78 @@ test('a destination without a valid location shows no map and no fabricated poin
     } // end foreach destination without a usable location
 });
 
-test('establishment detail pages keep no map (destinations only in Phase 5)', function () {
-    $listing = listingDetailFixture(['lst_lat' => 6.96, 'lst_lng' => 126.25]);
+/**
+ * The decoded #listing-map-data JSON of a listing's detail page, or null when the page has no map.
+ *
+ * @return array<string, mixed>|null
+ */
+function listingDetailMapData(Listing $objListing): ?array
+{
+    $strHtml = test()->get(route('listings.show', $objListing))->assertOk()->getContent();
 
-    $this->get(route('listings.show', $listing))->assertOk()->assertDontSee('id="listing-map"', false);
+    if (preg_match('#<script type="application/json" id="listing-map-data">(.*?)</script>#s', $strHtml, $arrMatch) !== 1) {
+        return null;
+    }
+
+    return json_decode($arrMatch[1], true);
+}
+
+test('an establishment with a valid location gets a Location map of its own coordinates, without nearby services', function () {
+    config(['services.mapbox.token' => 'pk.test-public-value']);
+    $listing = listingDetailFixture(['lst_name' => 'Playa Test Resort', 'lst_lat' => 7.53333, 'lst_lng' => 126.58759, 'lst_owner_name' => 'Hidden Owner']);
+    // A published destination right next to it: an establishment's map must still not list nearby places.
+    $destinations = Category::query()->firstOrCreate(['cat_name' => 'Tourist Destinations'], ['cat_sort_order' => 0, 'cat_is_active' => true]);
+    listingDetailFixture(['lst_name' => 'Next Door Falls', 'lst_category' => 'destinations', 'cat_id' => $destinations->cat_id, 'lst_status' => 'Active', 'lst_lat' => 7.5334, 'lst_lng' => 126.5876]);
+
+    $response = $this->get(route('listings.show', $listing))->assertOk();
+    preg_match('#<script type="application/json" id="listing-map-data">(.*?)</script>#s', $response->getContent(), $match);
+    $mapData = json_decode($match[1] ?? '{}', true);
+
+    $response->assertSee('id="location"', false)
+        ->assertSee('id="listing-map"', false)
+        ->assertSee('aria-label="Map of Playa Test Resort"', false)
+        ->assertSee('data-mapbox-token="pk.test-public-value"', false)
+        ->assertSee('This establishment')
+        ->assertSee('The address above still works.')
+        ->assertSee('data-map-loading', false)
+        ->assertSee('data-map-fallback', false)
+        ->assertDontSee('This destination')
+        ->assertDontSee('Nearby Tourism Services')
+        ->assertDontSee('Next Door Falls');
+    expect($mapData)->toBe([
+        'reference' => ['name' => 'Playa Test Resort', 'label' => 'This establishment', 'lat' => 7.53333, 'lng' => 126.58759],
+        'places' => [],
+    ]);
+    expect($match[1])->not->toContain('Hidden Owner')->not->toContain($listing->lst_uuid);
 });
+
+test('each listing\'s map marker uses that listing\'s own saved coordinates', function () {
+    $destinations = Category::query()->firstOrCreate(['cat_name' => 'Tourist Destinations'], ['cat_sort_order' => 0, 'cat_is_active' => true]);
+    $first = listingDetailFixture(['lst_name' => 'First Resort', 'lst_lat' => 6.9512, 'lst_lng' => 126.2201]);
+    $second = listingDetailFixture(['lst_name' => 'Second Resort', 'lst_lat' => 7.3101, 'lst_lng' => 126.5402]);
+    $falls = listingDetailFixture(['lst_name' => 'Own Falls', 'lst_category' => 'destinations', 'cat_id' => $destinations->cat_id, 'lst_status' => 'Active', 'lst_lat' => 7.7947, 'lst_lng' => 126.355]);
+
+    expect(listingDetailMapData($first)['reference'])->toBe(['name' => 'First Resort', 'label' => 'This establishment', 'lat' => 6.9512, 'lng' => 126.2201]);
+    expect(listingDetailMapData($second)['reference'])->toBe(['name' => 'Second Resort', 'label' => 'This establishment', 'lat' => 7.3101, 'lng' => 126.5402]);
+    expect(listingDetailMapData($falls)['reference'])->toBe(['name' => 'Own Falls', 'label' => 'This destination', 'lat' => 7.7947, 'lng' => 126.355]);
+});
+
+test('an establishment without a valid location has no Location map and no fabricated point', function (?float $fltLat, ?float $fltLng) {
+    $listing = listingDetailFixture(['lst_lat' => $fltLat, 'lst_lng' => $fltLng]);
+
+    $this->get(route('listings.show', $listing))
+        ->assertOk()
+        ->assertDontSee('id="location"', false)
+        ->assertDontSee('id="listing-map"', false)
+        ->assertDontSee('listing-map-data')
+        ->assertDontSee('Nearby Tourism Services');
+})->with([
+    'no coordinates' => [null, null],
+    'latitude only' => [7.5, null],
+    'longitude only' => [null, 126.5],
+    'latitude out of range' => [95.0, 126.355],
+    'longitude out of range' => [7.5, 190.0],
+]);
 
 test('the LGU and PTO forms render the location picker with the configured bounds, locked under review', function () {
     $mati = Municipality::query()->create(['mun_name' => 'City of Mati', 'mun_code' => 'MATI']);

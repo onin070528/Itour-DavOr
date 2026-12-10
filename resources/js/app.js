@@ -802,12 +802,14 @@ async function initExploreMap() {
 }
 
 /**
- * Destination detail map (resources/views/listing-detail.blade.php): the
- * destination at its stored coordinates plus the nearby listings the
- * server already found (App\Services\NearbySearchService), each with its
- * server-calculated distance label. Rendered only when the destination has
- * a valid location; shows the "Map can't be displayed" message when Mapbox
- * is unavailable or fails. The nearby list below always works without it.
+ * Listing detail Location map (resources/views/listing-detail.blade.php):
+ * the destination or establishment at its own stored coordinates, labelled
+ * by the server ("This destination" / "This establishment"), plus — for a
+ * destination only — the nearby listings the server already found
+ * (App\Services\NearbySearchService), each with its server-calculated
+ * distance label. Rendered only when the listing has a valid location;
+ * shows the "Map can't be displayed" message when Mapbox is unavailable or
+ * fails. The address and any nearby list always work without it.
  */
 async function initListingDetailMap() {
     const mapContainer = document.getElementById('listing-map');
@@ -819,6 +821,8 @@ async function initListingDetailMap() {
 
     const { reference, places } = JSON.parse(dataEl.textContent);
     const mapboxToken = mapContainer.dataset.mapboxToken;
+    // The server says what this listing is; older cached pages fall back to the previous wording.
+    const referenceLabel = reference.label ?? 'This destination';
 
     if (!(await ensureMapbox(mapboxToken))) {
         console.error('[listing-map] mapbox-gl unavailable, no public token, or no WebGL.');
@@ -852,8 +856,8 @@ async function initListingDetailMap() {
         map,
         reference,
         MAP_MARKER_COLORS.reference,
-        `<p class="font-semibold text-sand-900">${escapeHtml(reference.name)}</p><p class="text-xs text-sand-600">This destination</p>`,
-        { scale: 1.2, label: `${reference.name} — this destination` },
+        `<p class="font-semibold text-sand-900">${escapeHtml(reference.name)}</p><p class="text-xs text-sand-600">${escapeHtml(referenceLabel)}</p>`,
+        { scale: 1.2, label: `${reference.name} — ${referenceLabel.toLowerCase()}` },
     );
 
     const markersBySlug = new Map();

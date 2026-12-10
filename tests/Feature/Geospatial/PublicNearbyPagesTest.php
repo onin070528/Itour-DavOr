@@ -156,7 +156,7 @@ test('the destination map carries the reference point and the server-found nearb
     preg_match('#<script type="application/json" id="listing-map-data">(.*?)</script>#s', $objResponse->getContent(), $arrMatch);
     $arrMapData = json_decode($arrMatch[1], true);
 
-    expect($arrMapData['reference'])->toBe(['name' => 'Mapped Falls', 'lat' => 6.955, 'lng' => 126.217]);
+    expect($arrMapData['reference'])->toBe(['name' => 'Mapped Falls', 'label' => 'This destination', 'lat' => 6.955, 'lng' => 126.217]);
     expect(array_column($arrMapData['places'], 'name'))->toEqualCanonicalizing(['Map Beach', 'Map Resort']);
     expect(array_keys($arrMapData['places'][0]))->toBe(['slug', 'name', 'kind', 'categoryLabel', 'distanceLabel', 'lat', 'lng', 'href']);
 
