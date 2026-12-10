@@ -105,6 +105,19 @@ function reviewEditPayload(Listing $objListing, array $arrOverrides = []): array
  *
  * @return array<string, string>
  */
+function reviewGuideFields(): array
+{
+    return [
+        'how_to_get_there' => 'Take the highway, then the barangay road.',
+        'what_to_bring' => 'Water and extra clothes.',
+        'safety_rules' => 'Stay on the marked trail.',
+        'best_time' => 'Dry season, early morning.',
+    ];
+}
+
+/**
+ * @return array<string, string>
+ */
 function reviewPtoContactFields(): array
 {
     return [
@@ -456,6 +469,7 @@ test('records the PTO creates start as Draft, are not public, and record their c
         'managing_level' => 'pto',
         'visitor_information' => 'Wear water shoes.',
         'entrance_fee' => 'PHP 50',
+        ...reviewGuideFields(),
         ...reviewPtoContactFields(),
     ])->assertSessionHasNoErrors();
 
@@ -582,7 +596,7 @@ test('only the PTO archives; an archived destination can only be restored to Dra
 test('visitor information and entrance fee edits to a Published destination are held for PTO review', function () {
     $objMati = reviewMunicipality('City of Mati', 'MATI');
     $objLgu = reviewLgu($objMati);
-    $objFalls = reviewAttraction($objMati, ['lst_status' => 'Active', 'lst_visitor_information' => 'Bring water.', 'lst_entrance_fee' => 'Free'], ManagingLevel::Lgu);
+    $objFalls = reviewAttraction($objMati, ['lst_status' => 'Active', 'lst_visitor_information' => 'Bring water.', 'lst_entrance_fee' => 'Free', 'lst_how_to_get_there' => 'Take the highway, then the barangay road.', 'lst_what_to_bring' => 'Water and extra clothes.', 'lst_safety_rules' => 'Stay on the marked trail.', 'lst_best_time' => 'Dry season, early morning.'], ManagingLevel::Lgu);
 
     test()->actingAs($objLgu)->put(route('lgu.directory.attractions.update', $objFalls), [
         'name' => 'Review Falls',
@@ -590,6 +604,7 @@ test('visitor information and entrance fee edits to a Published destination are 
         'description' => 'A multi-tiered waterfall.',
         'visitor_information' => 'Bring water and a guide.',
         'entrance_fee' => 'PHP 30',
+        ...reviewGuideFields(),
         'contact_phone' => '09170000000',
     ])->assertSessionHasNoErrors();
 

@@ -437,8 +437,17 @@ class DirectoryController extends PtoController
             ? ['lst_visitor_information' => $arrData['visitor_information'] ?? null, 'lst_entrance_fee' => $arrData['entrance_fee'] ?? null]
             : [];
 
+        // The written Visitor Guide: required for a destination, optional for an establishment, none for a tour guide.
+        $arrGuideFields = $blnIsGuide ? [] : [
+            'lst_how_to_get_there' => $arrData['how_to_get_there'] ?? null,
+            'lst_what_to_bring' => $arrData['what_to_bring'] ?? null,
+            'lst_safety_rules' => $arrData['safety_rules'] ?? null,
+            'lst_best_time' => $arrData['best_time'] ?? null,
+        ];
+
         return [
             ...$arrDestinationFields,
+            ...$arrGuideFields,
             'lst_name' => $arrData['name'],
             'cat_id' => $arrData['cat_id'],
             'lst_type' => $blnIsDestination ? ($arrData['destination_type'] ?? null) : ($arrData['type'] ?? null),

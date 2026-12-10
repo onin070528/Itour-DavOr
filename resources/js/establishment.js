@@ -2,6 +2,7 @@ import Alpine from 'alpinejs';
 import { createSignImage } from './qr_sign_image';
 import { newSubmissionKey } from './submission_key';
 import { fetchWithTimeout, isRequestTimeout } from './fetch_timeout';
+import { queueCheckin } from './offline_checkin_queue';
 
 /**
  * Time limit for saving an arrival. Retrying after a timeout is safe: the
@@ -95,6 +96,7 @@ function arrivalForm(config) {
         submitted: false,
         serverError: '',
         successSummary: '',
+        savedOffline: false,
         submissionKey: newSubmissionKey(),
         reason: '',
         openSections: { residence: false, ...config.openSections },
@@ -307,6 +309,7 @@ function arrivalForm(config) {
         registerAnother() {
             this.reset();
             this.submitted = false;
+            this.savedOffline = false;
             this.submitting = false;
             this.serverError = '';
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -360,6 +363,29 @@ function arrivalForm(config) {
                 this.toast(body.message || 'Arrival recorded.', body.duplicate ? 'neutral' : 'success');
                 this.reset();
             } catch (error) {
+                // No signal (not just a slow link): a public check-in is kept on
+                // the device and sent automatically when the connection returns.
+                const blnNoSignal = !navigator.onLine || !isRequestTimeout(error);
+
+                // Staff: a new Record Arrival is kept the same way (an edit is not).
+                const blnCanSaveOffline = config.isPublic || !config.isEdit;
+                const objQueueOptions = config.isPublic ? {} : { staff: true, tokenUrl: window.location.pathname };
+
+                if (!config.isPublic && blnCanSaveOffline && blnNoSignal && await queueCheckin(config.actionUrl, this.payload(), objQueueOptions)) {
+                    this.toast('No signal. Arrival saved on this device — it will be sent when you are back online.', 'neutral');
+                    this.reset();
+                    return;
+                }
+
+                if (config.isPublic && blnNoSignal && await queueCheckin(config.actionUrl, this.payload())) {
+                    const total = this.totalNumber;
+                    this.successSummary = `${total} ${total === 1 ? 'person' : 'people'} · ${this.visitType === 'Overnight' ? 'Overnight' : 'Day Tour'}`;
+                    this.savedOffline = true;
+                    this.submitted = true;
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    return;
+                }
+
                 // Summary comment: new arrivals carry a submissionKey, so a retry saves once;
                 // an edit has none, so staff check the record before trying again.
                 let slowMessage = "The connection is slow, so this arrival couldn't be confirmed. Please try again — it will only be saved once.";

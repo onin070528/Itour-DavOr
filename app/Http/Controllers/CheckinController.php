@@ -95,8 +95,12 @@ class CheckinController extends Controller
             return response()->json(['message' => self::NOT_ACCEPTING_MESSAGE], 422);
         }
 
+        // A check-in saved offline keeps the day the visitor filled it in.
+        $arrValidated = $objRequest->validated();
+        $strVisitDate = $arrValidated['visitedDate'] ?? now()->toDateString();
+
         try {
-            $arrResult = $arrivalRecorder->recordOnce($objListing, $objRequest->validated(), ArrivalSource::SelfCheckin, null, now()->toDateString());
+            $arrResult = $arrivalRecorder->recordOnce($objListing, $arrValidated, ArrivalSource::SelfCheckin, null, $strVisitDate);
         } catch (\Throwable $objException) {
             Log::error('Failed to record self check-in.', ['exception' => $objException, 'listing_id' => $objListing->lst_id]);
 

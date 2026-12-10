@@ -103,6 +103,26 @@
                 <textarea name="description" rows="3" @disabled($blnIsReadOnly) class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">{{ $formListing->lst_description }}</textarea>
             </div>
 
+            <div data-field class="sm:col-span-2">
+                <label class="mb-1 block text-xs font-semibold text-sand-700">How to Get There <span class="font-normal text-sand-500">(optional)</span></label>
+                <textarea name="how_to_get_there" rows="3" maxlength="2000" @disabled($blnIsReadOnly) class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">{{ $formListing->lst_how_to_get_there }}</textarea>
+            </div>
+
+            <div data-field class="sm:col-span-2">
+                <label class="mb-1 block text-xs font-semibold text-sand-700">What to Bring <span class="font-normal text-sand-500">(optional)</span></label>
+                <textarea name="what_to_bring" rows="2" maxlength="2000" @disabled($blnIsReadOnly) class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">{{ $formListing->lst_what_to_bring }}</textarea>
+            </div>
+
+            <div data-field class="sm:col-span-2">
+                <label class="mb-1 block text-xs font-semibold text-sand-700">Rules and Safety <span class="font-normal text-sand-500">(optional)</span></label>
+                <textarea name="safety_rules" rows="2" maxlength="2000" @disabled($blnIsReadOnly) class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">{{ $formListing->lst_safety_rules }}</textarea>
+            </div>
+
+            <div data-field class="sm:col-span-2">
+                <label class="mb-1 block text-xs font-semibold text-sand-700">Best Time to Visit <span class="font-normal text-sand-500">(optional)</span></label>
+                <input name="best_time" type="text" maxlength="255" value="{{ $formListing->lst_best_time }}" @disabled($blnIsReadOnly) class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+            </div>
+
             <div data-field>
                 <label class="mb-1 block text-xs font-semibold text-sand-700">Contact Number</label>
                 <input name="phone" type="text" inputmode="numeric" autocomplete="tel" maxlength="16" data-contact-number placeholder="e.g. 0998 598 7121" value="{{ $formListing->lst_contact_phone }}" @disabled($blnIsReadOnly) class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">

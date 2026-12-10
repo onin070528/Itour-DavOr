@@ -7,6 +7,7 @@ import { initWeatherChip } from './weather_chip';
 import { initAdvisoryBanner } from './advisory_banner';
 import { ensureMapbox } from './mapbox_loader';
 import { initConnectionStatus } from './connection_status';
+import { initOfflineCheckinSync } from './offline_checkin_queue';
 import { initOfflineSnapshot, startOfflineSnapshot } from './offline_snapshot';
 import { fetchWithTimeout, isRequestTimeout } from './fetch_timeout';
 import { initEventDetailsModal } from './event_details_modal';
@@ -20,6 +21,15 @@ registerSW({ immediate: true, onNeedReload: () => {}, onRegisteredSW: () => star
 
 document.addEventListener('DOMContentLoaded', () => {
     initConnectionStatus();
+    initOfflineCheckinSync();
+
+    // Signing out removes the cached Record Arrival page from this device
+    // (saved, unsent arrivals stay and are sent after the next sign-in).
+    document.querySelectorAll('form[action$="/logout"]').forEach((form) => {
+        form.addEventListener('submit', () => {
+            if ('caches' in window) caches.delete('itour-establishment-record');
+        });
+    });
     initOfflineSnapshot();
     initMobileMenu();
     initPasswordToggle();

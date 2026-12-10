@@ -163,6 +163,11 @@ class SaveEstablishmentRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:255'],
             'website' => ['nullable', 'string', 'max:255'],
             'hours' => ['nullable', 'string', 'max:255'],
+            // Written Visitor Guide: optional for establishments.
+            'how_to_get_there' => ['nullable', 'string', 'max:2000'],
+            'what_to_bring' => ['nullable', 'string', 'max:2000'],
+            'safety_rules' => ['nullable', 'string', 'max:2000'],
+            'best_time' => ['nullable', 'string', 'max:255'],
             'license_number' => [$blnIsTourGuide ? 'required' : 'nullable', 'string', 'max:255'],
             'category_note' => [$objCategory?->isOthers() ? 'required' : 'nullable', 'string', 'max:255'],
         ];

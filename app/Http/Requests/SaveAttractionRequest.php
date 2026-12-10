@@ -85,6 +85,11 @@ class SaveAttractionRequest extends FormRequest
         return [
             'visitor_information' => ['nullable', 'string', 'max:5000'],
             'entrance_fee' => ['nullable', 'string', 'max:255'],
+            // Written Visitor Guide: required for every attraction (optional for establishments).
+            'how_to_get_there' => ['required', 'string', 'max:2000'],
+            'what_to_bring' => ['required', 'string', 'max:2000'],
+            'safety_rules' => ['required', 'string', 'max:2000'],
+            'best_time' => ['required', 'string', 'max:255'],
         ];
     }
 
@@ -117,7 +122,9 @@ class SaveAttractionRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:5000'],
             ...self::visitorFieldRules(),
             'contact_phone' => ['nullable', 'string', 'max:255'],
-            'hours' => ['nullable', 'string', 'max:255'],
+            // Opening and closing times replace the free-text hours; attractionFields() joins them into lst_hours.
+            'opening_time' => ['nullable', 'required_with:closing_time', 'date_format:H:i'],
+            'closing_time' => ['nullable', 'required_with:opening_time', 'date_format:H:i'],
             'website' => ['nullable', 'string', 'max:255'],
         ];
 
@@ -171,6 +178,19 @@ class SaveAttractionRequest extends FormRequest
         foreach ($arrAllowedFields as $strField) {
             $arrFields[$strField] = $arrValidated[$strField] ?? null;
         } // end foreach allowed field
+
+        // Stored together in the existing lst_hours text column, e.g. "8:00 AM - 5:00 PM".
+        // Both times empty clears the hours, except an older free-text value that the
+        // time inputs could not show, which is kept rather than silently erased.
+        $strLegacyHours = (string) $this->_routeListing()?->lst_hours;
+        $blnHasTimes = ! empty($arrValidated['opening_time']) && ! empty($arrValidated['closing_time']);
+        $blnIsLegacyHours = $strLegacyHours !== '' && ! preg_match('/^\d{1,2}:\d{2} [AP]M - \d{1,2}:\d{2} [AP]M$/', $strLegacyHours);
+
+        if ($blnHasTimes) {
+            $arrFields['hours'] = date('g:i A', strtotime($arrValidated['opening_time'])).' - '.date('g:i A', strtotime($arrValidated['closing_time']));
+        } else {
+            $arrFields['hours'] = $blnIsLegacyHours ? $strLegacyHours : null;
+        }
 
         $arrFields['contact_office'] = TourismCatalog::tourismOfficeName((string) $this->user()->usr_organization_subtitle);
 

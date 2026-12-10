@@ -7,7 +7,7 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-@props(['latitudeInput', 'longitudeInput', 'isDisabled' => false])
+@props(['latitudeInput', 'longitudeInput', 'isDisabled' => false, 'municipality' => null])
 
 @php
     $arrBounds = config('tourism_directory.coordinate_bounds');
@@ -18,6 +18,7 @@
     data-latitude-input="{{ $latitudeInput }}"
     data-longitude-input="{{ $longitudeInput }}"
     data-disabled="{{ $isDisabled ? 'true' : 'false' }}"
+    @if ($municipality) data-municipality="{{ $municipality }}" @endif
     data-mapbox-token="{{ \App\Support\MapboxToken::browserToken() }}"
     data-min-latitude="{{ $arrBounds['min_latitude'] }}"
     data-max-latitude="{{ $arrBounds['max_latitude'] }}"
@@ -44,6 +45,7 @@
         <x-map-fallback hint="Type the latitude and longitude instead." />
     </div>
     <p data-location-picker-warning hidden class="form-error">This point is outside Davao Oriental, so it will not be accepted. Move the pin into the province.</p>
+    <p data-location-picker-municipality-warning hidden class="form-error">This point is outside the chosen municipality. Move the pin inside the highlighted area.</p>
     <div>
         <button type="button" data-location-picker-clear class="btn-small">
             <i class="ti ti-map-pin-off" aria-hidden="true"></i>

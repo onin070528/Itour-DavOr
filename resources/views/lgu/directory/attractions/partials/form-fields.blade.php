@@ -104,7 +104,7 @@
             @error('lng') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
-        <x-dashboard.location-picker class="sm:col-span-2" latitude-input="attraction-lat" longitude-input="attraction-lng" :is-disabled="$fnIsLocked('lat')" />
+        <x-dashboard.location-picker class="sm:col-span-2" latitude-input="attraction-lat" longitude-input="attraction-lng" :municipality="$municipality ?? null" :is-disabled="$fnIsLocked('lat')" />
     </div>
 </section>
 
@@ -123,6 +123,37 @@
             <label for="attraction-entrance-fee" class="form-label">Entrance fee</label>
             <input id="attraction-entrance-fee" name="entrance_fee" type="text" maxlength="255" placeholder="e.g. PHP 50 adults, PHP 20 children; free for residents" value="{{ old('entrance_fee', $listing?->lst_entrance_fee) }}" @disabled($fnIsLocked('entrance_fee')) class="form-input">
             @error('entrance_fee') <p class="form-error">{{ $message }}</p> @enderror
+        </div>
+    </div>
+</section>
+
+{{-- Summary: written visitor guide (reviewed by the PTO, like the description) --}}
+<section class="dashboard-panel">
+    <h2 class="dashboard-panel-title">Visitor guide</h2>
+
+    <div class="mt-4 grid grid-cols-1 gap-4">
+        <div>
+            <label for="attraction-how-to-get-there" class="form-label">How to get there</label>
+            <textarea id="attraction-how-to-get-there" name="how_to_get_there" rows="3" maxlength="2000" placeholder="Routes, transport, travel time from the town center." @disabled($fnIsLocked('how_to_get_there')) class="form-input">{{ old('how_to_get_there', $listing?->lst_how_to_get_there) }}</textarea>
+            @error('how_to_get_there') <p class="form-error">{{ $message }}</p> @enderror
+        </div>
+
+        <div>
+            <label for="attraction-what-to-bring" class="form-label">What to bring</label>
+            <textarea id="attraction-what-to-bring" name="what_to_bring" rows="2" maxlength="2000" placeholder="Water, sunscreen, extra clothes." @disabled($fnIsLocked('what_to_bring')) class="form-input">{{ old('what_to_bring', $listing?->lst_what_to_bring) }}</textarea>
+            @error('what_to_bring') <p class="form-error">{{ $message }}</p> @enderror
+        </div>
+
+        <div>
+            <label for="attraction-safety-rules" class="form-label">Rules and safety</label>
+            <textarea id="attraction-safety-rules" name="safety_rules" rows="2" maxlength="2000" placeholder="Rules, restricted areas, safety reminders." @disabled($fnIsLocked('safety_rules')) class="form-input">{{ old('safety_rules', $listing?->lst_safety_rules) }}</textarea>
+            @error('safety_rules') <p class="form-error">{{ $message }}</p> @enderror
+        </div>
+
+        <div>
+            <label for="attraction-best-time" class="form-label">Best time to visit</label>
+            <input id="attraction-best-time" name="best_time" type="text" maxlength="255" placeholder="e.g. March to May, early morning" value="{{ old('best_time', $listing?->lst_best_time) }}" @disabled($fnIsLocked('best_time')) class="form-input">
+            @error('best_time') <p class="form-error">{{ $message }}</p> @enderror
         </div>
     </div>
 </section>
@@ -146,9 +177,23 @@
         </div>
 
         <div>
-            <label for="attraction-hours" class="form-label">Visiting hours</label>
-            <input id="attraction-hours" name="hours" type="text" maxlength="255" placeholder="e.g. 7:00 AM – 5:00 PM daily" value="{{ old('hours', $listing?->lst_hours) }}" class="form-input">
-            @error('hours') <p class="form-error">{{ $message }}</p> @enderror
+            @php
+                // lst_hours is saved as "8:00 AM - 5:00 PM"; older free-text values leave the time inputs empty.
+                $blnHoursParsed = preg_match('/^(\d{1,2}:\d{2} [AP]M) - (\d{1,2}:\d{2} [AP]M)$/', (string) $listing?->lst_hours, $arrHoursMatch);
+                $strOpeningTime = old('opening_time', $blnHoursParsed ? date('H:i', strtotime($arrHoursMatch[1])) : '');
+                $strClosingTime = old('closing_time', $blnHoursParsed ? date('H:i', strtotime($arrHoursMatch[2])) : '');
+            @endphp
+            <span class="form-label">Visiting hours</span>
+            <div class="flex items-center gap-2">
+                <input id="attraction-opening-time" name="opening_time" type="time" value="{{ $strOpeningTime }}" aria-label="Opening time" class="form-input !w-36 !py-1.5 !text-sm">
+                <span class="text-sm text-sand-500">to</span>
+                <input id="attraction-closing-time" name="closing_time" type="time" value="{{ $strClosingTime }}" aria-label="Closing time" class="form-input !w-36 !py-1.5 !text-sm">
+            </div>
+            @if ($listing?->lst_hours && ! $blnHoursParsed)
+                <p class="mt-1 text-xs text-sand-500">Current hours: {{ $listing->lst_hours }}. Pick times to replace them.</p>
+            @endif
+            @error('opening_time') <p class="form-error">{{ $message }}</p> @enderror
+            @error('closing_time') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
         <div>

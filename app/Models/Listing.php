@@ -58,6 +58,7 @@ use Illuminate\Support\Str;
     'lst_category_note', 'lst_municipality', 'mun_id', 'lst_barangay', 'lst_lat', 'lst_lng', 'lst_description',
     'lst_rating', 'lst_tags', 'lst_image', 'lst_contact_office', 'lst_contact_phone', 'lst_hours',
     'lst_email', 'lst_website', 'lst_status', 'lst_visitor_information', 'lst_entrance_fee',
+    'lst_how_to_get_there', 'lst_what_to_bring', 'lst_safety_rules', 'lst_best_time',
 ])]
 class Listing extends Model
 {
@@ -116,6 +117,7 @@ class Listing extends Model
     public const PUBLIC_CONTENT_FIELDS = [
         'lst_name', 'cat_id', 'lst_type', 'lst_category_note', 'lst_barangay', 'lst_lat', 'lst_lng', 'lst_description',
         'lst_visitor_information', 'lst_entrance_fee',
+        'lst_how_to_get_there', 'lst_what_to_bring', 'lst_safety_rules', 'lst_best_time',
     ];
 
     /**
@@ -177,6 +179,7 @@ class Listing extends Model
     public const ESTABLISHMENT_CHANGE_FIELDS = [
         'lst_name', 'cat_id', 'lst_type', 'lst_barangay', 'lst_description',
         'lst_contact_phone', 'lst_hours', 'lst_email', 'lst_website',
+        'lst_how_to_get_there', 'lst_what_to_bring', 'lst_safety_rules', 'lst_best_time',
     ];
 
     /**
@@ -196,6 +199,10 @@ class Listing extends Model
         'lst_description' => 'Description',
         'lst_visitor_information' => 'Visitor information',
         'lst_entrance_fee' => 'Entrance fee',
+        'lst_how_to_get_there' => 'How to get there',
+        'lst_what_to_bring' => 'What to bring',
+        'lst_safety_rules' => 'Rules and safety',
+        'lst_best_time' => 'Best time to visit',
         'lst_contact_phone' => 'Contact number',
         'lst_hours' => 'Operating hours',
         'lst_email' => 'Email',

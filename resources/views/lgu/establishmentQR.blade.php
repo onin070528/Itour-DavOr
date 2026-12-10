@@ -194,8 +194,9 @@
                     <span class="flex h-14 w-14 items-center justify-center rounded-full bg-success-bg text-success">
                         <i class="ti ti-circle-check text-3xl" aria-hidden="true"></i>
                     </span>
-                    <p class="mt-4 font-display text-base font-bold text-sand-900">Registration Submitted</p>
-                    <p class="mt-1 text-sm text-sand-600">Thanks! {{ $establishmentName }} will verify your registration.</p>
+                    <p class="mt-4 font-display text-base font-bold text-sand-900" x-text="savedOffline ? 'Saved on Your Device' : 'Registration Submitted'">Registration Submitted</p>
+                    <p x-show="! savedOffline" class="mt-1 text-sm text-sand-600">Thanks! {{ $establishmentName }} will verify your registration.</p>
+                    <p x-show="savedOffline" x-cloak class="mt-1 text-sm text-sand-600">No signal right now. Your check-in is saved on this phone and will be sent to {{ $establishmentName }} automatically once you are back on mobile data or Wi-Fi. Keep or reopen iTOUR to let it send.</p>
                     <p id="qr-success-summary" x-text="successSummary" class="mt-3 rounded-sm bg-sand-50 px-3 py-1.5 text-sm font-semibold text-sand-800"></p>
 
                     {{-- Objective 4: only when this establishment accepts public

@@ -190,6 +190,10 @@ class ProfileController extends EstablishmentController
             'lst_hours' => $arrData['hours'] ?? null,
             'lst_email' => $arrData['email'] ?? null,
             'lst_website' => $arrData['website'] ?? null,
+            'lst_how_to_get_there' => $arrData['how_to_get_there'] ?? null,
+            'lst_what_to_bring' => $arrData['what_to_bring'] ?? null,
+            'lst_safety_rules' => $arrData['safety_rules'] ?? null,
+            'lst_best_time' => $arrData['best_time'] ?? null,
         ];
 
         return $objListing->publicFieldChanges($arrSubmitted, Listing::ESTABLISHMENT_CHANGE_FIELDS);
@@ -230,6 +234,11 @@ class ProfileController extends EstablishmentController
             'hours' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'website' => ['nullable', 'string', 'max:255'],
+            // Written Visitor Guide: optional.
+            'how_to_get_there' => ['nullable', 'string', 'max:2000'],
+            'what_to_bring' => ['nullable', 'string', 'max:2000'],
+            'safety_rules' => ['nullable', 'string', 'max:2000'],
+            'best_time' => ['nullable', 'string', 'max:255'],
         ]);
     }
 
@@ -260,6 +269,10 @@ class ProfileController extends EstablishmentController
                 'lst_hours' => $arrData['hours'] ?? null,
                 'lst_email' => $arrData['email'] ?? null,
                 'lst_website' => $arrData['website'] ?? null,
+                'lst_how_to_get_there' => $arrData['how_to_get_there'] ?? null,
+                'lst_what_to_bring' => $arrData['what_to_bring'] ?? null,
+                'lst_safety_rules' => $arrData['safety_rules'] ?? null,
+                'lst_best_time' => $arrData['best_time'] ?? null,
             ]);
 
             // The account's usr_organization_name is a display label only (the

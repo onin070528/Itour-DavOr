@@ -84,7 +84,7 @@ test('every view that loads app.js includes the shared head tags', function (str
     'lgu/establishmentQR.blade.php',
 ]);
 
-test('the service worker configuration caches no page and syncs nothing', function () {
+test('the service worker caches only the two arrival form pages and their assets, and never syncs in the background', function () {
     $strConfig = file_get_contents(base_path('vite.config.js'));
 
     expect($strConfig)->toContain("registerType: 'prompt'")
@@ -94,7 +94,9 @@ test('the service worker configuration caches no page and syncs nothing', functi
         ->toContain("globPatterns: ['icons/icon-192.png', 'offline.html']")
         ->toContain("handler: 'NetworkOnly'")
         ->toContain("precacheFallback: { fallbackURL: 'offline.html' }")
-        ->not->toMatch('/CacheFirst|NetworkFirst|StaleWhileRevalidate|cacheName/')
+        ->toContain("cacheName: 'itour-checkin-form'")
+        ->toContain("cacheName: 'itour-establishment-record'")
+        ->not->toContain('NetworkFirst, ')
         ->not->toContain('navigationPreload')
         ->not->toContain('backgroundSync')
         ->not->toContain('skipWaiting')

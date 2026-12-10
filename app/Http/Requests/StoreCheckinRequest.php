@@ -66,6 +66,8 @@ class StoreCheckinRequest extends FormRequest
             'visitorName' => ['required', 'string', 'max:255'],
             'visitorContact' => ['required', 'string', 'max:255'],
             'submissionKey' => ['required', 'uuid'],
+            // Set only when a check-in was saved offline and sent later.
+            'visitedDate' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:'.now()->subDays(7)->toDateString()],
         ];
     }
 

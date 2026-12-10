@@ -125,6 +125,29 @@
             </section>
         @endif
 
+        {{-- Visitor guide: written practical guide, shown only with content. --}}
+        @php
+            $arrGuideSections = array_filter([
+                'How to get there' => $listing->lst_how_to_get_there,
+                'What to bring' => $listing->lst_what_to_bring,
+                'Rules and safety' => $listing->lst_safety_rules,
+                'Best time to visit' => $listing->lst_best_time,
+            ], fn ($strGuideText) => filled($strGuideText));
+        @endphp
+        @if ($arrGuideSections)
+            <section class="mt-8 border-t border-sand-200 pt-6">
+                <h2 class="font-display text-lg font-bold text-sand-900">Visitor guide</h2>
+                <dl class="mt-3 grid max-w-3xl gap-4">
+                    @foreach ($arrGuideSections as $strGuideTitle => $strGuideText)
+                        <div>
+                            <dt class="text-sm font-semibold text-sand-900">{{ $strGuideTitle }}</dt>
+                            <dd class="mt-1 text-sm leading-relaxed whitespace-pre-line text-sand-700">{{ $strGuideText }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
+            </section>
+        @endif
+
         {{-- Simple gallery of every PUBLISHED photo (7E). Each one shows its
              credit line when set, and falls back to the establishment's
              name for alt text. Hidden entirely when there's nothing beyond

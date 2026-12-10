@@ -91,6 +91,51 @@ export default defineConfig({
                 // never stored; offline.html is shown only when that fails.
                 // POST requests and everything else are left to the browser.
                 runtimeCaching: [
+                    // Offline arrival forms. Only the two form pages, never
+                    // other pages, API answers or POST requests. The visitor
+                    // check-in page is public; the Record Arrival page is
+                    // removed from the device when the establishment signs out.
+                    {
+                        urlPattern: ({ request, url }) => request.mode === 'navigate' && url.pathname.startsWith('/checkin/') && url.pathname.length === 45,
+                        handler: 'NetworkFirst',
+                        options: {
+                            cacheName: 'itour-checkin-form',
+                            networkTimeoutSeconds: 4,
+                            expiration: { maxEntries: 20, maxAgeSeconds: 7 * 24 * 60 * 60 },
+                            cacheableResponse: { statuses: [200] },
+                            precacheFallback: { fallbackURL: 'offline.html' },
+                        },
+                    },
+                    {
+                        urlPattern: ({ request, url }) => request.mode === 'navigate' && url.pathname === '/establishment/arrivals/record',
+                        handler: 'NetworkFirst',
+                        options: {
+                            cacheName: 'itour-establishment-record',
+                            networkTimeoutSeconds: 4,
+                            expiration: { maxEntries: 1, maxAgeSeconds: 7 * 24 * 60 * 60 },
+                            cacheableResponse: { statuses: [200] },
+                            precacheFallback: { fallbackURL: 'offline.html' },
+                        },
+                    },
+                    // Scripts, styles and icon font the two forms need (hashed build files never change).
+                    {
+                        urlPattern: ({ url }) => url.origin === self.location.origin && url.pathname.startsWith('/build/'),
+                        handler: 'CacheFirst',
+                        options: {
+                            cacheName: 'itour-form-assets',
+                            expiration: { maxEntries: 80, maxAgeSeconds: 30 * 24 * 60 * 60 },
+                            cacheableResponse: { statuses: [200] },
+                        },
+                    },
+                    {
+                        urlPattern: ({ url }) => url.origin === 'https://cdnjs.cloudflare.com',
+                        handler: 'StaleWhileRevalidate',
+                        options: {
+                            cacheName: 'itour-form-icons',
+                            expiration: { maxEntries: 20, maxAgeSeconds: 30 * 24 * 60 * 60 },
+                            cacheableResponse: { statuses: [0, 200] },
+                        },
+                    },
                     {
                         urlPattern: ({ request }) => request.mode === 'navigate',
                         handler: 'NetworkOnly',

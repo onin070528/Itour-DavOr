@@ -41,6 +41,10 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
+        @if ($user->usr_role === \App\Enums\UserRole::Establishment)
+            {{-- Opaque marker that ties offline-saved arrivals to this account (no id is exposed). --}}
+            <meta name="itour-queue-owner" content="{{ substr(hash_hmac('sha256', (string) $user->usr_id, (string) config('app.key')), 0, 24) }}">
+        @endif
 
         <title>{{ $pageTitle }} · iTOUR</title>
         <x-pwa-head />

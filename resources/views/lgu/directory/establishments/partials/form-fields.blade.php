@@ -85,6 +85,37 @@
     </div>
 </section>
 
+{{-- Summary: written visitor guide (optional; not for tour guides) --}}
+<section class="dashboard-panel" data-hide-when="guide">
+    <h2 class="dashboard-panel-title">Visitor guide <span class="text-sm font-normal text-sand-500">(optional)</span></h2>
+
+    <div class="mt-4 grid grid-cols-1 gap-4">
+        <div>
+            <label for="establishment-how-to-get-there" class="form-label">How to get there</label>
+            <textarea id="establishment-how-to-get-there" name="how_to_get_there" rows="3" maxlength="2000" @disabled($fnLockedAttribute('how_to_get_there')) class="form-input">{{ old('how_to_get_there', $listing?->lst_how_to_get_there) }}</textarea>
+            @error('how_to_get_there') <p class="form-error">{{ $message }}</p> @enderror
+        </div>
+
+        <div>
+            <label for="establishment-what-to-bring" class="form-label">What to bring</label>
+            <textarea id="establishment-what-to-bring" name="what_to_bring" rows="2" maxlength="2000" @disabled($fnLockedAttribute('what_to_bring')) class="form-input">{{ old('what_to_bring', $listing?->lst_what_to_bring) }}</textarea>
+            @error('what_to_bring') <p class="form-error">{{ $message }}</p> @enderror
+        </div>
+
+        <div>
+            <label for="establishment-safety-rules" class="form-label">Rules and safety</label>
+            <textarea id="establishment-safety-rules" name="safety_rules" rows="2" maxlength="2000" @disabled($fnLockedAttribute('safety_rules')) class="form-input">{{ old('safety_rules', $listing?->lst_safety_rules) }}</textarea>
+            @error('safety_rules') <p class="form-error">{{ $message }}</p> @enderror
+        </div>
+
+        <div>
+            <label for="establishment-best-time" class="form-label">Best time to visit</label>
+            <input id="establishment-best-time" name="best_time" type="text" maxlength="255" value="{{ old('best_time', $listing?->lst_best_time) }}" @disabled($fnLockedAttribute('best_time')) class="form-input">
+            @error('best_time') <p class="form-error">{{ $message }}</p> @enderror
+        </div>
+    </div>
+</section>
+
 {{-- Summary: location --}}
 <section class="dashboard-panel">
     <h2 class="dashboard-panel-title">Location</h2>
@@ -127,7 +158,7 @@
             @error('lng') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
-        <x-dashboard.location-picker data-hide-when="guide" class="sm:col-span-2" latitude-input="establishment-lat" longitude-input="establishment-lng" :is-disabled="$fnLockedAttribute('lat')" />
+        <x-dashboard.location-picker data-hide-when="guide" class="sm:col-span-2" latitude-input="establishment-lat" longitude-input="establishment-lng" :municipality="$municipality ?? null" :is-disabled="$fnLockedAttribute('lat')" />
     </div>
 </section>
 

@@ -120,6 +120,17 @@
                         <dt class="detail-term">Visitor information</dt>
                         <dd class="detail-value whitespace-pre-line">{{ $listing->lst_visitor_information ?: '—' }}</dd>
                     </div>
+                    @foreach ([
+    ['lst_how_to_get_there', 'How to get there'],
+    ['lst_what_to_bring', 'What to bring'],
+    ['lst_safety_rules', 'Rules and safety'],
+    ['lst_best_time', 'Best time to visit'],
+] as [$strGuideColumn, $strGuideLabel])
+                        <div class="sm:col-span-2">
+                            <dt class="detail-term">{{ $strGuideLabel }}</dt>
+                            <dd class="detail-value whitespace-pre-line">{{ $listing->{$strGuideColumn} ?: '—' }}</dd>
+                        </div>
+                    @endforeach
                 @endif
             </dl>
         </section>

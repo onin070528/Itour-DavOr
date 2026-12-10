@@ -168,6 +168,10 @@
                                         'managing_level' => $isDestination ? $listing->managingLevel()->value : '',
                                         'visitor_information' => $isDestination ? $listing->lst_visitor_information : '',
                                         'entrance_fee' => $isDestination ? $listing->lst_entrance_fee : '',
+                                        'how_to_get_there' => $listing->lst_how_to_get_there,
+                                        'what_to_bring' => $listing->lst_what_to_bring,
+                                        'safety_rules' => $listing->lst_safety_rules,
+                                        'best_time' => $listing->lst_best_time,
                                         'owner_name' => $listing->lst_owner_name,
                                         'municipality' => $listing->lst_municipality,
                                         'barangay' => $listing->lst_barangay,
@@ -485,6 +489,27 @@
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-sand-700">Entrance Fee</label>
                     <input name="entrance_fee" type="text" maxlength="255" placeholder="e.g. PHP 50 adults, PHP 20 children" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                </div>
+            </div>
+
+            {{-- Visitor Guide: required for a destination, optional for an establishment (server-enforced); not for a tour guide. --}}
+            <div data-hide-when="guide" class="flex flex-col gap-3">
+                <p class="text-xs text-sand-500">Visitor guide: required for tourist destinations, optional for establishments.</p>
+                <div>
+                    <label class="mb-1 block text-xs font-semibold text-sand-700">How to Get There</label>
+                    <textarea name="how_to_get_there" rows="3" maxlength="2000" placeholder="Routes, transport, travel time from the town center" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"></textarea>
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-semibold text-sand-700">What to Bring</label>
+                    <textarea name="what_to_bring" rows="2" maxlength="2000" placeholder="Water, sunscreen, extra clothes" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"></textarea>
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-semibold text-sand-700">Rules and Safety</label>
+                    <textarea name="safety_rules" rows="2" maxlength="2000" placeholder="Rules, restricted areas, safety reminders" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"></textarea>
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-semibold text-sand-700">Best Time to Visit</label>
+                    <input name="best_time" type="text" maxlength="255" placeholder="e.g. March to May, early morning" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
                 </div>
             </div>
 

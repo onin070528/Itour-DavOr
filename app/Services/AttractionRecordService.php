@@ -34,6 +34,7 @@ class AttractionRecordService
      */
     public const FIELDS = [
         'name', 'type', 'barangay', 'lat', 'lng', 'description', 'visitor_information', 'entrance_fee',
+        'how_to_get_there', 'what_to_bring', 'safety_rules', 'best_time',
         'contact_office', 'contact_phone', 'hours', 'website', 'owner_name', 'email',
     ];
 
