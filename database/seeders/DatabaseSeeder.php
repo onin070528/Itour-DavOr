@@ -10,6 +10,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Category;
 use App\Models\Listing;
 use Illuminate\Database\Seeder;
 
@@ -18,21 +19,46 @@ class DatabaseSeeder extends Seeder
     /**
      * Seed the application's database. Model events stay enabled on purpose: Listing's creating hook
      * assigns every new listing its QR check-in uuid.
+     *
+     * Two kinds of seeders run, in the dependency order below:
+     *  - Structural (every environment): MunicipalitySeeder, CategorySeeder,
+     *    RbacScopeBackfillSeeder, SentimentLexiconSeeder, FeedbackIssueLexiconSeeder,
+     *    and the curated destinations of ListingSeeder.
+     *  - Demo data (refused in production by Concerns\RefusesProduction):
+     *    UserSeeder, ListingSeeder's establishments, ArrivalSeeder,
+     *    MunicipalReportSeeder, RbacDemoAccountSeeder.
+     * The demo seeders and ListingSeeder are create-only, so running this
+     * again never overwrites listings, accounts, arrivals, or reports edited
+     * after seeding. The structural seeders keep reference data (municipality
+     * names, sentiment and issue lexicons) in step with the code;
+     * RbacScopeBackfillSeeder only fills empty municipality/listing links.
+     *
+     * CategorySeeder runs only on a first install (no categories yet). On an
+     * existing database it is skipped, because it would reset category
+     * settings and fill the category of any listing that has none — for
+     * example a listing still waiting for LGU confirmation. Run it on its
+     * own (db:seed --class=CategorySeeder) only when that is intended.
      */
     public function run(): void
     {
-        $this->call([
+        $blnIsFirstCategorySetup = ! Category::query()->exists();
+
+        $this->call(array_values(array_filter([
             MunicipalitySeeder::class,
             UserSeeder::class,
             ListingSeeder::class,
-            CategorySeeder::class,
+            $blnIsFirstCategorySetup ? CategorySeeder::class : null,
             ArrivalSeeder::class,
             MunicipalReportSeeder::class,
             RbacScopeBackfillSeeder::class,
             RbacDemoAccountSeeder::class,
             SentimentLexiconSeeder::class,
             FeedbackIssueLexiconSeeder::class,
-        ]);
+        ])));
+
+        if (! $blnIsFirstCategorySetup) {
+            $this->command?->warn('CategorySeeder: skipped — categories already exist, so existing category settings and listing categories are left unchanged.');
+        }
 
         // WithoutModelEvents above also mutes Listing's creating hook that
         // assigns each listing its check-in uuid — fill them in here so a

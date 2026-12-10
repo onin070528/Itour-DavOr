@@ -200,7 +200,10 @@ test('LGU cannot reach the PTO-only account-creation route to create a PTO or LG
     expect(User::query()->where('usr_email', 'sneaky-lgu-attempt@example.test')->exists())->toBeFalse();
 });
 
-test('LGU cannot assign an establishment account to another municipality — municipality always comes from the establishment itself', function () {
+// The LGU "Add New" form registers the establishment together with its
+// login (kept by decision D1, 2026-12-08), so both always land in the LGU's
+// own municipality, whatever municipality or establishment the request names.
+test('LGU cannot assign an establishment to another municipality — municipality always comes from the LGU account itself', function () {
     $mati = accountCreationMunicipalityFixture('City of Mati', 'MATI');
     $baganga = accountCreationMunicipalityFixture('Baganga', 'BAG');
     $lgu = User::factory()->create([
@@ -208,6 +211,7 @@ test('LGU cannot assign an establishment account to another municipality — mun
         'usr_organization_subtitle' => 'City of Mati',
         'mun_id' => $mati->mun_id,
     ]);
+    $otherListing = accountCreationUnassignedEstablishmentFixture($baganga, 'Baganga Inn');
 
     test()->actingAs($lgu)->post(route('lgu.users.store'), [
         'name' => 'Cross-Municipality Inn',
@@ -228,7 +232,8 @@ test('LGU cannot assign an establishment account to another municipality — mun
 
     $created = User::query()->where('usr_email', 'cross-municipality@example.test')->first();
     expect($created->mun_id)->toBe($mati->mun_id);
-    expect($created->lst_id)->toBe($listing->lst_id);
+    expect($created->establishment->lst_name)->toBe('Cross-Municipality Inn');
+    expect($created->establishment->mun_id)->toBe($mati->mun_id);
     expect($otherListing->fresh()->establishmentUser)->toBeNull();
 });
 

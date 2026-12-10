@@ -13,10 +13,13 @@ namespace Database\Seeders;
 use App\Enums\ReportingMethod;
 use App\Models\Listing;
 use App\Support\TourismCatalog;
+use Database\Seeders\Concerns\RefusesProduction;
 use Illuminate\Database\Seeder;
 
 class ListingSeeder extends Seeder
 {
+    use RefusesProduction;
+
     /**
      * The same synthetic 3-photo gallery App\Support\EstablishmentMockData
      * ::galleryImages() used to build on the fly for every establishment
@@ -56,6 +59,13 @@ class ListingSeeder extends Seeder
      * table, verbatim — TourismCatalog itself stays as the single source
      * of content, this just makes it durable/editable instead of static.
      *
+     * Create-only: a listing whose slug already exists is never updated,
+     * so re-seeding cannot undo an administrator's edit, correction, or
+     * status change (Draft, Archived, ...). The destinations are the
+     * curated catalog and are seeded in every environment; the
+     * establishments are demo data (TourismCatalog::demoListingSlugs())
+     * and are skipped in production.
+     *
      * Status mirrors the exact draft/unpublished id lists that
      * App\Support\LguMockData::establishments() has been hardcoding at
      * read time — now a real, editable column instead. Establishments use
@@ -66,10 +76,19 @@ class ListingSeeder extends Seeder
     {
         $arrDraft = ['dahican-surf-guides', 'delicacies-hub'];
         $arrUnpublished = ['tourist-transport-terminal'];
+        $blnSkipsDemoEstablishments = $this->isRefusedInProduction('the demo establishments');
+        $arrDemoSlugs = TourismCatalog::demoListingSlugs();
 
         foreach (TourismCatalog::seedData() as $arrListing) {
+            $blnIsDestination = $arrListing['category'] === 'destinations';
+            $blnIsDemo = in_array($arrListing['id'], $arrDemoSlugs, true);
+
+            if ($blnIsDemo && $blnSkipsDemoEstablishments) {
+                continue;
+            }
+
             $strStatus = match (true) {
-                $arrListing['category'] === 'destinations' => 'Active',
+                $blnIsDestination => 'Active',
                 in_array($arrListing['id'], $arrDraft, true) => 'DRAFT',
                 in_array($arrListing['id'], $arrUnpublished, true) => 'UNPUBLISHED',
                 default => 'PUBLISHED',
@@ -78,7 +97,7 @@ class ListingSeeder extends Seeder
             // Summary comment: type and reporting method apply to establishments only.
             $arrClassification = [];
 
-            if ($arrListing['category'] !== 'destinations') {
+            if (! $blnIsDestination) {
                 $blnIsManualPaper = in_array($arrListing['id'], self::MANUAL_PAPER_SLUGS, true);
 
                 $arrClassification = [
@@ -87,7 +106,7 @@ class ListingSeeder extends Seeder
                 ];
             }
 
-            $objModel = Listing::query()->updateOrCreate(
+            $objModel = Listing::query()->firstOrCreate(
                 ['lst_slug' => $arrListing['id']],
                 [
                     ...$arrClassification,
@@ -108,10 +127,14 @@ class ListingSeeder extends Seeder
                 ]
             );
 
-            if ($arrListing['category'] !== 'destinations') {
+            // A gallery is seeded only with a new listing; an existing
+            // listing's photos (even none) are the administrator's choice.
+            $blnNeedsGallery = ! $blnIsDestination && $objModel->wasRecentlyCreated;
+
+            if ($blnNeedsGallery) {
                 $this->seedGallery($objModel);
             }
-        }
+        } // end foreach catalog listing
     }
 
     private function seedGallery(Listing $objListing): void

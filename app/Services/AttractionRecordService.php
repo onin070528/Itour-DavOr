@@ -34,7 +34,7 @@ class AttractionRecordService
      */
     public const FIELDS = [
         'name', 'type', 'barangay', 'lat', 'lng', 'description', 'visitor_information', 'entrance_fee',
-        'contact_office', 'contact_phone', 'hours', 'website',
+        'contact_office', 'contact_phone', 'hours', 'website', 'owner_name', 'email',
     ];
 
     public function __construct(private readonly ListingPublishWorkflow $objWorkflow) {}

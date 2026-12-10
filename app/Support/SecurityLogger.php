@@ -73,14 +73,18 @@ class SecurityLogger
 
     /**
      * Records a denied authorization attempt without recording request
-     * payloads or other sensitive data.
+     * payloads or other sensitive data. $arrExtraDetails adds caller-chosen,
+     * non-sensitive context (for example the role check's route and roles).
+     *
+     * @param  array<string, mixed>  $arrExtraDetails
      */
-    public static function accessDenied(User $objUser, string $strAbility, ?string $strResource = null, ?int $intTargetMunicipalityId = null): void
+    public static function accessDenied(User $objUser, string $strAbility, ?string $strResource = null, ?int $intTargetMunicipalityId = null, array $arrExtraDetails = []): void
     {
         self::write('access_denied', user: $objUser, details: array_filter([
             'ability' => $strAbility,
             'resource' => $strResource,
             'target_municipality_id' => $intTargetMunicipalityId,
+            ...$arrExtraDetails,
         ], static fn (mixed $mixedValue): bool => $mixedValue !== null));
     }
 

@@ -5,7 +5,9 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-<section class="relative h-screen min-h-screen w-full overflow-hidden flex flex-col bg-primary-900" data-hero-carousel>
+{{-- h-svh: the height of the screen with the mobile browser toolbars showing,
+     so the bottom of the hero is never hidden behind them (same as h-screen on desktop). --}}
+<section class="relative h-svh min-h-svh w-full overflow-hidden flex flex-col bg-primary-900" data-hero-carousel>
     @php
         // object-position tuned per photo after actually looking at each
         // one. Reuses existing itour-images assets only — no new/duplicate
@@ -28,21 +30,38 @@
          every slide behind the gradient overlay and the centered content
          below. --}}
     {{-- Only the first slide has a src. The others carry data-src, which
-         initHeroCarousel() loads shortly before each one is shown. --}}
+         initHeroCarousel() loads shortly before each one is shown.
+         Portrait screens (up to 3:4) get a portrait crop of the same photo
+         (-portrait.webp, cut at the slide's own object-position) — the
+         same visible area at the same quality in a much smaller file. --}}
     @foreach ($heroSlides as $index => $slide)
-        <img
-            data-hero-slide="{{ $index }}"
-            @if ($index === 0)
-                src="{{ asset('storage/itour-images/'.$slide['file']) }}"
-                data-fallback="{{ asset('storage/itour-images/hero-dahican-sunrise.jpg') }}"
-                fetchpriority="high"
-            @else
-                data-src="{{ asset('storage/itour-images/'.$slide['file']) }}"
-            @endif
-            alt="{{ $slide['alt'] }}"
-            style="object-position: {{ $slide['position'] }}"
-            @class(['absolute inset-0 z-0 h-full w-full object-cover transition-opacity duration-1000', 'opacity-100' => $index === 0, 'opacity-0' => $index !== 0])
-        >
+        @php
+            $strPortraitFile = str_replace('-1920.webp', '-portrait.webp', $slide['file']);
+        @endphp
+        <picture>
+            <source
+                media="(max-aspect-ratio: 3/4)"
+                type="image/webp"
+                @if ($index === 0)
+                    srcset="{{ asset('storage/itour-images/'.$strPortraitFile) }}"
+                @else
+                    data-srcset="{{ asset('storage/itour-images/'.$strPortraitFile) }}"
+                @endif
+            >
+            <img
+                data-hero-slide="{{ $index }}"
+                @if ($index === 0)
+                    src="{{ asset('storage/itour-images/'.$slide['file']) }}"
+                    data-fallback="{{ asset('storage/itour-images/hero-dahican-sunrise.jpg') }}"
+                    fetchpriority="high"
+                @else
+                    data-src="{{ asset('storage/itour-images/'.$slide['file']) }}"
+                @endif
+                alt="{{ $slide['alt'] }}"
+                style="object-position: {{ $slide['position'] }}"
+                @class(['absolute inset-0 z-0 h-full w-full object-cover transition-opacity duration-1000', 'opacity-100' => $index === 0, 'opacity-0' => $index !== 0])
+            >
+        </picture>
     @endforeach
 
     {{-- Darkens the left (where the headline/search/pills sit) and fades to

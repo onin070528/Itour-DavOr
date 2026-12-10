@@ -75,9 +75,16 @@ function managementPayload(array $arrOverrides = []): array
         'name' => 'Dahican Beach Resort',
         'cat_id' => managementCategory('Accommodation')->cat_id,
         'type' => 'Resort',
-        'barangay' => 'Dahican',
+        // One of the LGU's own barangays (TourismCatalog::barangaysFor()).
+        'barangay' => 'Brgy. Dahican',
         'contact_phone' => '09171234567',
         'description' => 'Beachfront resort.',
+        // Required on the LGU form since 95ffdbd.
+        'owner_name' => 'Maria Santos',
+        'contact_office' => 'Front Desk',
+        'email' => 'resort@example.test',
+        'opening_time' => '08:00',
+        'closing_time' => '17:00',
     ], $arrOverrides);
 }
 
@@ -238,18 +245,21 @@ test('while a destination request is with the PTO, public destination content is
     $objMati = managementMunicipality('City of Mati', 'MATI');
     $objListing = managementEstablishment($objMati, ['lst_name' => 'Pending Inn', 'lst_status' => 'FOR_PTO_REVIEW']);
 
-    test()->actingAs(managementLgu($objMati))->put(route('lgu.directory.establishments.update', $objListing), [
+    // The form's opening and closing times replaced the free-text hours (95ffdbd).
+    test()->actingAs(managementLgu($objMati))->put(route('lgu.directory.establishments.update', $objListing), managementPayload([
         'name' => 'Sneaky New Name',
         'description' => 'Unapproved description',
         'contact_phone' => '09998887777',
-        'hours' => '24 hours',
-    ])->assertSessionHasNoErrors();
+        'opening_time' => '06:00',
+        'closing_time' => '22:00',
+    ]))->assertSessionHasNoErrors();
 
     $objListing->refresh();
     expect($objListing->lst_name)->toBe('Pending Inn');
     expect($objListing->lst_description)->toBeNull();
-    expect($objListing->lst_contact_phone)->toBe('09998887777');
-    expect($objListing->lst_hours)->toBe('24 hours');
+    // A new number is stored grouped (App\Support\ContactNumber).
+    expect($objListing->lst_contact_phone)->toBe('0999 888 7777');
+    expect($objListing->lst_hours)->toBe('6:00 AM - 10:00 PM');
     expect($objListing->lst_status)->toBe('FOR_PTO_REVIEW');
 });
 
@@ -260,6 +270,8 @@ test('while published, public content edits are held for PTO review and contact 
     test()->actingAs(managementLgu($objMati))->put(route('lgu.directory.establishments.update', $objListing), managementPayload([
         'name' => 'Renamed Inn',
         'type' => 'Hotel',
+        // The edit form sends the saved barangay back unchanged.
+        'barangay' => 'Dahican',
         'description' => 'Unapproved description',
         'contact_phone' => '09998887777',
     ]))->assertSessionHasNoErrors();
@@ -267,7 +279,7 @@ test('while published, public content edits are held for PTO review and contact 
     $objListing->refresh();
     expect($objListing->lst_name)->toBe('Published Inn');
     expect($objListing->lst_description)->toBeNull();
-    expect($objListing->lst_contact_phone)->toBe('09998887777');
+    expect($objListing->lst_contact_phone)->toBe('0999 888 7777');
     expect($objListing->lst_status)->toBe('PUBLISHED');
     expect($objListing->lst_pending_changes)->toEqual(['lst_name' => 'Renamed Inn', 'lst_description' => 'Unapproved description']);
 });
@@ -284,9 +296,10 @@ test('an LGU can create a destination-only attraction without an account, QR, or
     $objBaganga = managementMunicipality('Baganga', 'BAG');
     $objLgu = managementLgu($objMati);
 
+    // The barangay is one of the LGU's own municipality (SaveAttractionRequest).
     test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), [
         'name' => 'Aliwagwag Falls',
-        'barangay' => 'Dapnan',
+        'barangay' => 'Brgy. Dahican',
         'description' => 'A destination-only tourism record.',
         'municipality_id' => $objBaganga->mun_id,
     ])->assertSessionHasNoErrors()->assertRedirect();
@@ -378,7 +391,7 @@ test('two attractions with the same name get distinct, stable slugs', function (
     foreach ([1, 2] as $intAttempt) {
         test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), [
             'name' => 'Aliwagwag Falls',
-            'barangay' => 'Dapnan',
+            'barangay' => 'Brgy. Dahican',
         ])->assertSessionHasNoErrors();
     } // end foreach attempt
 
@@ -391,22 +404,22 @@ test('attraction coordinates must be numeric, paired, and inside Davao Oriental'
     $strOutsideMessage = 'The selected location must be inside Davao Oriental. Move the map marker into the province.';
 
     // Summary comment: one half of the pair alone is rejected.
-    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Half Pin', 'barangay' => 'Dahican', 'lat' => 6.9578])
+    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Half Pin', 'barangay' => 'Brgy. Dahican', 'lat' => 6.9578])
         ->assertSessionHasErrors(['lat' => 'Set both latitude and longitude, or leave both empty.']);
 
     // Summary comment: a real coordinate outside the province (Manila) is rejected on both fields.
-    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Manila Pin', 'barangay' => 'Ermita', 'lat' => 14.5995, 'lng' => 120.9842])
+    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Manila Pin', 'barangay' => 'Brgy. Dahican', 'lat' => 14.5995, 'lng' => 120.9842])
         ->assertSessionHasErrors(['lat' => $strOutsideMessage, 'lng' => $strOutsideMessage]);
 
-    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Text Pin', 'barangay' => 'Dahican', 'lat' => 'north', 'lng' => 126.2478])
+    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Text Pin', 'barangay' => 'Brgy. Dahican', 'lat' => 'north', 'lng' => 126.2478])
         ->assertSessionHasErrors('lat');
 
     expect(Listing::query()->whereIn('lst_name', ['Half Pin', 'Manila Pin', 'Text Pin'])->exists())->toBeFalse();
 
     // Summary comment: a point inside Davao Oriental, or no location at all, is accepted.
-    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Dahican Pin', 'barangay' => 'Dahican', 'lat' => 6.9578, 'lng' => 126.2478])
+    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'Dahican Pin', 'barangay' => 'Brgy. Dahican', 'lat' => 6.9578, 'lng' => 126.2478])
         ->assertSessionHasNoErrors();
-    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'No Pin Yet', 'barangay' => 'Dahican'])
+    test()->actingAs($objLgu)->post(route('lgu.directory.attractions.store'), ['name' => 'No Pin Yet', 'barangay' => 'Brgy. Dahican'])
         ->assertSessionHasNoErrors();
 
     expect(Listing::query()->where('lst_name', 'Dahican Pin')->first()?->lst_lat)->toBe(6.9578);

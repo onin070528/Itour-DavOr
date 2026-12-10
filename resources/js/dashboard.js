@@ -10,9 +10,12 @@ import { initContactNumberInputs } from './contact_number';
 import { initEstablishmentPhotoPreviews } from './establishment_form';
 import { initEstablishmentTypeSelects, isTourGuideTypeSelected, syncEstablishmentTypeOptions } from './establishment_type_select';
 import { initLocationPickers } from './location_picker';
+import { buildToastElement } from './toast';
 import { initManualEntryForms } from './manual_entry_form';
 import { initAutoSubmitSelects } from './report_filters';
 import { ensureMapbox } from './mapbox_loader';
+import { fetchWithTimeout } from './fetch_timeout';
+import { initEventFormPreview, initMapSectionToggles, initPreviewPanels, initTravelTipPreview } from './form_preview_panel';
 
 document.addEventListener('DOMContentLoaded', () => {
     initSidebarSubmenus();
@@ -39,6 +42,10 @@ document.addEventListener('DOMContentLoaded', () => {
     initManualEntryForms();
     initContactNumberInputs();
     initWalkthrough();
+    initPreviewPanels();
+    initMapSectionToggles();
+    initEventFormPreview();
+    initTravelTipPreview();
 });
 
 /**
@@ -1059,7 +1066,8 @@ function initToastTriggers() {
 }
 
 /**
- * Success/error toast, auto-dismissed after a few seconds.
+ * Success/error toast, auto-dismissed after a few seconds. The message is
+ * always shown as plain text.
  */
 function showToast(message, tone = 'success') {
     let root = document.getElementById('toast-root');
@@ -1070,12 +1078,8 @@ function showToast(message, tone = 'success') {
         document.body.appendChild(root);
     }
 
-    const toast = document.createElement('div');
-    const toneClasses = tone === 'danger'
-        ? 'bg-danger-bg text-danger border-danger/20'
-        : 'bg-success-bg text-success border-success/20';
-    toast.className = `flex items-center gap-2 rounded-sm border px-4 py-2.5 text-sm font-semibold shadow-md ${toneClasses}`;
-    toast.innerHTML = `<i class="ti ${tone === 'danger' ? 'ti-alert-triangle' : 'ti-circle-check'}"></i>${message}`;
+    // The message is set as text, never HTML (resources/js/toast.js).
+    const toast = buildToastElement(document, message, tone);
     root.appendChild(toast);
 
     setTimeout(() => {
@@ -1676,14 +1680,18 @@ function initPhotoReorder() {
 
             const order = Array.from(container.querySelectorAll('[data-photo-item]')).map((item) => item.dataset.imageId);
 
-            fetch(container.dataset.reorderAction, {
+            // Summary comment: an error status (expired page, server error)
+            // or a request that takes too long shows the same retry toast.
+            fetchWithTimeout(container.dataset.reorderAction, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
                 },
                 body: JSON.stringify({ order }),
-            }).catch(() => showToast("Couldn't save the new photo order. Please try again.", 'danger'));
+            }).then((response) => {
+                if (!response.ok) throw new Error('reorder failed');
+            }).catch(() => showToast("Couldn't save the new photo order. Please check your connection and try again.", 'danger'));
         });
     });
 }
@@ -1708,3 +1716,33 @@ function initCharCounters() {
 }
 
 initCharCounters();
+
+/**
+ * Slug from name (PTO activity form): `[data-slug-source="slugInputId"]`
+ * fills that slug input from the typed name until the slug is edited by
+ * hand. The server makes the slug unique and validates it.
+ */
+function initSlugFromName() {
+    document.querySelectorAll('[data-slug-source]').forEach((source) => {
+        const target = document.getElementById(source.dataset.slugSource);
+        if (!target) return;
+
+        let isEditedByHand = target.value !== '';
+        const toSlug = (text) => text
+            .toLowerCase()
+            .normalize('NFKD')
+            .replace(/[̀-ͯ]/g, '')
+            .replace(/['’]/g, '')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+
+        target.addEventListener('input', () => {
+            isEditedByHand = target.value !== '';
+        });
+        source.addEventListener('input', () => {
+            if (!isEditedByHand) target.value = toSlug(source.value);
+        });
+    });
+}
+
+initSlugFromName();

@@ -6,6 +6,8 @@
  * Copyright  : 2026 University of Mindanao. All rights reserved.
  */
 
+import { fetchWithTimeout } from './fetch_timeout';
+
 const ROLE_PTO = 'pto_administrator';
 const ROLE_ESTABLISHMENT = 'establishment';
 
@@ -39,7 +41,7 @@ function initEntryTypeToggle()
     var objHint = objChooser.querySelector('[data-entry-type-hint]');
     var arrHints = {
         establishment: 'Creates the establishment and its login account. It is listed under Tourism Directory → Establishments.',
-        destination: 'Creates the destination and its login account. It is listed under Tourism Directory → Destinations.'
+        destination: 'Creates the destination and its login account. It is listed under Tourism Directory → Attractions.'
     };
 
     var applyType = function (strType)
@@ -93,6 +95,27 @@ function initEntryTypeToggle()
         applyType(objChecked ? objChecked.value : 'establishment');
     });
 
+    /**
+     * Edit Account changes only the login account (name and sign-in email),
+     * so every [data-create-only] part is hidden and its fields disabled —
+     * never required, never sent. Add shows them again.
+     */
+    var applyFormMode = function (blnIsEdit)
+    {
+        objForm.querySelectorAll('[data-create-only]').forEach(function (objSection)
+        {
+            objSection.hidden = blnIsEdit;
+            objSection.querySelectorAll('input, select, textarea').forEach(function (objField)
+            {
+                objField.disabled = blnIsEdit;
+            });
+        });
+        objForm.querySelectorAll('[data-form-mode-text]').forEach(function (objText)
+        {
+            objText.hidden = objText.dataset.formModeText !== (blnIsEdit ? 'edit' : 'create');
+        });
+    };
+
     objForm.addEventListener('reset', function ()
     {
         setTimeout(function () { applyType('establishment'); }, 0);
@@ -109,7 +132,7 @@ function initEntryTypeToggle()
 
             if (objTitle)
             {
-                objTitle.textContent = blnIsEdit ? 'Edit Establishment' : 'Add Establishment or Destination';
+                objTitle.textContent = blnIsEdit ? 'Edit Account' : 'Add Establishment or Destination';
             }
 
             // Runs after dashboard.js has reset/filled the form for this click.
@@ -117,10 +140,19 @@ function initEntryTypeToggle()
             {
                 var strAction = objForm.action;
 
+                // Add: show the create-only parts, then let the type pick its
+                // fields. Edit: the type first, then hide and disable the
+                // create-only parts so no hidden field stays required.
+                if (!blnIsEdit)
+                {
+                    applyFormMode(false);
+                }
+
                 applyType('establishment');
 
                 if (blnIsEdit)
                 {
+                    applyFormMode(true);
                     objForm.action = strAction;
                 }
             }, 0);
@@ -293,7 +325,7 @@ function initUserAccountForm()
         var objUrl = new URL(strEstablishmentsUrl, window.location.origin);
         objUrl.searchParams.set('municipality_id', strMunicipalityId);
 
-        fetch(objUrl, { headers: { Accept: 'application/json' } })
+        fetchWithTimeout(objUrl, { headers: { Accept: 'application/json' } })
             .then(function (objResponse)
             {
                 if (!objResponse.ok)
@@ -360,6 +392,54 @@ function initUserAccountForm()
 }
 
 /**
+ * Copies strText to the clipboard. Uses the Clipboard API where the browser
+ * allows it (secure https pages), otherwise the older copy command, which
+ * still works on plain-HTTP LAN addresses and older browsers. Resolves when
+ * copied; rejects when the browser blocks both.
+ */
+function copyText(strText)
+{
+    var blnHasClipboardApi = Boolean(navigator.clipboard && window.isSecureContext);
+
+    if (blnHasClipboardApi)
+    {
+        return navigator.clipboard.writeText(strText);
+    }
+
+    return new Promise(function (fnResolve, fnReject)
+    {
+        var objField = document.createElement('textarea');
+        var blnIsCopied = false;
+
+        objField.value = strText;
+        objField.setAttribute('readonly', '');
+        objField.style.position = 'fixed';
+        objField.style.opacity = '0';
+        document.body.appendChild(objField);
+        objField.select();
+
+        try
+        {
+            blnIsCopied = document.execCommand('copy');
+        }
+        catch (objError)
+        {
+            blnIsCopied = false;
+        }
+
+        objField.remove();
+
+        if (blnIsCopied)
+        {
+            fnResolve();
+            return;
+        }
+
+        fnReject(new Error('Copy is not allowed in this browser.'));
+    });
+}
+
+/**
  * The one-time "account created" confirmation panel — opened
  * automatically when the page was reloaded with one to show (a flashed,
  * server-rendered value; see resources/views/pto/users.blade.php). Wires
@@ -384,14 +464,24 @@ function initAccountCreatedPanel()
 
     objCopyButton?.addEventListener('click', function ()
     {
-        navigator.clipboard.writeText(objPassphraseText.textContent.trim()).then(function ()
+        var strOriginalLabel = objCopyButton.textContent;
+
+        copyText(objPassphraseText.textContent.trim()).then(function ()
         {
-            var strOriginalLabel = objCopyButton.textContent;
             objCopyButton.textContent = 'Copied!';
             window.setTimeout(function ()
             {
                 objCopyButton.textContent = strOriginalLabel;
             }, 1500);
+        }).catch(function ()
+        {
+            // Copying is blocked: select the password so it can be copied by hand.
+            window.getSelection()?.selectAllChildren(objPassphraseText);
+            objCopyButton.textContent = 'Copy it manually';
+            window.setTimeout(function ()
+            {
+                objCopyButton.textContent = strOriginalLabel;
+            }, 3000);
         });
     });
 

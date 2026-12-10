@@ -81,11 +81,13 @@ class UsersController extends LguController
                     'lst_slug' => $this->uniqueDestinationSlug($arrData['listing']['lst_name']),
                     'lst_municipality' => $objLgu->usr_organization_subtitle,
                     'mun_id' => $objLgu->mun_id,
-                    // An establishment is not public yet — the LGU reviews and
-                    // submits it to PTO (App\Services\ListingPublishWorkflow)
-                    // before it goes live. A destination uses its own
-                    // Active/Inactive status and is live right away.
-                    'lst_status' => $blnDestination ? 'Active' : 'DRAFT',
+                    // Neither is public yet (CLAUDE.md §9, decision D1 of
+                    // 2026-12-08): an establishment is reviewed by the LGU and
+                    // submitted to PTO (App\Services\ListingPublishWorkflow);
+                    // a destination starts as Draft (LGU-managed by default,
+                    // Listing::managingLevel()) and goes live only after the
+                    // LGU submits it and the PTO approves it.
+                    'lst_status' => 'DRAFT',
                     // A destination's category is fixed to Tourist Destinations,
                     // set here — the form's read-only field is never submitted.
                     ...($blnDestination ? [

@@ -116,7 +116,7 @@
         </x-dashboard.empty-state>
     @else
         {{-- Desktop / tablet table --}}
-        <div class="mt-3 hidden overflow-hidden rounded-md border border-sand-200 bg-sand-0 shadow-sm md:block">
+        <div class="mt-3 hidden overflow-x-auto rounded-md border border-sand-200 bg-sand-0 shadow-sm md:block">
             <table class="w-full border-collapse text-sm">
                 <thead>
                     <tr class="border-b border-sand-200 bg-sand-50 text-left text-xs font-semibold tracking-wide text-sand-500 uppercase">

@@ -55,7 +55,7 @@
                     {{-- The sign itself: double frame (primary outside, accent inside). --}}
                     <div class="qr-sign flex flex-1 flex-col rounded-md border-2 border-primary-700 bg-sand-50 p-1.5">
                         <div class="qr-sign-inner flex flex-1 flex-col items-center rounded-sm border border-accent-300 px-4 py-6 sm:px-6">
-                            <img src="{{ asset('storage/itour-images/itour.jpg') }}" alt="iTOUR" class="qr-sign-logo h-14 w-auto">
+                            <img src="{{ asset('storage/itour-images/itour.jpg') }}" alt="iTOUR" width="1024" height="572" class="qr-sign-logo h-14 w-auto">
 
                             <p class="qr-sign-station mt-4 rounded-full px-4 py-1.5 text-xs font-bold tracking-wide uppercase {{ $arrCard['badge'] }}">{{ $arrCard['station'] }}</p>
 
@@ -108,8 +108,9 @@
             @endforeach
         </div>
 
-        {{-- On/off switch (QrCodeController::updateStatus) — outside #qr-card so it never prints. --}}
-        @if ($canManageQr)
+        {{-- On/off switch (QrCodeController::updateStatus) — outside #qr-card so it never prints.
+             Shown only with a check-in QR on the page; the feedback QR has no switch. --}}
+        @if ($canManageQr && $checkinUrl)
             <form method="POST" action="{{ $qrStatusUrl }}" class="mx-auto mt-4 flex max-w-2xl flex-wrap items-center justify-between gap-3 xl:max-w-7xl rounded-md border border-sand-200 bg-sand-0 px-5 py-4">
                 @csrf
                 @method('PATCH')
@@ -141,7 +142,11 @@
             .qr-print-target .qr-screen-only { display: none !important; }
             .qr-print-target, .qr-print-target * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         </style>
-    @elseif ($isQrSwitchedOff)
+    @endif
+
+    {{-- Summary comment: when there is no check-in QR, say why — next to the
+         feedback QR when it is shown, or on its own. --}}
+    @if ($isQrSwitchedOff)
         <x-dashboard.empty-state
             class="mt-6"
             icon="ti-player-pause"
@@ -162,12 +167,19 @@
                 </x-slot:action>
             @endif
         </x-dashboard.empty-state>
-    @else
+    @elseif (! $checkinUrl && $requiresArrivalRecords)
         <x-dashboard.empty-state
             class="mt-6"
             icon="ti-qrcode"
-            title="No directory listing found"
-            description="{{ $establishmentName }} isn't linked to a tourism directory listing yet, so QR codes can't be generated. Contact your LGU to get listed."
+            title="QR check-in isn't available yet"
+            description="{{ $establishmentName }} can't accept QR check-ins right now. A check-in QR code appears here once your LGU has set your establishment to Online iTOUR reporting with an active account, and QR check-in is switched on for it. Contact your LGU if you think this is wrong."
+        />
+    @elseif (! $arrCards)
+        <x-dashboard.empty-state
+            class="mt-6"
+            icon="ti-qrcode"
+            title="No QR codes to show yet"
+            description="The feedback QR code for {{ $establishmentName }} appears here once its listing is published in the tourism directory. Contact your LGU if you think this is wrong."
         />
     @endif
 </x-layouts.dashboard>

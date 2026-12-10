@@ -1,0 +1,630 @@
+/*
+ * iTOUR — Davao Oriental Tourism Information System
+ *
+ * Purpose: Styles for the sign-in page (resources/views/auth/login.blade.php):
+ * full-screen photo with the card on the right from 1024px, a photo strip
+ * with a centered card from 768px, and a photo strip with a bottom sheet
+ * below 768px.
+ * Programmer/s: iTOUR Development Team
+ * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
+ */
+
+.login-page {
+    --login-teal: #155e57;
+    --login-teal-hover: #0e3f3a;
+    --login-accent: #f4b26a;
+    --login-text: #14231f;
+    --login-muted: #4a5a56;
+    --login-border: #c9d1ce;
+    --login-photo-bg: #24524c;
+    --login-danger: #b42318;
+    --login-danger-bg: #fdecea;
+    --login-success: #1e6b45;
+    --login-success-bg: #e6f4ec;
+    --login-radius-field: 10px;
+    --login-field-height: 50px;
+
+    position: relative;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+    overflow-x: hidden;
+    background: #ffffff;
+    color: var(--login-text);
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+.login-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ---------- Photo (mobile first: a top strip) ---------- */
+
+.login-photo {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 240px;
+    overflow: hidden;
+    background: var(--login-photo-bg);
+}
+
+.login-photo__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.login-photo__overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(6, 22, 20, 0.55) 0%, rgba(6, 22, 20, 0.12) 45%, rgba(6, 22, 20, 0.2) 100%);
+}
+
+/* ---------- Header ---------- */
+
+.login-header {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 20px 0;
+}
+
+.login-brand {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 4px;
+    border-radius: 6px;
+    color: #ffffff;
+    text-decoration: none;
+}
+
+.login-brand__logo {
+    font-size: 24px;
+    line-height: 1;
+}
+
+.login-brand__sub {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    line-height: 1;
+    text-transform: uppercase;
+    color: #ffffff;
+}
+
+.login-header__link {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 4px;
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.login-header__link:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.login-brand:focus-visible,
+.login-header__link:focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: 3px;
+}
+
+/* ---------- Main + card (mobile: a sheet over the photo strip) ---------- */
+
+.login-main {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 64px);
+    padding-top: 152px;
+}
+
+.login-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 28px 20px 24px;
+    border-radius: 24px 24px 0 0;
+    background: #ffffff;
+    box-shadow: 0 -8px 24px rgba(6, 22, 20, 0.12);
+}
+
+.login-card__title {
+    margin: 0;
+    color: var(--login-text);
+    font-family: inherit;
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+}
+
+.login-card__lead {
+    margin: 6px 0 0;
+    color: var(--login-muted);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.login-only-wide {
+    display: none;
+}
+
+/* ---------- Alerts ---------- */
+
+.login-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 20px;
+    padding: 12px 14px;
+    border-radius: var(--login-radius-field);
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.login-alert .ti {
+    margin-top: 1px;
+    font-size: 18px;
+}
+
+.login-alert--error {
+    border: 1px solid #f3c1bc;
+    background: var(--login-danger-bg);
+    color: var(--login-danger);
+}
+
+.login-alert--success {
+    border: 1px solid #b9e0c9;
+    background: var(--login-success-bg);
+    color: var(--login-success);
+}
+
+/* ---------- Form ---------- */
+
+.login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    margin-top: 22px;
+}
+
+.login-field {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Password block: the Forgot password link follows the field in the
+   markup (keyboard order) but is placed on the label row. */
+.login-field--password {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+}
+
+.login-field--password > * {
+    grid-column: 1 / -1;
+}
+
+.login-field--password > .login-label {
+    grid-row: 1;
+    grid-column: 1;
+}
+
+.login-field--password > .login-field__aside {
+    grid-row: 1;
+    grid-column: 2;
+    margin-bottom: 6px;
+}
+
+.login-label {
+    margin-bottom: 6px;
+    color: var(--login-text);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.login-input {
+    width: 100%;
+    height: var(--login-field-height);
+    box-sizing: border-box;
+    padding: 0 14px;
+    border: 1px solid var(--login-border);
+    border-radius: var(--login-radius-field);
+    background: #ffffff;
+    color: var(--login-text);
+    font-family: inherit;
+    font-size: 16px; /* 16px keeps iOS from zooming in on focus. */
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.login-input::placeholder {
+    color: #6b7a76;
+}
+
+.login-input:hover {
+    border-color: #9aa8a4;
+}
+
+.login-input:focus {
+    border-color: var(--login-teal);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(21, 94, 87, 0.28);
+}
+
+.login-input[aria-invalid='true'] {
+    border-color: var(--login-danger);
+}
+
+.login-input[aria-invalid='true']:focus {
+    box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.22);
+}
+
+.login-input--with-button {
+    padding-right: 52px;
+}
+
+.login-password {
+    position: relative;
+}
+
+.login-password__toggle {
+    position: absolute;
+    top: 50%;
+    right: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--login-muted);
+    font-size: 20px;
+    cursor: pointer;
+    transform: translateY(-50%);
+}
+
+.login-password__toggle:hover {
+    color: var(--login-text);
+}
+
+.login-password__toggle:focus-visible {
+    outline: 2px solid var(--login-teal);
+    outline-offset: 0;
+}
+
+.login-field__error,
+.login-field__hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.login-field__error {
+    color: var(--login-danger);
+}
+
+.login-field__hint {
+    color: #8a4b0f;
+}
+
+/* ---------- Links ---------- */
+
+.login-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 24px;
+    border-radius: 4px;
+    color: var(--login-teal);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.login-link:hover {
+    color: var(--login-teal-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.login-link--muted {
+    color: var(--login-muted);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.login-link:focus-visible,
+.login-check__box:focus-visible {
+    outline: 3px solid var(--login-teal);
+    outline-offset: 2px;
+}
+
+/* ---------- Checkbox ---------- */
+
+.login-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    margin: -8px 0 -6px;
+    color: var(--login-text);
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.login-check__box {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: var(--login-teal);
+    cursor: pointer;
+}
+
+/* ---------- Turnstile (always visible, full form width) ---------- */
+
+/* 65px is the widget's own height, held while it loads so the button
+   below does not jump. Flexible size needs at least 300px of width,
+   which every layout's form has. */
+.login-turnstile {
+    width: 100%;
+    min-height: 65px;
+}
+
+.login-turnstile-error {
+    margin: -6px 0 0;
+}
+
+/* ---------- Submit ---------- */
+
+.login-submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    height: var(--login-field-height);
+    margin-top: 4px;
+    border: 0;
+    border-radius: var(--login-radius-field);
+    background: var(--login-teal);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.login-submit:hover {
+    background: var(--login-teal-hover);
+}
+
+.login-submit:focus-visible {
+    outline: 3px solid var(--login-teal);
+    outline-offset: 3px;
+}
+
+.login-submit:disabled {
+    cursor: progress;
+    opacity: 0.85;
+}
+
+.login-submit__spinner {
+    font-size: 18px;
+    animation: login-spin 0.8s linear infinite;
+}
+
+@keyframes login-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ---------- Card footer ---------- */
+
+.login-card__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 24px;
+    margin-top: auto;
+    padding-top: 28px;
+}
+
+.login-card__footer .login-link {
+    min-height: 44px;
+}
+
+/* ---------- Photo caption (desktop only) ---------- */
+
+.login-caption {
+    display: none;
+}
+
+/* ===================== Tablet: 768px – 1023px ===================== */
+
+@media (min-width: 768px) {
+    .login-photo {
+        height: 320px;
+    }
+
+    .login-header {
+        padding: 28px 40px 0;
+    }
+
+    .login-main {
+        align-items: center;
+        min-height: auto;
+        padding: 140px 24px 48px;
+    }
+
+    .login-card {
+        flex: none;
+        max-width: 440px;
+        padding: 36px 36px 24px;
+        border-radius: 24px;
+        box-shadow: 0 18px 48px rgba(6, 22, 20, 0.18);
+    }
+
+    .login-card__footer {
+        padding-top: 24px;
+    }
+}
+
+/* ===================== Desktop: 1024px and up ===================== */
+
+@media (min-width: 1024px) {
+    .login-page {
+        background: var(--login-photo-bg);
+    }
+
+    .login-photo {
+        position: fixed;
+        inset: 0;
+        height: auto;
+    }
+
+    /* Heavier on the left so the logo and caption stay readable; a light top
+       and bottom band keeps the header link and caption legible on bright
+       sky or sand. No blur and no color tint on the photo itself. */
+    .login-photo__overlay {
+        background:
+            linear-gradient(90deg, rgba(6, 22, 20, 0.7) 0%, rgba(6, 22, 20, 0.42) 32%, rgba(6, 22, 20, 0.12) 62%, rgba(6, 22, 20, 0.08) 100%),
+            linear-gradient(180deg, rgba(6, 22, 20, 0.35) 0%, rgba(6, 22, 20, 0) 22%, rgba(6, 22, 20, 0) 70%, rgba(6, 22, 20, 0.45) 100%);
+    }
+
+    .login-header {
+        position: absolute;
+        inset: 0 0 auto 0;
+        align-items: center;
+        padding: 32px clamp(40px, 5vw, 72px) 0;
+    }
+
+    .login-brand__logo {
+        font-size: 26px;
+    }
+
+    .login-header__link {
+        display: inline-flex;
+    }
+
+    .login-main {
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-end;
+        min-height: 100vh;
+        min-height: 100dvh;
+        box-sizing: border-box;
+        padding: 112px clamp(40px, 8vw, 140px) 112px 24px;
+    }
+
+    .login-card {
+        flex: none;
+        max-width: 420px;
+        padding: 40px;
+        border-radius: 18px;
+        box-shadow: 0 24px 60px rgba(4, 16, 14, 0.28), 0 2px 8px rgba(4, 16, 14, 0.12);
+    }
+
+    .login-card__title {
+        font-size: 30px;
+    }
+
+    .login-only-wide {
+        display: inline;
+    }
+
+    .login-only-narrow {
+        display: none;
+    }
+
+    .login-card__footer {
+        padding-top: 22px;
+    }
+
+    .login-caption {
+        position: absolute;
+        bottom: 40px;
+        left: clamp(40px, 5vw, 72px);
+        z-index: 2;
+        display: block;
+        max-width: calc(100% - 420px - clamp(40px, 8vw, 140px) - 120px);
+        color: #ffffff;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+
+    .login-caption p {
+        margin: 0;
+    }
+
+    .login-caption__label {
+        color: var(--login-accent);
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+    }
+
+    .login-caption__title {
+        margin-top: 6px !important;
+        font-size: 26px;
+        font-weight: 800;
+        letter-spacing: -0.01em;
+        line-height: 1.2;
+    }
+
+    .login-caption__place {
+        margin-top: 4px !important;
+        font-size: 14px;
+        font-weight: 500;
+    }
+
+    .login-caption__credit {
+        opacity: 0.85;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .login-submit__spinner {
+        animation-duration: 2s;
+    }
+
+    .login-input,
+    .login-submit {
+        transition: none;
+    }
+}

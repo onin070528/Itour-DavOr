@@ -14,6 +14,7 @@ use App\Enums\ImageStatus;
 use App\Enums\ManagingLevel;
 use App\Enums\ReportingMethod;
 use App\Enums\UserRole;
+use App\Services\ThingsToDoShowcase;
 use App\Support\SecurityLogger;
 use App\Support\TourismCatalog;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -25,6 +26,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -228,6 +230,12 @@ class Listing extends Model
                 throw new AuthorizationException('Only the Provincial Tourism Office can move a listing to another municipality.');
             }
         });
+
+        // Summary comment: the landing "Things to do" counts depend on each
+        // listing's tags and visibility, so any saved or deleted listing
+        // clears that cached section.
+        static::saved(fn () => ThingsToDoShowcase::forget());
+        static::deleted(fn () => ThingsToDoShowcase::forget());
     }
 
     protected function casts(): array
@@ -438,6 +446,18 @@ class Listing extends Model
         return $this->lst_image !== null ? asset('storage/itour-images/'.$this->lst_image) : null;
     }
 
+    /**
+     * The small (400px-wide) copy of the PUBLISHED cover photo, for card
+     * images that offer it next to the full photo (srcset). Null when the
+     * cover is the original `image` column, which has no small copy.
+     */
+    public function publicCoverThumbnailUrl(): ?string
+    {
+        $objCover = $this->publishedGalleryImages()->firstWhere('img_is_cover', true);
+
+        return $objCover !== null ? route('establishmentImages.file', [$objCover, 'thumbnail']) : null;
+    }
+
     public function arrivals(): HasMany
     {
         return $this->hasMany(Arrival::class, 'lst_id', 'lst_id');
@@ -541,14 +561,16 @@ class Listing extends Model
      * Archived can only be restored to Draft, Suspended can only be
      * reinstated to Draft (never straight to Published) or archived, and
      * anything else can be suspended or archived. Establishments keep their
-     * existing Suspend/Archive options, unchanged.
+     * existing Suspend/Archive options, except that an archived
+     * establishment can only be restored to Draft (decision Q1,
+     * 2026-12-09); it must then pass review again before it is public.
      *
      * @return array<int, string>
      */
     public function statusChangeOptions(): array
     {
         if (! $this->isDestinationOnly()) {
-            return self::INACTIVE_ESTABLISHMENT_STATUSES;
+            return $this->lst_status === 'Archived' ? ['DRAFT'] : self::INACTIVE_ESTABLISHMENT_STATUSES;
         }
 
         return match ($this->lst_status) {
@@ -681,6 +703,19 @@ class Listing extends Model
             ->orWhere(fn (Builder $objEstablishment) => $objEstablishment
                 ->where('lst_category', '!=', 'destinations')
                 ->where('lst_status', 'PUBLISHED')));
+    }
+
+    /**
+     * Listings that have ANY of $objActivity's tags (Explore ?activity=).
+     * Same tag rule as Activity::scopeWithPublicListingCount().
+     */
+    public function scopeMatchingActivity(Builder $objQuery, Activity $objActivity): Builder
+    {
+        return $objQuery->whereExists(fn (QueryBuilder $objTags) => $objTags
+            ->selectRaw('1')
+            ->from('tbl_activity_tags')
+            ->where('tbl_activity_tags.act_id', $objActivity->act_id)
+            ->whereRaw(Activity::listingHasTagSql()));
     }
 
     /**

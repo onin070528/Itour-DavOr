@@ -82,7 +82,9 @@ test('the LGU sidebar uses the unified Phase 7 navigation', function () {
         ->assertSee('Establishments')
         ->assertSee('Attractions')
         ->assertSee('Tourist Feedback')
-        ->assertSee('Tourism Reports')
+        // The old "Tourism Reports" group is now the flat Reports section.
+        ->assertSee('Establishment Submissions')
+        ->assertSee('Municipal Reports')
         ->assertSee('Manual Entry')
         ->assertSee('Establishment Accounts')
         ->assertSee('Audit Logs')
@@ -121,11 +123,37 @@ test('an LGU user cannot access PTO or another role\'s routes', function () {
 test('the LGU destination form lists only its own municipality barangays and locks the contact office', function () {
     $user = actingAsLgu('City of Mati');
 
-    test()->actingAs($user)->get(route('lgu.directory.destinations'))
+    // The Attractions form replaces the old Destinations page (decision R3,
+    // 2026-12-08). The option tags carry a selected slot, so match the start.
+    test()->actingAs($user)->get(route('lgu.directory.attractions.create'))
         ->assertOk()
-        ->assertSee('<option value="Brgy. Dahican">', false)
-        ->assertDontSee('<option value="Brgy. Aliwagwag">', false)
+        ->assertSee('<option value="Brgy. Dahican"', false)
+        ->assertDontSee('<option value="Brgy. Aliwagwag"', false)
         ->assertSee('value="Mati City Tourism Office" readonly', false);
+
+    // The server enforces both: another municipality's barangay is refused,
+    // and a submitted office is replaced by the LGU's own tourism office.
+    test()->actingAs($user)->post(route('lgu.directory.attractions.store'), ['name' => 'Wrong Town Falls', 'barangay' => 'Brgy. Aliwagwag'])
+        ->assertSessionHasErrors('barangay');
+    expect(Listing::query()->where('lst_name', 'Wrong Town Falls')->exists())->toBeFalse();
+
+    test()->actingAs($user)->post(route('lgu.directory.attractions.store'), ['name' => 'Own Town Falls', 'barangay' => 'Brgy. Dahican', 'contact_office' => 'Some Other Office'])
+        ->assertSessionHasNoErrors();
+    $listing = Listing::query()->where('lst_name', 'Own Town Falls')->sole();
+    expect($listing->lst_barangay)->toBe('Brgy. Dahican')
+        ->and($listing->lst_contact_office)->toBe('Mati City Tourism Office');
+
+    // The same rules apply on the edit page.
+    test()->actingAs($user)->get(route('lgu.directory.attractions.edit', $listing))
+        ->assertOk()
+        ->assertDontSee('<option value="Brgy. Aliwagwag"', false)
+        ->assertSee('value="Mati City Tourism Office" readonly', false);
+    test()->actingAs($user)->put(route('lgu.directory.attractions.update', $listing), ['name' => 'Own Town Falls', 'barangay' => 'Brgy. Aliwagwag'])
+        ->assertSessionHasErrors('barangay');
+    test()->actingAs($user)->put(route('lgu.directory.attractions.update', $listing), ['name' => 'Own Town Falls', 'barangay' => 'Brgy. Dahican', 'contact_office' => 'Some Other Office'])
+        ->assertSessionHasNoErrors();
+    expect($listing->fresh()->lst_barangay)->toBe('Brgy. Dahican')
+        ->and($listing->fresh()->lst_contact_office)->toBe('Mati City Tourism Office');
 });
 
 test('an LGU cannot save a destination in a barangay of another municipality', function () {
@@ -209,7 +237,8 @@ test('business hour times start at 6:00 AM', function () {
 test('the LGU Destinations directory no longer has an Add Destination button', function () {
     $user = actingAsLgu('City of Mati');
 
-    test()->actingAs($user)->get(route('lgu.directory.destinations'))
+    // The old Destinations URL lands on the Attractions view (decision R3, 2026-12-08).
+    test()->actingAs($user)->followingRedirects()->get(route('lgu.directory.destinations'))
         ->assertOk()
         ->assertDontSee('Add Destination');
 });
@@ -265,4 +294,25 @@ test('a destination added with the full shared form saves its hours, contact per
         ->and($listing->lst_website)->toBe('https://falls.example.test')
         ->and($listing->lst_hours)->toBe('Mon–Sun, Open 24 hours')
         ->and(User::query()->where('lst_id', $listing->lst_id)->exists())->toBeFalse();
+});
+
+test('the LGU Edit Account form marks every listing field as Add-only', function () {
+    $user = actingAsLgu('City of Mati');
+
+    // Edit Account changes only the login account (name and email); the
+    // listing fields are hidden and disabled in edit mode by user_account.js.
+    $strHtml = test()->actingAs($user)->get(route('lgu.users'))->assertOk()->getContent();
+
+    expect($strHtml)->toContain('Account Holder Name')
+        ->and($strHtml)->toContain('This changes only the login account.');
+
+    foreach (['name="barangay"', 'name="hoursOpen"', 'name="description"', 'name="ownerName"', 'name="contactPhone"', 'name="website"', 'name="category"'] as $strField) {
+        $intFieldAt = strpos($strHtml, $strField);
+        $intSectionAt = strrpos(substr($strHtml, 0, (int) $intFieldAt), 'data-create-only');
+        $intLastCloseAt = strrpos(substr($strHtml, 0, (int) $intFieldAt), '</fieldset>');
+
+        expect($intFieldAt)->not->toBeFalse()
+            ->and($intSectionAt)->not->toBeFalse()
+            ->and($intSectionAt)->toBeGreaterThan((int) $intLastCloseAt);
+    } // end foreach listing field
 });

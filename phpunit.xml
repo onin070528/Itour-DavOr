@@ -34,5 +34,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Tests run on the documented OpenAI provider, whatever the local .env picks. -->
+        <env name="TRANSLATION_PROVIDER" value="openai"/>
     </php>
 </phpunit>

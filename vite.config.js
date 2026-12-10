@@ -29,6 +29,7 @@ export default defineConfig({
             input: [
                 'resources/css/app.css',
                 'resources/css/ori_launcher.css',
+                'resources/css/login.css',
                 'resources/js/app.js',
                 'resources/js/dashboard.js',
                 'resources/js/establishment.js',
@@ -36,12 +37,29 @@ export default defineConfig({
                 'resources/js/user_account.js',
             ],
             refresh: true,
+            // Only body text (Inter 400) and headings (Manrope 700) are
+            // preloaded; the other weights load as soon as a page uses them
+            // (font-display: swap), so they don't compete with the page's
+            // main image on slow connections. Outfit is the landing hero
+            // headline only, self-hosted here instead of a separate
+            // render-blocking Google Fonts request, and never preloaded.
             fonts: [
                 bunny('Inter', {
                     weights: [400, 500, 600, 700],
+                    preload: [{ weight: 400 }],
                 }),
                 bunny('Manrope', {
                     weights: [500, 600, 700, 800],
+                    preload: [{ weight: 700 }],
+                }),
+                bunny('Outfit', {
+                    weights: [800, 900],
+                    preload: false,
+                }),
+                // Sign-in page only (resources/css/login.css); never preloaded.
+                bunny('Plus Jakarta Sans', {
+                    weights: [400, 500, 600, 700, 800],
+                    preload: false,
                 }),
             ],
         }),

@@ -123,8 +123,13 @@ test('the LGU can upload for an Online iTOUR establishment in its municipality; 
     $objLgu = photoSubmissionLgu($objMati);
     $objPto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
 
-    // Offered on the LGU Photos page and on the establishment's edit page.
-    test()->actingAs($objLgu)->get(route('lgu.images.index'))->assertOk()->assertViewHas('listings', fn ($objListings) => $objListings->contains('lst_id', $objListing->lst_id));
+    // Offered on the establishment's edit page (decision D2, 2026-12-08: the
+    // LGU uploads from each establishment's or attraction's edit page, not a
+    // separate picker on the Photos page).
+    test()->actingAs($objLgu)->get(route('lgu.directory.establishments.edit', $objListing))
+        ->assertOk()
+        ->assertViewHas('blnCanUploadPhotos', true)
+        ->assertSee(route('lgu.images.store'), false);
 
     photoSubmissionUpload($objLgu, $objListing, 'lgu.images.store');
     $objImage = EstablishmentImage::query()->where('lst_id', $objListing->lst_id)->sole();

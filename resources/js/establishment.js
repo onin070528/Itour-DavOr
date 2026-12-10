@@ -1,6 +1,13 @@
 import Alpine from 'alpinejs';
 import { createSignImage } from './qr_sign_image';
 import { newSubmissionKey } from './submission_key';
+import { fetchWithTimeout, isRequestTimeout } from './fetch_timeout';
+
+/**
+ * Time limit for saving an arrival. Retrying after a timeout is safe: the
+ * same submissionKey is sent again, so the server saves the group only once.
+ */
+const ARRIVAL_SUBMIT_TIMEOUT_MS = 30000;
 
 /**
  * Arrival forms built with Alpine.js (see arrivalForm() below): the
@@ -317,7 +324,7 @@ function arrivalForm(config) {
             this.submitting = true;
 
             try {
-                const response = await fetch(config.actionUrl, {
+                const response = await fetchWithTimeout(config.actionUrl, {
                     method: config.method,
                     headers: {
                         'Content-Type': 'application/json',
@@ -325,7 +332,7 @@ function arrivalForm(config) {
                         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
                     },
                     body: JSON.stringify(this.payload()),
-                });
+                }, ARRIVAL_SUBMIT_TIMEOUT_MS);
                 const body = await response.json().catch(() => ({}));
 
                 if (!response.ok) {
@@ -352,8 +359,20 @@ function arrivalForm(config) {
 
                 this.toast(body.message || 'Arrival recorded.', body.duplicate ? 'neutral' : 'success');
                 this.reset();
-            } catch {
-                this.notify(config.isPublic ? "Couldn't submit your registration — please check your connection and try again." : failure, 'danger');
+            } catch (error) {
+                // Summary comment: new arrivals carry a submissionKey, so a retry saves once;
+                // an edit has none, so staff check the record before trying again.
+                let slowMessage = "The connection is slow, so this arrival couldn't be confirmed. Please try again — it will only be saved once.";
+
+                if (config.isPublic) {
+                    slowMessage = "Your connection seems slow, so we couldn't confirm your registration. Please try again — your group will only be saved once.";
+                } else if (config.isEdit) {
+                    slowMessage = "The connection is slow, so this change couldn't be confirmed. Reload the record to check it before trying again.";
+                }
+
+                const offlineMessage = config.isPublic ? "Couldn't submit your registration — please check your connection and try again." : failure;
+
+                this.notify(isRequestTimeout(error) ? slowMessage : offlineMessage, 'danger');
             } finally {
                 // After a public success the submit stays disabled until
                 // "Register Another Group", so a second tap can't save twice.
