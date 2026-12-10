@@ -15,7 +15,6 @@
                 <button type="button" data-dropdown-toggle class="btn-primary" aria-haspopup="true">
                     <i class="ti ti-plus" aria-hidden="true"></i>
                     Add
-                    <i class="ti ti-chevron-down text-xs" aria-hidden="true"></i>
                 </button>
                 <div data-dropdown-menu class="absolute right-0 z-20 mt-1 hidden w-72 rounded-md border border-sand-200 bg-sand-0 py-1 shadow-md">
                     <a href="{{ route('lgu.directory.establishments.create') }}" class="flex items-start gap-2.5 px-3.5 py-2.5 hover:bg-sand-50">
