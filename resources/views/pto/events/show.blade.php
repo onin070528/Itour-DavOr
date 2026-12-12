@@ -26,7 +26,7 @@
                 @endif
 
                 @if ($event->isPublishableByPto())
-                    <form method="POST" action="{{ route('pto.events.publish', $event) }}">
+                    <form data-submit-once method="POST" action="{{ route('pto.events.publish', $event) }}">
                         @csrf
                         @method('PATCH')
                         <button type="button" data-confirm-trigger data-confirm-title="Publish this event?" data-confirm-message="It appears on the public Explore page until its end date." data-confirm-label="Publish" class="btn-primary">
@@ -42,7 +42,7 @@
                 @endif
 
                 @if ($strStatus === TourismEvent::STATUS_ARCHIVED)
-                    <form method="POST" action="{{ route('pto.events.restore', $event) }}">
+                    <form data-submit-once method="POST" action="{{ route('pto.events.restore', $event) }}">
                         @csrf
                         @method('PATCH')
                         <button type="button" data-confirm-trigger data-confirm-title="Restore this event to Draft?" data-confirm-message="It stays hidden from the public until it is published again." data-confirm-label="Restore" class="btn-secondary">
@@ -50,7 +50,7 @@
                         </button>
                     </form>
                 @else
-                    <form method="POST" action="{{ route('pto.events.archive', $event) }}">
+                    <form data-submit-once method="POST" action="{{ route('pto.events.archive', $event) }}">
                         @csrf
                         @method('PATCH')
                         <button type="button" data-confirm-trigger data-confirm-title="Archive this event?" data-confirm-message="It is removed from the public site and kept as a historical record. Archived events cannot be deleted." data-confirm-label="Archive" data-confirm-tone="danger" class="btn-secondary">
@@ -60,7 +60,7 @@
                 @endif
 
                 @if ($strStatus === TourismEvent::STATUS_DRAFT)
-                    <form method="POST" action="{{ route('pto.events.destroy', $event) }}">
+                    <form data-submit-once method="POST" action="{{ route('pto.events.destroy', $event) }}">
                         @csrf
                         @method('DELETE')
                         <button type="button" data-confirm-trigger data-confirm-title="Delete this draft event?" data-confirm-message="The draft and its photo are removed. This cannot be undone." data-confirm-label="Delete" data-confirm-tone="danger" class="inline-flex items-center gap-2 rounded-sm bg-danger px-4 py-2.5 text-sm font-semibold text-sand-0 hover:opacity-90">
@@ -84,7 +84,7 @@
 
     @if ($strStatus === TourismEvent::STATUS_FOR_PTO_REVIEW)
         <x-dashboard.modal id="return-event-modal" title="Return for correction" :open="$errors->has('remarks')">
-            <form id="return-event-form" method="POST" action="{{ route('pto.events.return', $event) }}" class="flex flex-col gap-3">
+            <form data-submit-once id="return-event-form" method="POST" action="{{ route('pto.events.return', $event) }}" class="flex flex-col gap-3">
                 @csrf
                 @method('PATCH')
                 <p class="text-sm text-sand-700">The LGU sees these remarks on the event and can resubmit it after making the changes.</p>

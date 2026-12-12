@@ -56,8 +56,9 @@ test('an LGU verifies an establishment-sourced photo in its own municipality, an
     expect($image->img_reviewed_by)->toBeNull();
     expect(OperationLog::query()->where('opl_entity_type', 'establishment_image')->where('opl_entity_id', $image->img_id)->where('opl_action', 'validate')->value('usr_id'))->toBe($lgu->usr_id);
 
-    // A second LGU decision is refused; the PTO publishes it.
-    test()->actingAs($lgu)->patch(route('lgu.images.approve', $image))->assertForbidden();
+    // A second LGU decision changes nothing (friendly notice); the PTO publishes it.
+    test()->actingAs($lgu)->patch(route('lgu.images.approve', $image))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
+    expect($image->fresh()->img_status->value)->toBe('PENDING');
     $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
     test()->actingAs($pto)->patch(route('pto.images.approve', $image))->assertRedirect();
     $image->refresh();

@@ -40,16 +40,14 @@
                 @enderror
             </div>
 
-            <div>
-                <label class="mb-1 block text-xs font-semibold text-sand-700">Photos <span class="text-danger" aria-hidden="true">*</span></label>
-                <input name="photos[]" type="file" accept="image/jpeg,image/png,image/webp" multiple required class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
-                @error('photos')
-                    <p class="mt-1 text-xs text-danger">{{ $message }}</p>
-                @enderror
-                @error('photos.0')
-                    <p class="mt-1 text-xs text-danger">{{ $message }}</p>
-                @enderror
-            </div>
+            {{-- The shared photo field: every file's error (photos, photos.*), the
+                 "choose the photos again" notice, and the browser pre-check. --}}
+            <x-dashboard.photo-file-input
+                id="pto-photos"
+                :required="true"
+                label-class="mb-1 block text-xs font-semibold text-sand-700"
+                input-class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm"
+            />
 
             <div>
                 <label class="mb-1 block text-xs font-semibold text-sand-700">Credit (optional)</label>

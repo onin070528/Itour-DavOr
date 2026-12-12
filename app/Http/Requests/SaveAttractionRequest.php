@@ -32,7 +32,7 @@ class SaveAttractionRequest extends FormRequest
      * municipality. A cross-municipality attempt is security-logged and
      * answered with 403 (CLAUDE.md), before any validation runs; so is an
      * edit of a PTO-managed destination (ListingPolicy::update(), logged by
-     * Gate::after in AppServiceProvider).
+     * SecurityLogger::forbiddenResponse() at the 403).
      */
     public function authorize(): bool
     {

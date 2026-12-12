@@ -72,12 +72,17 @@
     @endforeach
 
     <x-dashboard.tabs :tabs="[
-        ['label' => 'Monthly Records', 'href' => $sectionUrl('records'), 'active' => $section === 'records', 'icon' => 'ti-calendar-event'],
-        ['label' => 'Overview', 'href' => $sectionUrl('overview'), 'active' => $section === 'overview', 'icon' => 'ti-chart-bar'],
-        ['label' => 'Statistics', 'href' => $sectionUrl('statistics'), 'active' => $section === 'statistics', 'icon' => 'ti-chart-pie'],
+        ['label' => 'Monthly Records', 'href' => $sectionUrl('records'), 'active' => ! $blnIsNeedsAction && $section === 'records', 'icon' => 'ti-calendar-event'],
+        ['label' => 'Overview', 'href' => $sectionUrl('overview'), 'active' => ! $blnIsNeedsAction && $section === 'overview', 'icon' => 'ti-chart-bar'],
+        ['label' => 'Statistics', 'href' => $sectionUrl('statistics'), 'active' => ! $blnIsNeedsAction && $section === 'statistics', 'icon' => 'ti-chart-pie'],
+        ['label' => 'Needs action', 'href' => route('lgu.monthlyReports.municipal', ['tab' => 'needs-action']), 'active' => $blnIsNeedsAction, 'icon' => 'ti-bell-ringing', 'count' => $needsActionCount],
     ]" />
 
-    @if ($section === 'overview')
+    {{-- Needs action covers every year (decision R4); the other tabs keep the selected year. --}}
+    @if ($blnIsNeedsAction)
+        <p class="mt-4 text-sm text-sand-600">Municipal reports the PTO returned to you, from every year.</p>
+        <x-dashboard.needs-action-list :rows="$needsActionRows" empty="No municipal report is waiting for your correction." />
+    @elseif ($section === 'overview')
         <h2 class="mt-6 font-display text-base font-bold text-sand-900">Municipal Tourism Overview — {{ $year }}</h2>
         <div class="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-5">
             <x-dashboard.kpi-card label="Total Tourist Arrivals" :value="number_format($summary['total'])" tone="neutral" />

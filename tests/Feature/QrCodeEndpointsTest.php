@@ -520,3 +520,19 @@ test('the establishment QR page offers download and print on both QR cards', fun
     expect(substr_count($strHtml, 'data-qr-card-download'))->toBe(2)
         ->and(substr_count($strHtml, 'data-qr-card-print'))->toBe(2);
 });
+
+test('a QR switch that fails to save shows a danger toast, never a success-coloured one', function () {
+    $listing = qrEndpointListing(qrEndpointMunicipality('MATI', 'City of Mati'));
+    Log::spy();
+    Listing::saving(function (): void {
+        throw new RuntimeException('Simulated save failure.');
+    });
+
+    test()->actingAs($listing->establishmentUser)
+        ->patch(route('qrCodes.updateStatus', $listing), ['is_enabled' => '0'])
+        ->assertRedirect()
+        ->assertSessionHas('toast', 'The QR check-in setting could not be saved. Please try again.')
+        ->assertSessionHas('toast_tone', 'danger');
+
+    expect($listing->fresh()->lst_is_qr_enabled)->toBeTrue();
+});

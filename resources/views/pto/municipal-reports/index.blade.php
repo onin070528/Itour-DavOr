@@ -31,6 +31,17 @@
         description="Consolidated monthly reports submitted by each of the province's {{ $municipalityCount }} LGU Tourism Offices — verify, or return for clarification. PTO never re-encodes establishment-level data."
     />
 
+    {{-- Needs action covers every month (decision R4); By month keeps the month, status and search filters. --}}
+    <x-dashboard.tabs :tabs="[
+        ['label' => 'By month', 'href' => route('pto.municipalReports.index', [...$monthQuery, ...$listQuery]), 'active' => ! $blnIsNeedsAction],
+        ['label' => 'Needs action', 'href' => route('pto.municipalReports.index', ['tab' => 'needs-action']), 'active' => $blnIsNeedsAction, 'count' => $needsActionCount],
+    ]" />
+
+    @if ($blnIsNeedsAction)
+        <p class="mt-4 text-sm text-sand-600">Municipal reports from every month that are waiting for your decision.</p>
+        <x-dashboard.needs-action-list :rows="$needsActionRows" empty="No municipal report is waiting for your review." />
+    @else
+
     <form method="GET" action="{{ route('pto.municipalReports.index') }}" class="mt-6 flex flex-wrap items-end gap-3 rounded-md border border-sand-200 bg-sand-0 p-4">
         <div>
             <label for="year" class="form-label">Year</label>
@@ -122,5 +133,6 @@
                 </tbody>
             </table>
         </div>
+    @endif
     @endif
 </x-layouts.dashboard>

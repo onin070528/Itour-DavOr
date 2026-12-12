@@ -45,6 +45,25 @@ function readDimensions(objFile) {
     });
 }
 
+/**
+ * Sorts a photo by its pixel size against the resolution policy
+ * (config/establishment_images.php): below the mandatory minimum it is
+ * refused ('too-small', the same words as App\Support\PhotoUploadLimits);
+ * below the recommended size it is accepted with an informational note
+ * ('below-recommended'); otherwise nothing is shown ('ok').
+ */
+export function classifyListingPhotoSize(intWidth, intHeight, objLimits) {
+    if (intWidth < objLimits.minWidth || intHeight < objLimits.minHeight) {
+        return { state: 'too-small', message: `This photo is ${intWidth} × ${intHeight} pixels, which is too small. Please use a photo at least ${objLimits.minWidth} × ${objLimits.minHeight} pixels.` };
+    }
+
+    if (intWidth < objLimits.recommendedWidth || intHeight < objLimits.recommendedHeight) {
+        return { state: 'below-recommended', message: `This photo is ${intWidth} × ${intHeight} pixels, smaller than the recommended ${objLimits.recommendedWidth} × ${objLimits.recommendedHeight} pixels. You can still upload it, but it may look less sharp on large screens.` };
+    }
+
+    return { state: 'ok', message: '' };
+}
+
 /** The limits rendered by photo-file-input.blade.php. */
 function readLimits(field) {
     const fnNumber = (strValue) => Number(strValue) || 0;
@@ -54,6 +73,8 @@ function readLimits(field) {
         maxTotalBytes: fnNumber(field.dataset.maxTotalBytes),
         minWidth: fnNumber(field.dataset.minWidth),
         minHeight: fnNumber(field.dataset.minHeight),
+        recommendedWidth: fnNumber(field.dataset.recommendedWidth),
+        recommendedHeight: fnNumber(field.dataset.recommendedHeight),
         maxPixels: fnNumber(field.dataset.maxPixels),
         maxFiles: fnNumber(field.dataset.maxFiles),
         accept: (field.dataset.accept || '').split(',').filter(Boolean),
@@ -61,11 +82,13 @@ function readLimits(field) {
 }
 
 /**
- * Checks every chosen file. Returns per-file messages (by index) and
- * messages about the selection as a whole.
+ * Checks every chosen file. Returns per-file messages (by index), per-file
+ * informational notes that never block the upload, and messages about the
+ * selection as a whole.
  */
 async function checkFiles(arrFiles, objLimits) {
     const arrFileMessages = [];
+    const arrFileNotes = [];
     const arrPreviewable = [];
     const arrGeneral = [];
 
@@ -80,6 +103,7 @@ async function checkFiles(arrFiles, objLimits) {
 
     for (const objFile of arrFiles) {
         let strMessage = '';
+        let strNote = '';
         let blnCanPreview = false;
         const blnIsKnownType = objLimits.accept.length === 0 || objLimits.accept.includes(objFile.type);
 
@@ -92,20 +116,25 @@ async function checkFiles(arrFiles, objLimits) {
             const objSize = await readDimensions(objFile);
             blnCanPreview = objSize !== null;
 
+            const objSizeResult = objSize === null ? null : classifyListingPhotoSize(objSize.width, objSize.height, objLimits);
+
             if (objSize === null) {
                 strMessage = 'This file is not a readable photo. It may be damaged; please choose a different one.';
-            } else if (objSize.width < objLimits.minWidth || objSize.height < objLimits.minHeight) {
-                strMessage = `This photo is too small (${objSize.width} × ${objSize.height} pixels). Please use one at least ${objLimits.minWidth} × ${objLimits.minHeight} pixels.`;
+            } else if (objSizeResult.state === 'too-small') {
+                strMessage = objSizeResult.message;
             } else if (objLimits.maxPixels && objSize.width * objSize.height > objLimits.maxPixels) {
                 strMessage = `This photo's resolution is too high (${objSize.width} × ${objSize.height} pixels). Please resize it to ${Math.floor(objLimits.maxPixels / 1000000)} megapixels or less.`;
+            } else if (objSizeResult.state === 'below-recommended') {
+                strNote = objSizeResult.message;
             }
         }
 
         arrFileMessages.push(strMessage);
+        arrFileNotes.push(strNote);
         arrPreviewable.push(blnCanPreview);
     } // end for each file
 
-    return { fileMessages: arrFileMessages, previewable: arrPreviewable, general: arrGeneral };
+    return { fileMessages: arrFileMessages, fileNotes: arrFileNotes, previewable: arrPreviewable, general: arrGeneral };
 }
 
 function hasProblems(objResult) {
@@ -121,6 +150,7 @@ function initPhotoField(field) {
     const input = field.querySelector('[data-photo-input]');
     const list = field.querySelector('[data-photo-preview-list]');
     const errorList = field.querySelector('[data-photo-client-errors]');
+    const noteList = field.querySelector('[data-photo-client-notes]');
     const serverErrors = field.querySelector('[data-photo-server-errors]');
     const form = input?.form;
     if (!input || !list || !errorList || !form) return;
@@ -129,7 +159,7 @@ function initPhotoField(field) {
     // Removing one file rebuilds the selection; older browsers just choose again.
     const blnCanRemove = typeof DataTransfer === 'function';
     let arrObjectUrls = [];
-    let objResult = { fileMessages: [], previewable: [], general: [] };
+    let objResult = { fileMessages: [], fileNotes: [], previewable: [], general: [] };
     let objCheck = Promise.resolve(objResult);
     let blnIsChecked = true;
 
@@ -141,6 +171,17 @@ function initPhotoField(field) {
         }));
         errorList.hidden = arrMessages.length === 0;
         input.setAttribute('aria-invalid', arrMessages.length > 0 ? 'true' : 'false');
+    }
+
+    /** Informational notes: shown as text, never block the submit. */
+    function showNotes(arrNotes) {
+        if (!noteList) return;
+        noteList.replaceChildren(...arrNotes.map((strNote) => {
+            const item = document.createElement('li');
+            item.textContent = strNote;
+            return item;
+        }));
+        noteList.hidden = arrNotes.length === 0;
     }
 
     function removeFile(intIndex) {
@@ -197,6 +238,11 @@ function initPhotoField(field) {
             .map((objFile, intIndex) => (objResult.fileMessages[intIndex] ? `${objFile.name}: ${objResult.fileMessages[intIndex]}` : ''))
             .filter(Boolean);
         showErrors([...objResult.general, ...arrFileErrors]);
+
+        const arrFileNotes = arrFiles
+            .map((objFile, intIndex) => (objResult.fileNotes[intIndex] ? `${objFile.name}: ${objResult.fileNotes[intIndex]}` : ''))
+            .filter(Boolean);
+        showNotes(arrFileNotes);
     }
 
     function refresh() {

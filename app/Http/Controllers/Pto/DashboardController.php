@@ -18,6 +18,7 @@ namespace App\Http\Controllers\Pto;
 use App\Http\Controllers\Concerns\ShowsDestinationRanking;
 use App\Models\Listing;
 use App\Models\Municipality;
+use App\Services\ActionRequiredService;
 use App\Services\FeedbackAnalyticsService;
 use App\Support\TourismAnalytics;
 use Illuminate\Http\Request;
@@ -30,7 +31,7 @@ class DashboardController extends PtoController
     /**
      * The PTO landing page: the province-wide Tourism Monitoring Dashboard.
      */
-    public function index(Request $objRequest, FeedbackAnalyticsService $objAnalytics): View
+    public function index(Request $objRequest, FeedbackAnalyticsService $objAnalytics, ActionRequiredService $objActionRequired): View
     {
         $arrFilters = TourismAnalytics::resolveFilters($objRequest);
         $arrComparison = TourismAnalytics::periodComparison($arrFilters);
@@ -57,6 +58,7 @@ class DashboardController extends PtoController
         $arrDestinationFilters = [...$arrFilters, 'listingId' => null];
 
         return $this->renderPto($objRequest, 'pto.dashboard', 'dashboard', 'Tourism Monitoring Dashboard', [
+            'attentionItems' => $objActionRequired->itemsFor($objRequest->user()),
             'filters' => $arrFilters,
             'yearOptions' => TourismAnalytics::yearOptions(),
             'municipalities' => $objMunicipalities,

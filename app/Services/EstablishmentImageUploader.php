@@ -187,7 +187,7 @@ class EstablishmentImageUploader
         ]);
 
         if ($objSourceRole->isAutoPublished()) {
-            $this->objReviewer->approve($objUploader, $objNewImage);
+            $this->objReviewer->approve($objUploader, $objNewImage, true);
         }
 
         return $objNewImage;

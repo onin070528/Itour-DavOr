@@ -16,6 +16,7 @@ use App\Models\EstablishmentImage;
 use App\Models\Listing;
 use App\Services\AttractionRecordService;
 use App\Services\EstablishmentImageUploader;
+use App\Support\PhotoUploadLimits;
 use App\Support\TourismCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -81,7 +82,8 @@ class AttractionsController extends LguController
         }
 
         return redirect()->route('lgu.directory.attractions.show', $objListing)
-            ->with('toast', "{$objListing->lst_name} was added. Its photos were sent to the PTO for approval.");
+            ->with('toast', "{$objListing->lst_name} was added. Its photos were sent to the PTO for approval.")
+            ->with('photo_notice', PhotoUploadLimits::belowRecommendedNotice($arrPhotos));
     }
 
     /**
@@ -105,7 +107,7 @@ class AttractionsController extends LguController
     {
         $this->_authorizeOwnAttraction($request, $listing);
         // A PTO-managed destination is view-only for the LGU (D10);
-        // the denial is security-logged by Gate::after.
+        // the 403 is security-logged once by SecurityLogger::forbiddenResponse().
         abort_unless($request->user()->can('update', $listing), 403);
 
         $listing->load('establishmentImages');

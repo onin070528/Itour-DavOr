@@ -235,7 +235,7 @@
                                                         </a>
                                                     @endif
                                                     @if ($listing->lst_status === 'FOR_PTO_REVIEW')
-                                                        <form method="POST" action="{{ route('pto.directory.publish', $listing) }}">
+                                                        <form data-submit-once method="POST" action="{{ route('pto.directory.publish', $listing) }}">
                                                             @csrf
                                                             @method('PATCH')
                                                             <button
@@ -266,7 +266,7 @@
                                                         </a>
                                                     @endif
                                                     @if ($listing->isManagedByPto() && in_array($listing->lst_status, ['DRAFT', \App\Models\Listing::STATUS_FOR_CORRECTION], true))
-                                                        <form method="POST" action="{{ route('pto.directory.submit', $listing) }}">
+                                                        <form data-submit-once method="POST" action="{{ route('pto.directory.submit', $listing) }}">
                                                             @csrf
                                                             @method('PATCH')
                                                             <button
@@ -338,7 +338,7 @@
 
                     @if ($listing->lst_category !== 'destinations' && $listing->lst_status === 'FOR_PTO_REVIEW')
                         <x-dashboard.modal id="return-to-lgu-{{ $listing->lst_id }}" title="Return to LGU">
-                            <form id="return-to-lgu-form-{{ $listing->lst_id }}" method="POST" action="{{ route('pto.directory.returnToLgu', $listing) }}" class="flex flex-col gap-3">
+                            <form data-submit-once id="return-to-lgu-form-{{ $listing->lst_id }}" method="POST" action="{{ route('pto.directory.returnToLgu', $listing) }}" class="flex flex-col gap-3">
                                 @csrf
                                 @method('PATCH')
                                 <label for="return-to-lgu-reason-{{ $listing->lst_id }}" class="text-xs font-semibold text-sand-700">Reason <span class="text-danger" aria-hidden="true">*</span></label>
@@ -353,7 +353,7 @@
 
                     @if ($listing->lst_category !== 'destinations' && $listing->lst_status === 'PUBLISHED')
                         <x-dashboard.modal id="unpublish-{{ $listing->lst_id }}" title="Unpublish Listing">
-                            <form id="unpublish-form-{{ $listing->lst_id }}" method="POST" action="{{ route('pto.directory.unpublish', $listing) }}" class="flex flex-col gap-3">
+                            <form data-submit-once id="unpublish-form-{{ $listing->lst_id }}" method="POST" action="{{ route('pto.directory.unpublish', $listing) }}" class="flex flex-col gap-3">
                                 @csrf
                                 @method('PATCH')
                                 <p class="text-sm text-sand-700">This takes the listing off the public site immediately. It stays unpublished until resubmitted and published again.</p>
@@ -608,7 +608,7 @@
          Which changes are allowed depends on the record's current status (Listing::statusChangeOptions()) and
          is enforced on the server; nothing here publishes a record (Objective 3, D3). --}}
     <x-dashboard.modal id="status-form-modal" title="Change Status">
-        <form id="status-form" method="POST" class="flex flex-col gap-4">
+        <form data-submit-once id="status-form" method="POST" class="flex flex-col gap-4">
             @csrf
             <div>
                 <label class="mb-1 block text-xs font-semibold text-sand-700">Status <span class="text-danger" aria-hidden="true">*</span></label>

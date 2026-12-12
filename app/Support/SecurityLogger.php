@@ -16,6 +16,9 @@ namespace App\Support;
 use App\Enums\UserRole;
 use App\Models\SecurityLog;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request as HttpRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Str;
@@ -23,6 +26,15 @@ use Throwable;
 
 class SecurityLogger
 {
+    /** Request attribute: a denial was already recorded for this request. */
+    private const REQUEST_DENIAL_LOGGED = 'security_logger.denial_logged';
+
+    /** Request attribute: the last policy check that said no in this request. */
+    private const REQUEST_LAST_POLICY_DENIAL = 'security_logger.last_policy_denial';
+
+    /** The same refusal by the same user is recorded once in this window. */
+    private const DENIAL_DEDUPE_SECONDS = 30;
+
     public static function loginSuccess(User $objUser): void
     {
         self::write('login_success', user: $objUser);
@@ -80,6 +92,10 @@ class SecurityLogger
      */
     public static function accessDenied(User $objUser, string $strAbility, ?string $strResource = null, ?int $intTargetMunicipalityId = null, array $arrExtraDetails = []): void
     {
+        // The request-level marker: the 403 this denial leads to is not
+        // recorded a second time by forbiddenResponse().
+        self::_markDenialLogged();
+
         self::write('access_denied', user: $objUser, details: array_filter([
             'ability' => $strAbility,
             'resource' => $strResource,
@@ -91,9 +107,8 @@ class SecurityLogger
     /**
      * A policy check denied for an LGU account — recorded as access_denied
      * with the ability, the target's class, and the target's municipality.
-     * Other roles are not recorded here. Shared by Gate::after
-     * (AppServiceProvider) and the photo actions that call ImagePolicy
-     * directly (photo upload and reorder), so both log the same way.
+     * Other roles are not recorded here. Used by the photo actions that
+     * call ImagePolicy directly (photo upload and reorder).
      */
     public static function lguPolicyDenied(User $objUser, string $strAbility, mixed $mixTarget = null): void
     {
@@ -107,6 +122,98 @@ class SecurityLogger
 
         self::accessDenied($objUser, $strAbility, is_object($mixTarget) ? $mixTarget::class : null, $intTargetMunicipalityId);
     }
+
+    /**
+     * Remembers — in memory, for this request only — the last policy check
+     * that said no. Nothing is written here: an ordinary "may this user
+     * see the Verify button?" check that says no is not a denied access.
+     * Only a request that actually ends in a 403 is recorded, by
+     * forbiddenResponse(), with these details. Called from Gate::after
+     * (AppServiceProvider).
+     */
+    public static function rememberPolicyDenial(User $objUser, string $strAbility, mixed $mixTarget = null): void
+    {
+        try {
+            Request::instance()->attributes->set(self::REQUEST_LAST_POLICY_DENIAL, [
+                'ability' => $strAbility,
+                'resource' => is_object($mixTarget) ? $mixTarget::class : null,
+                'target_municipality_id' => is_object($mixTarget) && isset($mixTarget->mun_id) ? (int) $mixTarget->mun_id : null,
+                'target_key' => $mixTarget instanceof Model ? (string) $mixTarget->getKey() : '',
+            ]);
+        } catch (Throwable) {
+            // Remembering is best effort; it never affects the check itself.
+        }
+    } // end rememberPolicyDenial
+
+    /**
+     * Records a request that ended in 403 — the genuine refusal, at the
+     * point it fails (bootstrap/app.php). Same scope as before E1: a policy
+     * denial for an LGU account (cross-municipality, PTO-only actions such
+     * as archive); other roles' refusals are logged only where the code
+     * calls accessDenied() itself. Recorded at most once per request
+     * (skipped when the code that refused it already called accessDenied()),
+     * and the same refusal by the same user is recorded once per short
+     * window, so a page retried or reloaded does not flood the log. Never
+     * throws: a logging failure must not turn the 403 into a 500.
+     */
+    public static function forbiddenResponse(HttpRequest $objRequest): void
+    {
+        try {
+            $objUser = $objRequest->user();
+            $blnIsAlreadyLogged = (bool) $objRequest->attributes->get(self::REQUEST_DENIAL_LOGGED, false);
+            $arrDenial = $objRequest->attributes->get(self::REQUEST_LAST_POLICY_DENIAL);
+            $blnIsLguPolicyDenial = $objUser instanceof User && $objUser->isLgu() && is_array($arrDenial);
+
+            if (! $blnIsLguPolicyDenial || $blnIsAlreadyLogged) {
+                return;
+            }
+
+            if (! self::_isFirstWithinWindow($objUser, $arrDenial, $objRequest)) {
+                self::_markDenialLogged();
+
+                return;
+            }
+
+            self::accessDenied($objUser, $arrDenial['ability'], $arrDenial['resource'], $arrDenial['target_municipality_id']);
+        } catch (Throwable $objException) {
+            Log::error('Failed to record a forbidden response.', ['exception' => $objException]);
+        }
+    } // end forbiddenResponse
+
+    /**
+     * Whether this refusal (same user, ability, target, URL and real HTTP
+     * method) has not been recorded within the dedupe window. A cache failure counts as
+     * "first", so the refusal is still recorded.
+     *
+     * @param  array<string, mixed>  $arrDenial
+     */
+    private static function _isFirstWithinWindow(User $objUser, array $arrDenial, HttpRequest $objRequest): bool
+    {
+        $strKey = 'security-denial:'.sha1(implode('|', [
+            $objUser->usr_id,
+            $arrDenial['ability'],
+            $arrDenial['resource'] ?? '',
+            $arrDenial['target_key'] ?? '',
+            $objRequest->getRealMethod(),
+            $objRequest->path(),
+        ]));
+
+        try {
+            return Cache::add($strKey, true, self::DENIAL_DEDUPE_SECONDS);
+        } catch (Throwable) {
+            return true;
+        }
+    } // end _isFirstWithinWindow
+
+    /** Sets the request-level "a denial was recorded" marker. */
+    private static function _markDenialLogged(): void
+    {
+        try {
+            Request::instance()->attributes->set(self::REQUEST_DENIAL_LOGGED, true);
+        } catch (Throwable) {
+            // Best effort only.
+        }
+    } // end _markDenialLogged
 
     public static function roleChanged(User $objActor, User $objAccount, UserRole $objFromRole, UserRole $objToRole): void
     {

@@ -62,7 +62,7 @@
 
 @if ($objReportingMethod->isOnline())
     <x-dashboard.modal id="switch-to-manual-modal" title="Switch to Manual/Paper reporting?">
-        <form id="switch-to-manual-form" method="POST" action="{{ route('lgu.directory.establishments.switchToManual', $listing) }}">
+        <form data-submit-once id="switch-to-manual-form" method="POST" action="{{ route('lgu.directory.establishments.switchToManual', $listing) }}">
             @csrf
             @method('PATCH')
         </form>
@@ -80,7 +80,7 @@
     </x-dashboard.modal>
 @else
     <x-dashboard.modal id="switch-to-online-modal" title="Switch to Online iTOUR reporting" :open="$errors->hasAny(['account_name', 'account_email'])">
-        <form id="switch-to-online-form" method="POST" action="{{ route('lgu.directory.establishments.switchToOnline', $listing) }}" class="flex flex-col gap-4">
+        <form data-submit-once id="switch-to-online-form" method="POST" action="{{ route('lgu.directory.establishments.switchToOnline', $listing) }}" class="flex flex-col gap-4">
             @csrf
 
             @if ($blnHasAccount)

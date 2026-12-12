@@ -109,7 +109,7 @@
                         </a>
 
                         @if ($lgu['isPendingPto'])
-                            <form method="POST" action="{{ route('pto.municipalReports.approve', $report) }}">
+                            <form data-submit-once method="POST" action="{{ route('pto.municipalReports.approve', $report) }}">
                                 @csrf
                                 @method('PATCH')
                                 <button
@@ -127,7 +127,7 @@
 
                             <details class="w-full">
                                 <summary class="btn-warning cursor-pointer gap-1.5 px-3 py-1.5 text-xs">Return for Correction</summary>
-                                <form method="POST" action="{{ route('pto.municipalReports.return', $report) }}" class="mt-2 flex flex-col gap-2">
+                                <form data-submit-once method="POST" action="{{ route('pto.municipalReports.return', $report) }}" class="mt-2 flex flex-col gap-2">
                                     @csrf
                                     @method('PATCH')
                                     <label for="return-remarks-{{ $report->mrp_id }}" class="text-xs font-semibold text-sand-700">What should the LGU correct? <span class="text-danger" aria-hidden="true">*</span></label>

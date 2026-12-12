@@ -51,7 +51,8 @@ test('a report with mismatched totals cannot be verified', function () {
 
     $response = test()->actingAs($pto)->patch(route('pto.municipalReports.approve', $report));
 
-    $response->assertStatus(422);
+    $response->assertRedirect()->assertSessionHas('toast_tone', 'danger');
+    expect(session('toast'))->toContain('cannot be verified yet');
     expect($report->fresh()->mrp_status)->toBe(MunicipalReport::STATUS_SUBMITTED);
     expect($report->fresh()->mrp_verification_code)->toBeNull();
 });

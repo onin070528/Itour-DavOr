@@ -29,11 +29,13 @@ use App\Models\MonthlyArrivalReport;
 use App\Models\OperationLog;
 use App\Models\User;
 use App\Notifications\MonthlyArrivalReportSubmittedToLgu;
+use App\Services\ActionRequiredService;
 use App\Services\ArrivalRecorder;
 use App\Support\DtaOneReportBuilder;
 use App\Support\MonthlyReportReminder;
 use App\Support\OfficialReportBuilder;
 use App\Support\OperationLogger;
+use App\Support\ReportRefusal;
 use App\Support\SecurityLogger;
 use App\Support\TourismAnalytics;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -622,7 +624,7 @@ class ArrivalsController extends EstablishmentController
      * still prepared, reviewed and submitted through the existing Save
      * Draft -> Review -> Submit to LGU flow.
      */
-    public function monthlyReports(Request $objRequest): View
+    public function monthlyReports(Request $objRequest, ActionRequiredService $objActionRequired): View
     {
         $objListing = $this->ensureArrivalRecordsRequired($objRequest);
 
@@ -633,7 +635,7 @@ class ArrivalsController extends EstablishmentController
 
         $arrYearOptions = TourismAnalytics::scopedYearOptions(null, $objListing->lst_id);
         $intYear = in_array((int) $objRequest->query('year'), $arrYearOptions, true) ? (int) $objRequest->query('year') : CarbonImmutable::now()->year;
-        $strTab = in_array($objRequest->query('tab'), ['records', 'statistics'], true) ? $objRequest->query('tab') : 'overview';
+        $strTab = in_array($objRequest->query('tab'), ['records', 'statistics', 'needs-action'], true) ? $objRequest->query('tab') : 'overview';
 
         // Monthly Records: every month of the selected year that has
         // started (newest first). A month with no report is "Not
@@ -656,6 +658,23 @@ class ArrivalsController extends EstablishmentController
             'yearOptions' => $arrYearOptions,
             'activeTab' => $strTab,
             'months' => $objMonths,
+            // Needs action (decision R4): every month, the same reports as the sidebar badge.
+            'needsActionCount' => $objActionRequired->countFor($objRequest->user(), 'monthly_reports'),
+            'needsActionRows' => $objActionRequired->establishmentReportsQuery($objRequest->user())
+                ->orderByDesc('mar_period_month')
+                ->get()
+                ->map(fn (MonthlyArrivalReport $objReport) => [
+                    'period' => $objReport->mar_period_month->format('F Y'),
+                    'title' => 'Monthly report',
+                    'subtitle' => $objReport->mar_status === MonthlyReportStatus::ForCorrection
+                        ? 'Returned by your LGU: '.($objReport->mar_remarks ?: 'see the remarks')
+                        : 'Due on '.MonthlyReportReminder::dueDateFor($objReport->mar_period_month)->format('F j, Y'),
+                    'status' => $objReport->mar_status->label(),
+                    'tone' => $objReport->mar_status->badgeTone(),
+                    'href' => route('establishment.arrivals.monthly.show', $objReport),
+                    'action' => $objReport->mar_status === MonthlyReportStatus::ForCorrection ? 'Correct & resubmit' : 'Finish & submit',
+                ])
+                ->all(),
             ...$this->_attentionContext($objRequest, $objListing, $objReports),
             'overview' => $this->_reportingOverview($objListing->lst_id, $intYear, $objReports, $objRequest->boolean('compare')),
         ]);
@@ -903,7 +922,7 @@ class ArrivalsController extends EstablishmentController
         } catch (\Throwable $objException) {
             Log::error('Failed to generate monthly report PDF.', ['exception' => $objException, 'report_id' => $monthlyArrivalReport->mar_id]);
 
-            abort(500, 'The PDF could not be generated. Please use Print instead.');
+            ReportRefusal::backWith('The PDF could not be generated. Please use Print instead.', route('establishment.arrivals.monthly'));
         }
     } // end downloadMonthlyReportPdf
 
@@ -996,7 +1015,9 @@ class ArrivalsController extends EstablishmentController
             abort(403);
         }
 
-        abort_unless(DtaOneReportBuilder::isAvailableFor($objReport), 422, DtaOneReportBuilder::UNAVAILABLE_MESSAGE);
+        if (! DtaOneReportBuilder::isAvailableFor($objReport)) {
+            ReportRefusal::backWith(DtaOneReportBuilder::UNAVAILABLE_MESSAGE, route('establishment.arrivals.monthly'));
+        }
     } // end _authorizeDtaOne
 
     /**

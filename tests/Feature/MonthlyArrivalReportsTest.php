@@ -155,7 +155,7 @@ test('LGU can verify a For Review report exactly once', function () {
     expect($report->fresh()->mar_status)->toBe(MonthlyReportStatus::Verified);
     expect($report->fresh()->mar_verified_by)->toBe($lgu->usr_id);
 
-    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.verify', $report))->assertForbidden();
+    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.verify', $report))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
 });
 
 test('LGU index page shows Not Submitted for establishments with no report that period, without persisting a row', function () {
@@ -474,14 +474,14 @@ test('a report cannot be corrected while part of a still-pending or already-appr
         'mrp_id' => $municipalReport->mrp_id,
     ]);
 
-    test()->actingAs($lgu)->get(route('lgu.monthlyReports.edit', $report))->assertForbidden();
-    test()->actingAs($lgu)->put(route('lgu.monthlyReports.update', $report), ['reason' => 'x'])->assertForbidden();
+    test()->actingAs($lgu)->get(route('lgu.monthlyReports.edit', $report))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
+    test()->actingAs($lgu)->put(route('lgu.monthlyReports.update', $report), ['reason' => 'x'])->assertRedirect()->assertSessionHas('toast_tone', 'warning');
 
     $municipalReport->update(['mrp_status' => MunicipalReport::STATUS_RETURNED]);
     test()->actingAs($lgu)->get(route('lgu.monthlyReports.edit', $report->fresh()))->assertOk();
 
     $municipalReport->update(['mrp_status' => MunicipalReport::STATUS_APPROVED]);
-    test()->actingAs($lgu)->get(route('lgu.monthlyReports.edit', $report->fresh()))->assertForbidden();
+    test()->actingAs($lgu)->get(route('lgu.monthlyReports.edit', $report->fresh()))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
 });
 
 test('verification history shows on both the LGU and PTO report detail pages', function () {
@@ -663,7 +663,7 @@ test('LGU can return a submitted report for correction with required remarks, an
     $report = MonthlyArrivalReport::query()->where('lst_id', $listing->lst_id)->sole();
 
     // A just-Submitted report must be opened (Review) before a decision.
-    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.return', $report), ['remarks' => 'x'])->assertForbidden();
+    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.return', $report), ['remarks' => 'x'])->assertRedirect()->assertSessionHas('toast_tone', 'warning');
     test()->actingAs($lgu)->patch(route('lgu.monthlyReports.review', $report))->assertRedirect(route('lgu.monthlyReports.show', $report));
 
     test()->actingAs($lgu)->patch(route('lgu.monthlyReports.return', $report), ['remarks' => ''])
@@ -682,8 +682,8 @@ test('LGU can return a submitted report for correction with required remarks, an
     expect($log->opl_reason)->toBe('Missing the Sept 12 tour group.');
     expect($log->lst_id)->toBe($listing->lst_id);
 
-    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.verify', $report))->assertForbidden();
-    test()->actingAs($lgu)->get(route('lgu.monthlyReports.edit', $report))->assertForbidden();
+    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.verify', $report))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
+    test()->actingAs($lgu)->get(route('lgu.monthlyReports.edit', $report))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
     // A returned report shows no Verify action until it is resubmitted and reviewed.
     test()->actingAs($lgu)->get(route('lgu.monthlyReports.show', $report))
         ->assertOk()
@@ -721,7 +721,7 @@ test('a Manual/Paper report cannot be returned for correction, and another munic
         'mar_submitted_by' => $lgu->usr_id, 'mar_submitted_at' => now(),
     ]);
 
-    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.return', $report), ['remarks' => 'x'])->assertForbidden();
+    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.return', $report), ['remarks' => 'x'])->assertRedirect()->assertSessionHas('toast_tone', 'warning');
     test()->actingAs($otherLgu)->patch(route('lgu.monthlyReports.verify', $report))->assertForbidden();
     test()->actingAs($otherLgu)->patch(route('lgu.monthlyReports.submit', $report))->assertForbidden();
     expect($report->fresh()->mar_status)->toBe(MonthlyReportStatus::ForReview);
@@ -742,11 +742,11 @@ test('a paper report enters the same Review -> Verify path as a digital one, and
     expect($report->mar_status)->toBe(MonthlyReportStatus::Draft);
     test()->actingAs($lgu)->patch(route('lgu.monthlyReports.submit', $report))->assertRedirect();
     expect($report->fresh()->mar_status)->toBe(MonthlyReportStatus::Submitted);
-    test()->actingAs($lgu)->get(route('lgu.monthlyReports.manualEntry', ['listing' => $listing, 'period' => '2026-09']))->assertStatus(422);
-    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.verify', $report))->assertForbidden();
+    test()->actingAs($lgu)->get(route('lgu.monthlyReports.manualEntry', ['listing' => $listing, 'period' => '2026-09']))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
+    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.verify', $report))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
 
     test()->actingAs($lgu)->patch(route('lgu.monthlyReports.review', $report))->assertRedirect();
-    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.return', $report), ['remarks' => 'x'])->assertForbidden();
+    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.return', $report), ['remarks' => 'x'])->assertRedirect()->assertSessionHas('toast_tone', 'warning');
 
     test()->actingAs($lgu)->put(route('lgu.monthlyReports.update', $report), [
         'total_visitors' => 11, 'party_male' => 6, 'party_female' => 5,
@@ -787,7 +787,7 @@ test('Review moves a Submitted report to For Review and is logged; it cannot be 
     $report = MonthlyArrivalReport::query()->where('lst_id', $listing->lst_id)->sole();
 
     test()->actingAs($lgu)->get(route('lgu.monthlyReports.index', ['period' => '2026-09']))->assertSee('Submitted');
-    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.verify', $report))->assertForbidden();
+    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.verify', $report))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
     test()->actingAs($otherLgu)->patch(route('lgu.monthlyReports.review', $report))->assertForbidden();
 
     test()->actingAs($lgu)->patch(route('lgu.monthlyReports.review', $report))->assertRedirect(route('lgu.monthlyReports.show', $report));
@@ -800,7 +800,8 @@ test('Review moves a Submitted report to For Review and is logged; it cannot be 
         ->assertSee('Return for Correction')
         ->assertSee('Report Preview');
 
-    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.review', $report))->assertForbidden();
+    test()->actingAs($lgu)->patch(route('lgu.monthlyReports.review', $report))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
+    expect($report->fresh()->mar_status)->toBe(MonthlyReportStatus::ForReview);
 });
 
 test('the establishment report A4 preview renders for its own LGU only', function () {

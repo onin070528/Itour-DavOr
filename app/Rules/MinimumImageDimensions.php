@@ -10,6 +10,7 @@
 
 namespace App\Rules;
 
+use App\Support\PhotoUploadLimits;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Http\UploadedFile;
@@ -32,12 +33,12 @@ class MinimumImageDimensions implements ValidationRule
             return;
         }
 
-        $intMinWidth = (int) config('establishment_images.min_width_px');
-        $intMinHeight = (int) config('establishment_images.min_height_px');
         [$intWidth, $intHeight] = $arrImageSize;
 
-        if ($intWidth < $intMinWidth || $intHeight < $intMinHeight) {
-            $fnFail('This photo is too small. Please use a clearer one.');
+        // Only the mandatory minimum is enforced here; a photo below the
+        // recommended size is accepted with a note (PhotoUploadLimits).
+        if (! PhotoUploadLimits::isAboveMinimum((int) $intWidth, (int) $intHeight)) {
+            $fnFail(PhotoUploadLimits::tooSmallMessage((int) $intWidth, (int) $intHeight));
         }
     }
 }

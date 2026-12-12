@@ -10,7 +10,7 @@ import { initContactNumberInputs } from './contact_number';
 import { initEstablishmentPhotoPreviews } from './establishment_form';
 import { initEstablishmentTypeSelects, isTourGuideTypeSelected, syncEstablishmentTypeOptions } from './establishment_type_select';
 import { initLocationPickers } from './location_picker';
-import { buildToastElement } from './toast';
+import { buildToastElement, toastDuration } from './toast';
 import { initManualEntryForms } from './manual_entry_form';
 import { initAutoSubmitSelects } from './report_filters';
 import { ensureMapbox } from './mapbox_loader';
@@ -18,6 +18,7 @@ import { MAP_STYLES, setMapView } from './map_styles';
 import { initMunicipalityFares } from './municipality_fares';
 import { ratingStarsHtml } from './rating_stars';
 import { initScopeMap } from './scope_map';
+import { initSubmitOnce, markSubmitted } from './submit_once';
 import { fetchWithTimeout } from './fetch_timeout';
 import { initEventFormPreview, initMapSectionToggles, initPreviewPanels, initTravelTipPreview } from './form_preview_panel';
 
@@ -33,6 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initTrendCharts();
     initConfirmActions();
     initSubmitOnce();
+    ensureToastRoot();
     initToastTriggers();
     initReportGenerator();
     initFlashToast();
@@ -999,45 +1001,6 @@ function initConfirmActions() {
     });
 }
 
-/** Marks a [data-submit-once] form as sent and disables its buttons. */
-function markSubmitted(form) {
-    form.dataset.submitted = 'true';
-    // After the current event, so the clicked button still submits.
-    window.setTimeout(() => {
-        form.querySelectorAll('button').forEach((button) => {
-            button.disabled = true;
-            button.classList.add('cursor-wait', 'opacity-60');
-        });
-    }, 0);
-}
-
-/** [data-submit-once]: a second click or Enter never sends the form twice. */
-function initSubmitOnce() {
-    const forms = document.querySelectorAll('form[data-submit-once]');
-
-    forms.forEach((form) => {
-        form.addEventListener('submit', (event) => {
-            if (form.dataset.submitted) {
-                event.preventDefault();
-                return;
-            }
-            markSubmitted(form);
-        });
-    });
-    // Returning with the browser's Back button must not leave them disabled.
-    window.addEventListener('pageshow', (event) => {
-        if (!event.persisted) return;
-        forms.forEach((form) => {
-            if (!form.dataset.submitted) return;
-            delete form.dataset.submitted;
-            form.querySelectorAll('button').forEach((button) => {
-                button.disabled = false;
-                button.classList.remove('cursor-wait', 'opacity-60');
-            });
-        });
-    });
-}
-
 /**
  * Standalone toast trigger, for actions that aren't inside a modal:
  * `[data-toast-trigger]` with `data-toast-message` / `data-toast-tone`.
@@ -1051,27 +1014,56 @@ function initToastTriggers() {
 }
 
 /**
- * Success/error toast, auto-dismissed after a few seconds. The message is
- * always shown as plain text.
+ * The toast container: one polite live region, created once, so screen
+ * readers announce each new toast (error toasts carry role="alert" and
+ * are announced at once).
  */
-function showToast(message, tone = 'success') {
+function ensureToastRoot() {
     let root = document.getElementById('toast-root');
     if (!root) {
         root = document.createElement('div');
         root.id = 'toast-root';
         root.className = 'fixed bottom-5 right-5 z-[60] flex flex-col gap-2';
+        root.setAttribute('aria-live', 'polite');
         document.body.appendChild(root);
     }
 
+    return root;
+}
+
+/**
+ * Shows a toast (success, danger/error, warning or info/neutral) that
+ * dismisses itself after a time that depends on the tone — errors stay
+ * longest. Hovering or focusing it pauses the timer; the close button
+ * removes it at once. The message is always shown as plain text.
+ */
+function showToast(message, tone = 'success') {
+    const root = ensureToastRoot();
+
     // The message is set as text, never HTML (resources/js/toast.js).
     const toast = buildToastElement(document, message, tone);
-    root.appendChild(toast);
+    const intDuration = toastDuration(tone);
+    let intTimer = null;
 
-    setTimeout(() => {
+    const dismiss = () => {
+        window.clearTimeout(intTimer);
         toast.style.transition = 'opacity 0.3s';
         toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 300);
-    }, 3000);
+        window.setTimeout(() => toast.remove(), 300);
+    };
+    const startTimer = () => {
+        window.clearTimeout(intTimer);
+        intTimer = window.setTimeout(dismiss, intDuration);
+    };
+
+    toast.querySelector('[data-toast-close]')?.addEventListener('click', dismiss);
+    toast.addEventListener('mouseenter', () => window.clearTimeout(intTimer));
+    toast.addEventListener('mouseleave', startTimer);
+    toast.addEventListener('focusin', () => window.clearTimeout(intTimer));
+    toast.addEventListener('focusout', startTimer);
+
+    root.appendChild(toast);
+    startTimer();
 }
 
 /**

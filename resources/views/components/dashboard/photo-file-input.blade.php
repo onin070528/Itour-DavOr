@@ -29,6 +29,8 @@
 @php
     $intMinWidth = (int) config('establishment_images.min_width_px');
     $intMinHeight = (int) config('establishment_images.min_height_px');
+    $intRecommendedWidth = (int) config('establishment_images.recommended_width_px');
+    $intRecommendedHeight = (int) config('establishment_images.recommended_height_px');
     $arrServerMessages = $showErrors
         ? collect($errorKeys)->map(fn (string $strKey) => $errors->get($strKey))->flatten()->unique()->values()->all()
         : [];
@@ -40,6 +42,8 @@
     data-max-total-bytes="{{ \App\Support\PhotoUploadLimits::maxTotalBytes() }}"
     data-min-width="{{ $intMinWidth }}"
     data-min-height="{{ $intMinHeight }}"
+    data-recommended-width="{{ $intRecommendedWidth }}"
+    data-recommended-height="{{ $intRecommendedHeight }}"
     data-max-pixels="{{ (int) config('establishment_images.max_pixels') }}"
     data-accept="{{ implode(',', config('establishment_images.allowed_mime_types')) }}"
     @if ($maxFiles) data-max-files="{{ (int) $maxFiles }}" @endif
@@ -63,7 +67,7 @@
         class="{{ $inputClass }}"
     >
     <p id="{{ $id }}-help" class="mt-1 text-xs text-sand-500">
-        JPG, PNG, or WebP · up to {{ \App\Support\PhotoUploadLimits::maxPhotoLabel() }}{{ $multiple ? ' each' : '' }} · at least {{ $intMinWidth }} × {{ $intMinHeight }} pixels{{ $maxFiles ? ' · up to '.(int) $maxFiles.' photos' : '' }}.
+        JPG, PNG, or WebP · up to {{ \App\Support\PhotoUploadLimits::maxPhotoLabel() }}{{ $multiple ? ' each' : '' }} · at least {{ $intMinWidth }} × {{ $intMinHeight }} pixels ({{ $intRecommendedWidth }} × {{ $intRecommendedHeight }} or larger recommended){{ $maxFiles ? ' · up to '.(int) $maxFiles.' photos' : '' }}.
     </p>
 
     {{-- After a full-page redirect the browser has cleared the file input; say so plainly. --}}
@@ -80,5 +84,7 @@
 
     {{-- Filled by resources/js/establishment_form.js. --}}
     <ul data-photo-client-errors role="alert" hidden class="mt-2 flex flex-col gap-1 rounded-sm bg-danger-bg px-3 py-2 text-xs text-danger"></ul>
+    {{-- Informational notes (below the recommended size); they never block the upload. --}}
+    <ul data-photo-client-notes role="status" hidden class="mt-2 flex flex-col gap-1 rounded-sm bg-warning-bg px-3 py-2 text-xs text-warning-strong"></ul>
     <ul data-photo-preview-list class="mt-3 grid {{ $previewClass }} gap-3 empty:hidden"></ul>
 </div>

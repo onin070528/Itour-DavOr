@@ -19,6 +19,7 @@ namespace App\Support;
 use App\Models\Listing;
 use App\Models\MunicipalReport;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 
 class MonthlyReportReminder
 {
@@ -82,6 +83,37 @@ class MonthlyReportReminder
     }
 
     /**
+     * The deadline of the report for $dtmPeriod's month: the DUE_DAY (15th)
+     * of the following month.
+     */
+    public static function dueDateFor(CarbonInterface $dtmPeriod): CarbonImmutable
+    {
+        return CarbonImmutable::instance($dtmPeriod)->startOfMonth()->addMonthNoOverflow()->day(self::DUE_DAY)->startOfDay();
+    } // end dueDateFor
+
+    /**
+     * The day reminders start for $dtmPeriod's report: LEAD_DAYS before its
+     * deadline (the 12th of the following month).
+     */
+    public static function reminderStartFor(CarbonInterface $dtmPeriod): CarbonImmutable
+    {
+        return self::dueDateFor($dtmPeriod)->subDays(self::LEAD_DAYS);
+    } // end reminderStartFor
+
+    /**
+     * Whether an unsent Draft for $dtmPeriod's month needs its owner's
+     * attention: from the day reminders start (the 12th of the following
+     * month) until it is submitted. A Draft for the current month is never
+     * due — its reminders start next month.
+     */
+    public static function isDraftDue(CarbonInterface $dtmPeriod, ?CarbonInterface $dtmNow = null): bool
+    {
+        $dtmToday = CarbonImmutable::instance($dtmNow ?? CarbonImmutable::now())->startOfDay();
+
+        return $dtmToday->greaterThanOrEqualTo(self::reminderStartFor($dtmPeriod));
+    } // end isDraftDue
+
+    /**
      * Where today sits against the 15th-of-month deadline for last month's
      * report; null while it is still more than LEAD_DAYS away.
      *
@@ -91,7 +123,7 @@ class MonthlyReportReminder
     {
         $dtmToday = ($dtmNow ?? CarbonImmutable::now())->startOfDay();
         $dtmPeriod = $dtmToday->subMonthNoOverflow()->startOfMonth();
-        $dtmDue = $dtmToday->startOfMonth()->day(self::DUE_DAY);
+        $dtmDue = self::dueDateFor($dtmPeriod);
         $intDaysLeft = (int) $dtmToday->diffInDays($dtmDue, false);
 
         if ($intDaysLeft > self::LEAD_DAYS) {

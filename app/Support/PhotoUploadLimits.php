@@ -5,7 +5,9 @@
  *
  * Purpose: The effective establishment photo upload limits — the app's own
  * limits (config/establishment_images.php) combined with PHP's upload
- * limits — for messages, help text, and the browser-side pre-check.
+ * limits — for messages, help text, and the browser-side pre-check; and
+ * the photo resolution policy (mandatory minimum, recommended size) shared
+ * by listing and activity photos.
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
@@ -65,6 +67,92 @@ class PhotoUploadLimits
         $strNumber = rtrim(rtrim(number_format($fltMegabytes, 1, '.', ''), '0'), '.');
 
         return "{$strNumber} MB";
+    }
+
+    /**
+     * The mandatory minimum resolution for people, e.g. "640 × 426 pixels".
+     * Below it a photo is refused (App\Rules\MinimumImageDimensions).
+     */
+    public static function minimumSizeLabel(): string
+    {
+        return (int) config('establishment_images.min_width_px').' × '.(int) config('establishment_images.min_height_px').' pixels';
+    }
+
+    /**
+     * The recommended resolution for people, e.g. "1200 × 800 pixels".
+     * Below it a photo is still accepted, with an informational note.
+     */
+    public static function recommendedSizeLabel(): string
+    {
+        return (int) config('establishment_images.recommended_width_px').' × '.(int) config('establishment_images.recommended_height_px').' pixels';
+    }
+
+    /**
+     * Whether a photo of this size meets the mandatory minimum.
+     */
+    public static function isAboveMinimum(int $intWidth, int $intHeight): bool
+    {
+        return $intWidth >= (int) config('establishment_images.min_width_px')
+            && $intHeight >= (int) config('establishment_images.min_height_px');
+    }
+
+    /**
+     * Whether a photo of this size is smaller than the recommended resolution.
+     */
+    public static function isBelowRecommended(int $intWidth, int $intHeight): bool
+    {
+        return $intWidth < (int) config('establishment_images.recommended_width_px')
+            || $intHeight < (int) config('establishment_images.recommended_height_px');
+    }
+
+    /**
+     * The refusal message for a photo below the mandatory minimum. The
+     * browser pre-check (resources/js/establishment_form.js) uses the same words.
+     */
+    public static function tooSmallMessage(int $intWidth, int $intHeight): string
+    {
+        return "This photo is {$intWidth} × {$intHeight} pixels, which is too small. Please use a photo at least ".self::minimumSizeLabel().'.';
+    }
+
+    /**
+     * The informational note shown after saving when one or more accepted
+     * photos are smaller than the recommended resolution; null when every
+     * photo meets it. Reads only the image header, as the rules do.
+     *
+     * @param  array<int, mixed>  $arrFiles
+     */
+    public static function belowRecommendedNotice(array $arrFiles): ?string
+    {
+        $intBelowCount = 0;
+        $intFileCount = 0;
+
+        foreach ($arrFiles as $objFile) {
+            if (! $objFile instanceof UploadedFile) {
+                continue;
+            }
+
+            $intFileCount++;
+            $arrImageSize = @getimagesize($objFile->getRealPath());
+            $blnIsBelow = $arrImageSize !== false && self::isBelowRecommended((int) $arrImageSize[0], (int) $arrImageSize[1]);
+
+            if ($blnIsBelow) {
+                $intBelowCount++;
+            }
+        } // end foreach file
+
+        if ($intBelowCount === 0) {
+            return null;
+        }
+
+        $strRecommended = self::recommendedSizeLabel();
+
+        if ($intFileCount === 1) {
+            return "Note: this photo is smaller than the recommended {$strRecommended}. It was accepted, but it may look less sharp on large screens.";
+        }
+
+        $strCount = $intBelowCount === 1 ? '1 of these photos is' : "{$intBelowCount} of these photos are";
+
+        return "Note: {$strCount} smaller than the recommended {$strRecommended}. They were accepted, but they may look less sharp on large screens.";
     }
 
     /**

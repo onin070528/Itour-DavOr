@@ -140,7 +140,7 @@
                 <section class="dashboard-panel">
                     <h2 class="dashboard-panel-title">Decision</h2>
                     <div class="mt-4 flex flex-col gap-2">
-                        <form method="POST" action="{{ route('pto.directory.publish', $listing) }}">
+                        <form data-submit-once method="POST" action="{{ route('pto.directory.publish', $listing) }}">
                             @csrf
                             @method('PATCH')
                             <button
@@ -220,7 +220,7 @@
 
     @if ($blnIsAwaitingDecision)
         <x-dashboard.modal id="return-for-correction-modal" title="Return for Correction" :open="$errors->has('reason')">
-            <form id="return-for-correction-form" method="POST" action="{{ route('pto.directory.returnToLgu', $listing) }}" class="flex flex-col gap-3">
+            <form data-submit-once id="return-for-correction-form" method="POST" action="{{ route('pto.directory.returnToLgu', $listing) }}" class="flex flex-col gap-3">
                 @csrf
                 @method('PATCH')
                 <p class="text-sm text-sand-700">The {{ $listing->lst_municipality }} LGU sees these remarks, corrects the listing, and resubmits it.{{ $blnIsChangeRequest ? ' The published version stays live meanwhile.' : '' }}</p>

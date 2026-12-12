@@ -4,7 +4,7 @@ Known shortcuts and inconsistencies that work today but should be cleaned up. Ea
 
 Last reviewed: 2026-12-09 (Explore page enhancements, Phase 4).
 
-Status summary: items 4, 5 and 10 are **fixed** (see each item). Item 11 was found while fixing item 4. Item 12 was added with the event form improvements (2026-12-09). Everything else is open.
+Status summary: items 4, 5 and 10 are **fixed** (see each item). Item 11 was found while fixing item 4. Item 12 was added with the event form improvements (2026-12-09). Item 13 records legacy status values and needs no change (2026-12-12). Everything else is open.
 
 ---
 
@@ -101,3 +101,19 @@ The event and travel tip forms now have a guidance panel: a live preview of the 
 Why it matters: content managers see how an event will look before saving, but not an activity, an announcement, or a listing. The forms now behave differently.
 
 Suggested fix: give `x-activity-tile`, the announcement banner, and the listing card the same `preview` mode and data-preview hooks, then reuse the panel layout and `form-save-actions`. Each form's workflow and buttons differ (the listing form uses `ListingPublishWorkflow`), so do one form at a time, each with its own tests.
+
+## 13. Legacy status values kept for compatibility (2026-12-12)
+
+Three stored status values are defined in code but are not part of the current workflows. They stay as they are: they are not removed, renamed or migrated, and no stored value changes. They are documented here so that new work, such as the planned action-required counts, does not treat them as live workflow states.
+
+| Value | Defined in | Written today? | How the code reads it |
+|---|---|---|---|
+| Municipal report `DRAFT` | `MunicipalReport::STATUS_DRAFT` (`tbl_municipal_reports.mrp_status`) | No. The column defaults to `SUBMITTED`, and the LGU's consolidate action (`Lgu\MonthlyReportsController::consolidate()`) writes `SUBMITTED` directly. | Nothing checks for it. If a row ever had it, the PTO lists (`Pto\MunicipalReportsController::statusLabel()`, `TourismAnalytics`) would show "Not Submitted", and it would never be awaiting a PTO decision (`MunicipalReport::isAwaitingPtoDecision()`). |
+| Municipal report `REVIEWED` | `MunicipalReport::STATUS_REVIEWED` | No. The PTO's decisions write only `APPROVED` or `RETURNED`. | Read as a synonym of `SUBMITTED`: "For Review" in the PTO lists and analytics, "For PTO Review" on the LGU screen, awaiting a PTO decision, and "already sent" for the LGU's monthly reminder (`MonthlyReportReminder`). |
+| Arrival `Under Review` | `ArrivalStatus::UnderReview` (`tbl_arrivals.arr_status`) | No. Manual entries are saved as `Recorded`, and QR check-ins start as `Pending`. Only old seeded rows may carry it. | Labelled "Under Review (legacy)" with a neutral badge. `isCounted()` is false, so it is never counted in arrival totals or official reports (`tests/Feature/DtaOneReportExportTest.php`). It is not `Pending`, so it is not in the verification queue. The Arrival Records status filter still accepts it. |
+
+**Action-required counts.** None of the three values is counted in the planned badges, dashboard cards or "Needs action" tabs. The one exception follows from existing behaviour: a municipal report in `REVIEWED` is already treated as awaiting a PTO decision, so it is counted wherever `SUBMITTED` is counted, through the same `isAwaitingPtoDecision()` rule. Municipal `DRAFT` and arrival `Under Review` are never counted.
+
+Why it matters: a future reader may take these values for live states and build new logic on them.
+
+Suggested fix: none for now. Removing a value would need a data check on every environment and approval, because old rows may still hold it.

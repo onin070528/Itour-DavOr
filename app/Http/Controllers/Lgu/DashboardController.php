@@ -16,6 +16,7 @@ namespace App\Http\Controllers\Lgu;
 
 use App\Http\Controllers\Concerns\ShowsDestinationRanking;
 use App\Models\Listing;
+use App\Services\ActionRequiredService;
 use App\Services\FeedbackAnalyticsService;
 use App\Support\TourismAnalytics;
 use App\Support\TourismCatalog;
@@ -32,7 +33,7 @@ class DashboardController extends LguController
      * The LGU landing page: a snapshot of tourism activity in the user's
      * assigned municipality.
      */
-    public function index(Request $objRequest, FeedbackAnalyticsService $objAnalytics): View
+    public function index(Request $objRequest, FeedbackAnalyticsService $objAnalytics, ActionRequiredService $objActionRequired): View
     {
         $objUser = $objRequest->user();
         // The lgu.municipality middleware guarantees a mun_id, so this scope
@@ -58,6 +59,7 @@ class DashboardController extends LguController
         $objEstablishments = $objListings->reject(fn (Listing $objListing) => $objListing->isDestinationOnly());
 
         return $this->renderLgu($objRequest, 'lgu.dashboard', 'dashboard', 'Dashboard', [
+            'attentionItems' => $objActionRequired->itemsFor($objUser),
             'summary' => $objAnalytics->withFeedbackCards(
                 $this->_summaryCards($arrFilters, $objDestinations->all(), $objEstablishments->all()),
                 $objFeedback,

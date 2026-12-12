@@ -130,7 +130,7 @@ class QrCodeController extends Controller
         } catch (Throwable $errUpdate) {
             Log::error('Failed to change QR check-in status.', ['exception' => $errUpdate, 'listing_id' => $listing->lst_id]);
 
-            return back()->with('toast', 'The QR check-in setting could not be saved. Please try again.');
+            return back()->with('toast', 'The QR check-in setting could not be saved. Please try again.')->with('toast_tone', 'danger');
         } // end try update
 
         return back()->with('toast', $blnIsEnabled

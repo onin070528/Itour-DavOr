@@ -29,12 +29,15 @@ use App\Models\Municipality;
 use App\Models\MunicipalReport;
 use App\Models\OperationLog;
 use App\Models\User;
+use App\Services\ActionRequiredService;
 use App\Support\DtaMunicipalReportBuilder;
 use App\Support\DtaOneReportBuilder;
+use App\Support\LockedDecision;
 use App\Support\ManualReportForm;
 use App\Support\Notifier;
 use App\Support\OfficialReportBuilder;
 use App\Support\OperationLogger;
+use App\Support\ReportRefusal;
 use App\Support\ReportWorkflowSteps;
 use App\Support\TourismAnalytics;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -59,6 +62,9 @@ class MonthlyReportsController extends LguController
      */
     private const SHOW_FILTERS = ['review', 'returned', 'not_submitted', 'draft', 'verified'];
 
+    /** Why a report cannot be corrected by the LGU right now. */
+    private const NOT_CORRECTABLE_MESSAGE = 'This report cannot be corrected here right now: it is a draft or with the establishment for correction, or it is part of a municipal report the PTO is reviewing or has verified. Nothing was changed.';
+
     /** The Manual Entry list filters (?list=), kept like SHOW_FILTERS. */
     private const MANUAL_LIST_FILTERS = ['not_encoded', 'draft', 'review', 'verified'];
 
@@ -68,15 +74,20 @@ class MonthlyReportsController extends LguController
      * period are shown as "Not Submitted" — a display-only state computed
      * here, never written to the database.
      */
-    public function index(Request $objRequest): View
+    public function index(Request $objRequest, ActionRequiredService $objActionRequired): View
     {
         $objUser = $objRequest->user();
         $dtmMonth = $this->_listPeriod($objRequest);
+        // Needs action (decision R4): every month, the same records as the sidebar badge.
+        $blnIsNeedsAction = $objRequest->query('tab') === 'needs-action';
 
         $objRows = $this->_establishmentRows($objUser, $dtmMonth);
         $arrSummary = $this->_municipalSummary($objUser, $dtmMonth, $objRows);
 
         return $this->renderLgu($objRequest, 'lgu.monthly-reports.index', 'reports.monthly', 'Establishment Submissions', [
+            'blnIsNeedsAction' => $blnIsNeedsAction,
+            'needsActionCount' => $objActionRequired->countFor($objUser, 'establishment_reports'),
+            'needsActionRows' => $blnIsNeedsAction ? $this->_needsActionRows($objActionRequired, $objUser) : [],
             'rows' => $objRows,
             'month' => $dtmMonth,
             'monthOptions' => $this->_monthOptionsWith($dtmMonth),
@@ -107,9 +118,12 @@ class MonthlyReportsController extends LguController
      * visitor classification, category, establishment). Every figure comes
      * from Verified establishment reports only; nothing is re-entered.
      */
-    public function municipalIndex(Request $request): View
+    public function municipalIndex(Request $request, ActionRequiredService $objActionRequired): View
     {
         $objUser = $request->user();
+        // Needs action (decision R4): returned reports of every year, the same records as the sidebar badge.
+        $blnIsNeedsAction = $request->query('tab') === 'needs-action';
+        $objReturnedReports = $objActionRequired->lguMunicipalReportsQuery($objUser)->orderByDesc('mrp_period_start')->get();
         $arrYearOptions = TourismAnalytics::scopedYearOptions($objUser->mun_id);
         $intYear = in_array((int) $request->query('year'), $arrYearOptions, true) ? (int) $request->query('year') : CarbonImmutable::now()->year;
         $strSection = in_array($request->query('section'), ['overview', 'statistics'], true) ? $request->query('section') : 'records';
@@ -149,12 +163,18 @@ class MonthlyReportsController extends LguController
             'months' => $objMonths,
             // Every month PTO has returned and not yet received back, whatever
             // year is selected.
-            'returnedReports' => MunicipalReport::query()
-                ->where('mun_id', $objUser->mun_id)
-                ->where('mrp_status', MunicipalReport::STATUS_RETURNED)
-                ->whereDoesntHave('supersededBy')
-                ->orderByDesc('mrp_period_start')
-                ->get(),
+            'returnedReports' => $objReturnedReports,
+            'blnIsNeedsAction' => $blnIsNeedsAction,
+            'needsActionCount' => $objActionRequired->countFor($objUser, 'municipal_reports_returned'),
+            'needsActionRows' => $objReturnedReports->map(fn (MunicipalReport $objReport) => [
+                'period' => $objReport->mrp_period_start->format('F Y'),
+                'title' => 'Municipal report — '.$objReport->mrp_municipality,
+                'subtitle' => 'PTO remarks: '.($objReport->mrp_remarks ?: '—'),
+                'status' => 'Returned by PTO',
+                'tone' => 'danger',
+                'href' => route('lgu.monthlyReports.municipal.show', $objReport->mrp_period_start->format('Y-m')),
+                'action' => 'Correct & resubmit',
+            ])->all(),
             'establishmentCount' => $objEstablishments->count(),
             'reportingEstablishmentCount' => $objEstablishmentBreakdown->count(),
             'verifiedReportCount' => (int) $objRecords->sum('reportCount'),
@@ -314,7 +334,7 @@ class MonthlyReportsController extends LguController
         } catch (\Throwable $e) {
             Log::error('Failed to generate municipal report PDF.', ['exception' => $e, 'period' => $period]);
 
-            abort(500, 'The PDF could not be generated. Please use Print instead.');
+            ReportRefusal::backWith('The PDF could not be generated. Please use Print instead.', route('lgu.monthlyReports.municipal'));
         }
     } // end municipalPdf
 
@@ -438,8 +458,9 @@ class MonthlyReportsController extends LguController
     } // end _municipalDtaReport
 
     /**
-     * As _municipalDtaReport(), for a download or preview: 422 when the
-     * month has no verified establishment reports to show.
+     * As _municipalDtaReport(), for a download or preview: a friendly
+     * message back on the page when the month has no verified
+     * establishment reports to show.
      *
      * @return array<string, mixed>
      */
@@ -448,7 +469,9 @@ class MonthlyReportsController extends LguController
         $arrSummary = $this->_municipalSummary($objUser, $dtMonth, $this->_establishmentRows($objUser, $dtMonth));
         $arrReport = $this->_municipalDtaReport($objUser, $dtMonth, $arrSummary);
 
-        abort_if($arrReport['rows'] === [], 422, "There are no verified establishment reports for {$dtMonth->format('F Y')} yet.");
+        if ($arrReport['rows'] === []) {
+            ReportRefusal::backWith("There are no verified establishment reports for {$dtMonth->format('F Y')} yet.", route('lgu.monthlyReports.officialReports'));
+        }
 
         return $arrReport;
     } // end _availableMunicipalDtaReport
@@ -511,7 +534,11 @@ class MonthlyReportsController extends LguController
 
         $objExisting = $listing->monthlyArrivalReports()->forPeriod($dtmMonth)->first();
 
-        abort_if($objExisting && ! $objRequest->user()->can('editDraft', $objExisting), 422, 'This establishment already has a report (or a draft in progress) for that month.');
+        if ($objExisting && ! $objRequest->user()->can('editDraft', $objExisting)) {
+            return redirect()->route('lgu.monthlyReports.manualEntry.index')
+                ->with('toast', 'This establishment already has a report (or a draft in progress) for that month.')
+                ->with('toast_tone', 'danger');
+        }
 
         return $this->renderLgu($objRequest, 'lgu.monthly-reports.manual-entry', 'reports.manualEntry', 'Manual Entry', [
             'listing' => $listing,
@@ -629,11 +656,8 @@ class MonthlyReportsController extends LguController
      */
     public function submit(Request $request, MonthlyArrivalReport $monthlyArrivalReport): RedirectResponse
     {
-        abort_unless(
-            $request->user()->can('submit', $monthlyArrivalReport),
-            403,
-            'Only a draft paper report encoded by your office can be submitted.'
-        );
+        $objUser = $request->user();
+        $this->_authorizeReportScope($request, $monthlyArrivalReport);
 
         if ($monthlyArrivalReport->listing->reportingMethod()->isOnline()) {
             return back()
@@ -641,22 +665,34 @@ class MonthlyReportsController extends LguController
                 ->with('toast_tone', 'danger');
         }
 
-        $arrBefore = $monthlyArrivalReport->getOriginal();
+        // Summary comment: re-checked under a row lock, so a double click or
+        // a second officer submits (and logs) the draft only once.
+        $objSubmitted = LockedDecision::run(
+            $monthlyArrivalReport,
+            fn (MonthlyArrivalReport $objLocked) => $objUser->can('submit', $objLocked),
+            function (MonthlyArrivalReport $objLocked) use ($objUser): void {
+                $arrBefore = $objLocked->getOriginal();
 
-        $monthlyArrivalReport->update([
-            'mar_status' => MonthlyReportStatus::Submitted,
-            'mar_submitted_by' => $request->user()->usr_id,
-            'mar_submitted_at' => now(),
-        ]);
+                $objLocked->update([
+                    'mar_status' => MonthlyReportStatus::Submitted,
+                    'mar_submitted_by' => $objUser->usr_id,
+                    'mar_submitted_at' => now(),
+                ]);
 
-        OperationLogger::submitted(
-            $request->user(),
-            'monthly_arrival_report',
-            $monthlyArrivalReport->mar_id,
-            $monthlyArrivalReport->mun_id,
-            OperationLogger::diff($arrBefore, $monthlyArrivalReport),
-            $monthlyArrivalReport->lst_id,
+                OperationLogger::submitted(
+                    $objUser,
+                    'monthly_arrival_report',
+                    $objLocked->mar_id,
+                    $objLocked->mun_id,
+                    OperationLogger::diff($arrBefore, $objLocked),
+                    $objLocked->lst_id,
+                );
+            },
         );
+
+        if ($objSubmitted === null) {
+            return $this->_alreadyHandled($request, $monthlyArrivalReport);
+        }
 
         return redirect()->route('lgu.monthlyReports.show', $this->_reportParameters($request, $monthlyArrivalReport))
             ->with('toast', 'Report submitted. Review and verify it once you have checked it against the paper report.');
@@ -669,24 +705,31 @@ class MonthlyReportsController extends LguController
      */
     public function startReview(Request $request, MonthlyArrivalReport $monthlyArrivalReport): RedirectResponse
     {
-        abort_unless(
-            $request->user()->can('startReview', $monthlyArrivalReport),
-            403,
-            'Only a newly submitted report can be opened for review.'
+        $objUser = $request->user();
+        $this->_authorizeReportScope($request, $monthlyArrivalReport);
+
+        $objOpened = LockedDecision::run(
+            $monthlyArrivalReport,
+            fn (MonthlyArrivalReport $objLocked) => $objUser->can('startReview', $objLocked),
+            function (MonthlyArrivalReport $objLocked) use ($objUser): void {
+                $arrBefore = $objLocked->getOriginal();
+
+                $objLocked->update(['mar_status' => MonthlyReportStatus::ForReview]);
+
+                OperationLogger::updated(
+                    $objUser,
+                    'monthly_arrival_report',
+                    $objLocked->mar_id,
+                    $objLocked->mun_id,
+                    $objLocked->lst_id,
+                    OperationLogger::diff($arrBefore, $objLocked),
+                );
+            },
         );
 
-        $arrBefore = $monthlyArrivalReport->getOriginal();
-
-        $monthlyArrivalReport->update(['mar_status' => MonthlyReportStatus::ForReview]);
-
-        OperationLogger::updated(
-            $request->user(),
-            'monthly_arrival_report',
-            $monthlyArrivalReport->mar_id,
-            $monthlyArrivalReport->mun_id,
-            $monthlyArrivalReport->lst_id,
-            OperationLogger::diff($arrBefore, $monthlyArrivalReport),
-        );
+        if ($objOpened === null) {
+            return $this->_alreadyHandled($request, $monthlyArrivalReport);
+        }
 
         return redirect()->route('lgu.monthlyReports.show', $this->_reportParameters($request, $monthlyArrivalReport));
     } // end startReview
@@ -723,7 +766,7 @@ class MonthlyReportsController extends LguController
         } catch (\Throwable $e) {
             Log::error('Failed to generate establishment report PDF.', ['exception' => $e, 'report_id' => $monthlyArrivalReport->mar_id]);
 
-            abort(500, 'The PDF could not be generated. Please use Print instead.');
+            ReportRefusal::backWith('The PDF could not be generated. Please use Print instead.', route('lgu.monthlyReports.index'));
         }
     } // end pdf
 
@@ -735,7 +778,9 @@ class MonthlyReportsController extends LguController
     public function dtaOne(Request $request, MonthlyArrivalReport $monthlyArrivalReport): StreamedResponse
     {
         abort_unless($request->user()->can('view', $monthlyArrivalReport), 403);
-        abort_unless(DtaOneReportBuilder::isAvailableFor($monthlyArrivalReport), 422, DtaOneReportBuilder::UNAVAILABLE_MESSAGE);
+        if (! DtaOneReportBuilder::isAvailableFor($monthlyArrivalReport)) {
+            ReportRefusal::backWith(DtaOneReportBuilder::UNAVAILABLE_MESSAGE, route('lgu.monthlyReports.show', $monthlyArrivalReport));
+        }
 
         return DtaOneReportExport::download($monthlyArrivalReport, $request->user());
     } // end dtaOne
@@ -749,33 +794,43 @@ class MonthlyReportsController extends LguController
      */
     public function returnForCorrection(Request $request, MonthlyArrivalReport $monthlyArrivalReport): RedirectResponse
     {
-        abort_unless(
-            $request->user()->can('returnForCorrection', $monthlyArrivalReport),
-            403,
-            'Only a digitally submitted report awaiting review can be returned for correction.'
-        );
+        $objUser = $request->user();
+        $this->_authorizeReportScope($request, $monthlyArrivalReport);
 
         $arrData = $request->validate([
             'remarks' => ['required', 'string', 'max:2000'],
         ]);
 
-        $arrBefore = $monthlyArrivalReport->getOriginal();
+        // A paper report is never returned (the LGU corrects it itself); a
+        // report someone already decided is not returned again.
+        $objReturned = LockedDecision::run(
+            $monthlyArrivalReport,
+            fn (MonthlyArrivalReport $objLocked) => $objUser->can('returnForCorrection', $objLocked),
+            function (MonthlyArrivalReport $objLocked) use ($objUser, $arrData): void {
+                $arrBefore = $objLocked->getOriginal();
 
-        $monthlyArrivalReport->update([
-            'mar_status' => MonthlyReportStatus::ForCorrection,
-            'mar_remarks' => $arrData['remarks'],
-        ]);
+                $objLocked->update([
+                    'mar_status' => MonthlyReportStatus::ForCorrection,
+                    'mar_remarks' => $arrData['remarks'],
+                ]);
 
-        OperationLogger::returned(
-            $request->user(),
-            'monthly_arrival_report',
-            $monthlyArrivalReport->mar_id,
-            $arrData['remarks'],
-            $monthlyArrivalReport->mun_id,
-            OperationLogger::diff($arrBefore, $monthlyArrivalReport),
-            $monthlyArrivalReport->lst_id,
+                OperationLogger::returned(
+                    $objUser,
+                    'monthly_arrival_report',
+                    $objLocked->mar_id,
+                    $arrData['remarks'],
+                    $objLocked->mun_id,
+                    OperationLogger::diff($arrBefore, $objLocked),
+                    $objLocked->lst_id,
+                );
+            },
         );
 
+        if ($objReturned === null) {
+            return $this->_alreadyHandled($request, $monthlyArrivalReport, 'Only a digitally submitted report that is being reviewed can be returned for correction.');
+        }
+
+        $monthlyArrivalReport = $objReturned;
         $monthlyArrivalReport->loadMissing('listing');
         if ($monthlyArrivalReport->listing) {
             Notifier::toEstablishment(
@@ -838,13 +893,13 @@ class MonthlyReportsController extends LguController
      * figures were wrong, the LGU is the only one who can fix them (e.g.
      * after PTO returns the consolidated report for clarification).
      */
-    public function edit(Request $objRequest, MonthlyArrivalReport $monthlyArrivalReport): View
+    public function edit(Request $objRequest, MonthlyArrivalReport $monthlyArrivalReport): View|RedirectResponse
     {
-        abort_unless(
-            $objRequest->user()->can('update', $monthlyArrivalReport),
-            403,
-            'This report cannot be corrected here: it is still a draft or with the establishment for correction, or it is part of a provincial report pending or approved by PTO.'
-        );
+        $this->_authorizeReportScope($objRequest, $monthlyArrivalReport);
+
+        if (! $objRequest->user()->can('update', $monthlyArrivalReport)) {
+            return $this->_alreadyHandled($objRequest, $monthlyArrivalReport, self::NOT_CORRECTABLE_MESSAGE);
+        }
 
         $monthlyArrivalReport->loadMissing('listing');
 
@@ -864,11 +919,12 @@ class MonthlyReportsController extends LguController
      */
     public function update(Request $objRequest, MonthlyArrivalReport $monthlyArrivalReport): RedirectResponse
     {
-        abort_unless(
-            $objRequest->user()->can('update', $monthlyArrivalReport),
-            403,
-            'This report cannot be corrected here: it is still a draft or with the establishment for correction, or it is part of a provincial report pending or approved by PTO.'
-        );
+        $objUser = $objRequest->user();
+        $this->_authorizeReportScope($objRequest, $monthlyArrivalReport);
+
+        if (! $objUser->can('update', $monthlyArrivalReport)) {
+            return $this->_alreadyHandled($objRequest, $monthlyArrivalReport, self::NOT_CORRECTABLE_MESSAGE);
+        }
 
         $arrData = $objRequest->validate([
             ManualReportForm::TOTAL_FIELD => ManualReportForm::totalRules(),
@@ -884,29 +940,45 @@ class MonthlyReportsController extends LguController
             return back()->withInput()->withErrors($arrBreakdownErrors);
         }
 
-        $blnWasVerified = $monthlyArrivalReport->mar_status === MonthlyReportStatus::Verified;
-        $arrBefore = $monthlyArrivalReport->getOriginal();
+        $blnWasVerified = false;
 
         try {
-            $monthlyArrivalReport->update([
-                ...ManualReportForm::figures($arrData, $monthlyArrivalReport),
-                ...($blnWasVerified ? ['mar_status' => MonthlyReportStatus::ForReview, 'mar_verified_by' => null, 'mar_verified_at' => null] : []),
-            ]);
+            // Re-checked under a row lock: a report consolidated or returned
+            // meanwhile is not silently changed.
+            $objCorrected = LockedDecision::run(
+                $monthlyArrivalReport,
+                fn (MonthlyArrivalReport $objLocked) => $objUser->can('update', $objLocked),
+                function (MonthlyArrivalReport $objLocked) use ($objUser, $arrData, &$blnWasVerified): void {
+                    $blnWasVerified = $objLocked->mar_status === MonthlyReportStatus::Verified;
+                    $arrBefore = $objLocked->getOriginal();
+
+                    $objLocked->update([
+                        ...ManualReportForm::figures($arrData, $objLocked),
+                        ...($blnWasVerified ? ['mar_status' => MonthlyReportStatus::ForReview, 'mar_verified_by' => null, 'mar_verified_at' => null] : []),
+                    ]);
+
+                    OperationLogger::updated(
+                        $objUser,
+                        'monthly_arrival_report',
+                        $objLocked->mar_id,
+                        $objLocked->mun_id,
+                        $objLocked->lst_id,
+                        OperationLogger::diff($arrBefore, $objLocked),
+                        $arrData['reason'],
+                    );
+                },
+            );
         } catch (\Throwable $objException) {
             Log::error('Failed to correct the monthly arrival report.', ['exception' => $objException, 'mar_id' => $monthlyArrivalReport->mar_id]);
 
             return back()->with('toast', 'Something went wrong while saving. Please try again.')->with('toast_tone', 'danger');
         }
 
-        OperationLogger::updated(
-            $objRequest->user(),
-            'monthly_arrival_report',
-            $monthlyArrivalReport->mar_id,
-            $monthlyArrivalReport->mun_id,
-            $monthlyArrivalReport->lst_id,
-            OperationLogger::diff($arrBefore, $monthlyArrivalReport),
-            $arrData['reason'],
-        );
+        if ($objCorrected === null) {
+            return $this->_alreadyHandled($objRequest, $monthlyArrivalReport, self::NOT_CORRECTABLE_MESSAGE);
+        }
+
+        $monthlyArrivalReport = $objCorrected;
 
         return redirect()->route('lgu.monthlyReports.show', $this->_reportParameters($objRequest, $monthlyArrivalReport))
             ->with('toast', $blnWasVerified ? 'Report corrected — re-verify before consolidating again.' : 'Report corrected.');
@@ -914,35 +986,46 @@ class MonthlyReportsController extends LguController
 
     public function verify(Request $objRequest, MonthlyArrivalReport $monthlyArrivalReport): RedirectResponse
     {
-        abort_unless(
-            $objRequest->user()->can('verify', $monthlyArrivalReport),
-            403,
-            'Only a submitted report awaiting review can be verified.'
-        );
-
-        $arrBefore = $monthlyArrivalReport->getOriginal();
+        $objUser = $objRequest->user();
+        $this->_authorizeReportScope($objRequest, $monthlyArrivalReport);
 
         try {
-            $monthlyArrivalReport->update([
-                'mar_status' => MonthlyReportStatus::Verified,
-                'mar_verified_by' => $objRequest->user()->usr_id,
-                'mar_verified_at' => now(),
-            ]);
+            // Summary comment: only a report still For Review under the row
+            // lock is verified, so two officers verifying (or one verifying
+            // while another returns it) decide it once.
+            $objVerified = LockedDecision::run(
+                $monthlyArrivalReport,
+                fn (MonthlyArrivalReport $objLocked) => $objUser->can('verify', $objLocked),
+                function (MonthlyArrivalReport $objLocked) use ($objUser): void {
+                    $arrBefore = $objLocked->getOriginal();
+
+                    $objLocked->update([
+                        'mar_status' => MonthlyReportStatus::Verified,
+                        'mar_verified_by' => $objUser->usr_id,
+                        'mar_verified_at' => now(),
+                    ]);
+
+                    OperationLogger::validated(
+                        $objUser,
+                        'monthly_arrival_report',
+                        $objLocked->mar_id,
+                        $objLocked->mun_id,
+                        $objLocked->lst_id,
+                        OperationLogger::diff($arrBefore, $objLocked),
+                    );
+                },
+            );
         } catch (\Throwable $objException) {
             Log::error('Failed to verify the monthly arrival report.', ['exception' => $objException, 'mar_id' => $monthlyArrivalReport->mar_id]);
 
             return back()->with('toast', 'Something went wrong while saving. Please try again.')->with('toast_tone', 'danger');
         }
 
-        OperationLogger::validated(
-            $objRequest->user(),
-            'monthly_arrival_report',
-            $monthlyArrivalReport->mar_id,
-            $monthlyArrivalReport->mun_id,
-            $monthlyArrivalReport->lst_id,
-            OperationLogger::diff($arrBefore, $monthlyArrivalReport),
-        );
+        if ($objVerified === null) {
+            return $this->_alreadyHandled($objRequest, $monthlyArrivalReport);
+        }
 
+        $monthlyArrivalReport = $objVerified;
         $monthlyArrivalReport->loadMissing('listing');
         if ($monthlyArrivalReport->listing) {
             Notifier::toEstablishment(
@@ -1080,6 +1163,62 @@ class MonthlyReportsController extends LguController
         return redirect()->route('lgu.monthlyReports.municipal.show', $dtmMonth->format('Y-m'))
             ->with('toast', "{$dtmMonth->format('F Y')} municipal report submitted to PTO.");
     }
+
+    /**
+     * The "Needs action" tab: establishment reports from every month
+     * waiting for this LGU's review or verification, newest month first.
+     *
+     * @return array<int, array<string, string>>
+     */
+    private function _needsActionRows(ActionRequiredService $objActionRequired, User $objUser): array
+    {
+        return $objActionRequired->lguEstablishmentReportsQuery($objUser)
+            ->with('listing')
+            ->orderByDesc('mar_period_month')
+            ->orderBy('mar_id')
+            ->get()
+            ->map(fn (MonthlyArrivalReport $objReport) => [
+                'period' => $objReport->mar_period_month->format('F Y'),
+                'title' => (string) $objReport->listing?->lst_name,
+                'subtitle' => $objReport->mar_submission_source?->label(),
+                'status' => $objReport->mar_status->label(),
+                'tone' => $objReport->mar_status->badgeTone(),
+                'href' => route('lgu.monthlyReports.show', $objReport),
+                'action' => $objReport->mar_status === MonthlyReportStatus::Submitted ? 'Open for review' : 'Review & verify',
+            ])
+            ->all();
+    } // end _needsActionRows
+
+    /**
+     * WHO may act: a report of this LGU's own municipality that it may see.
+     * Anything else is a genuine 403 (recorded as a denied access). Whether
+     * the report's status still allows the action is checked separately,
+     * under a row lock, and answered with _alreadyHandled().
+     */
+    private function _authorizeReportScope(Request $objRequest, MonthlyArrivalReport $objReport): void
+    {
+        abort_unless($objRequest->user()->can('view', $objReport), 403);
+    } // end _authorizeReportScope
+
+    /**
+     * The friendly answer when a report changed before this decision could
+     * be applied (someone else decided first, or the page was out of date):
+     * nothing was changed, and the officer sees its current status.
+     */
+    private function _alreadyHandled(Request $objRequest, MonthlyArrivalReport $objReport, ?string $strMessage = null): RedirectResponse
+    {
+        $objCurrent = $objReport->fresh() ?? $objReport;
+        $strStatus = $objCurrent->mar_status->label();
+        $blnCanStillOpen = $objRequest->user()->can('view', $objCurrent);
+
+        $objRedirect = $blnCanStillOpen
+            ? redirect()->route('lgu.monthlyReports.show', $this->_reportParameters($objRequest, $objCurrent))
+            : redirect()->route('lgu.monthlyReports.index');
+
+        return $objRedirect
+            ->with('toast', $strMessage ?? "This report was already handled — it is now {$strStatus}. Nothing was changed.")
+            ->with('toast_tone', 'warning');
+    } // end _alreadyHandled
 
     private function _showFilter(Request $objRequest): ?string
     {

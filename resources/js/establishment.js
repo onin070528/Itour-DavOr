@@ -3,6 +3,7 @@ import { createSignImage } from './qr_sign_image';
 import { newSubmissionKey } from './submission_key';
 import { fetchWithTimeout, isRequestTimeout } from './fetch_timeout';
 import { queueCheckin } from './offline_checkin_queue';
+import { arrivalConnectionMessage, arrivalErrorMessage } from './arrival_submit_errors';
 
 /**
  * Time limit for saving an arrival. Retrying after a timeout is safe: the
@@ -339,11 +340,8 @@ function arrivalForm(config) {
                 const body = await response.json().catch(() => ({}));
 
                 if (!response.ok) {
-                    const firstError = body.errors ? Object.values(body.errors)[0]?.[0] : body.message;
-                    const message = config.isPublic && response.status === 429
-                        ? 'Too many submissions in a short time. Please wait a minute and try again.'
-                        : firstError || failure;
-                    this.notify(message, 'danger');
+                    // 419 / 429 / 5xx get iTOUR's own wording, never the raw server text.
+                    this.notify(arrivalErrorMessage(response.status, body, { isPublic: config.isPublic, isEdit: config.isEdit, fallback: failure }), 'danger');
                     return;
                 }
 
@@ -386,19 +384,9 @@ function arrivalForm(config) {
                     return;
                 }
 
-                // Summary comment: new arrivals carry a submissionKey, so a retry saves once;
+                // New arrivals carry a submissionKey, so a retry saves once;
                 // an edit has none, so staff check the record before trying again.
-                let slowMessage = "The connection is slow, so this arrival couldn't be confirmed. Please try again — it will only be saved once.";
-
-                if (config.isPublic) {
-                    slowMessage = "Your connection seems slow, so we couldn't confirm your registration. Please try again — your group will only be saved once.";
-                } else if (config.isEdit) {
-                    slowMessage = "The connection is slow, so this change couldn't be confirmed. Reload the record to check it before trying again.";
-                }
-
-                const offlineMessage = config.isPublic ? "Couldn't submit your registration — please check your connection and try again." : failure;
-
-                this.notify(isRequestTimeout(error) ? slowMessage : offlineMessage, 'danger');
+                this.notify(arrivalConnectionMessage(isRequestTimeout(error), { isPublic: config.isPublic, isEdit: config.isEdit }), 'danger');
             } finally {
                 // After a public success the submit stays disabled until
                 // "Register Another Group", so a second tap can't save twice.

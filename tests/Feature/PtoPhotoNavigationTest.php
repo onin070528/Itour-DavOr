@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
  */
 function photoNavItems(User $objUser, string $strActive, int $intCount): array
 {
-    return collect(DashboardNavigation::sections($objUser, $strActive, $intCount))->flatten(1)->keyBy('key')->all();
+    return collect(DashboardNavigation::sections($objUser, $strActive, ['directory' => $intCount]))->flatten(1)->keyBy('key')->all();
 }
 
 test('the PTO sidebar shows the photo badge on Tourism Directory and has no Photos entry', function () {

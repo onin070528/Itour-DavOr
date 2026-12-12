@@ -13,7 +13,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildToastElement } from '../../resources/js/toast.js';
+import { buildToastElement, resolveToastTone, toastDuration } from '../../resources/js/toast.js';
 
 /**
  * A minimal stand-in for the DOM: elements record their children and text,
@@ -64,19 +64,55 @@ test('an event title with HTML is shown as text and creates no element from it',
     const objText = objToast.children[1];
 
     assert.equal(objText.textContent, strMessage);
-    assert.deepEqual(objDocument.created.map((objElement) => objElement.tagName), ['DIV', 'I', 'SPAN']);
+    assert.deepEqual(objDocument.created.map((objElement) => objElement.tagName), ['DIV', 'I', 'SPAN', 'BUTTON', 'I']);
     assert.equal(objDocument.created.some((objElement) => objElement.tagName === 'IMG'), false);
 });
 
-test('the danger tone uses the alert icon and danger colours; other tones use the success style', () => {
+test('the danger tone uses the alert icon, danger colours and role alert', () => {
     const objDanger = buildToastElement(makeDocument(), 'Something went wrong.', 'danger');
-    const objSuccess = buildToastElement(makeDocument(), 'Saved.', 'neutral');
 
     assert.match(objDanger.className, /bg-danger-bg/);
+    assert.match(objDanger.className, /text-danger-strong/);
     assert.equal(objDanger.children[0].className, 'ti ti-alert-triangle');
     assert.equal(objDanger.children[0].attributes['aria-hidden'], 'true');
+    assert.equal(objDanger.attributes.role, 'alert');
+});
+
+test('success, warning and info tones each have their own style and role status', () => {
+    const objSuccess = buildToastElement(makeDocument(), 'Saved.', 'success');
+    const objWarning = buildToastElement(makeDocument(), 'Check this.', 'warning');
+    const objInfo = buildToastElement(makeDocument(), 'Saved arrivals are waiting.', 'info');
+
     assert.match(objSuccess.className, /bg-success-bg/);
     assert.equal(objSuccess.children[0].className, 'ti ti-circle-check');
+    assert.match(objWarning.className, /bg-warning-bg/);
+    assert.match(objWarning.className, /text-warning-strong/);
+    assert.match(objInfo.className, /bg-primary-100/);
+    assert.equal(objInfo.children[0].className, 'ti ti-info-circle');
+    [objSuccess, objWarning, objInfo].forEach((objToast) => assert.equal(objToast.attributes.role, 'status'));
+});
+
+test('error and neutral are aliases; an unknown or missing tone keeps the success style', () => {
+    assert.equal(resolveToastTone('error'), 'danger');
+    assert.equal(resolveToastTone('neutral'), 'info');
+    assert.equal(resolveToastTone('something-else'), 'success');
+    assert.equal(resolveToastTone(undefined), 'success');
+    assert.match(buildToastElement(makeDocument(), 'Done.').className, /bg-success-bg/);
+});
+
+test('errors stay on screen longer than other toasts', () => {
+    assert.ok(toastDuration('danger') > toastDuration('warning'));
+    assert.ok(toastDuration('warning') > toastDuration('success'));
+    assert.ok(toastDuration('success') >= 4000);
+});
+
+test('every toast has a labelled dismiss button', () => {
+    const objClose = buildToastElement(makeDocument(), 'Saved.').children[2];
+
+    assert.equal(objClose.tagName, 'BUTTON');
+    assert.equal(objClose.attributes.type, 'button');
+    assert.equal(objClose.attributes['aria-label'], 'Dismiss message');
+    assert.equal(objClose.children[0].attributes['aria-hidden'], 'true');
 });
 
 test('a missing message becomes an empty text, never the word undefined', () => {

@@ -22,6 +22,7 @@ use App\Policies\ImagePolicy;
 use App\Services\EstablishmentImageUploader;
 use App\Services\ListingPublishWorkflow;
 use App\Support\OperationLogger;
+use App\Support\PhotoUploadLimits;
 use App\Support\TourismCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -147,7 +148,9 @@ class EstablishmentsController extends LguController
             ? "{$objListing->lst_name} was added."
             : "{$objListing->lst_name} was added. Its photos were sent to the PTO for approval.";
 
-        return redirect()->route('lgu.directory.establishments.show', $objListing)->with('toast', $strMessage);
+        return redirect()->route('lgu.directory.establishments.show', $objListing)
+            ->with('toast', $strMessage)
+            ->with('photo_notice', PhotoUploadLimits::belowRecommendedNotice($arrPhotos));
     }
 
     /**

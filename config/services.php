@@ -67,6 +67,22 @@ return [
         'translation_model' => env('GEMINI_TRANSLATION_MODEL', 'gemini-flash-lite-latest'),
     ],
 
+    // Ori chatbot AI fallback (App\Services\ChatbotGeminiService). Its own key
+    // and model, fully separate from the 'gemini' translation block above,
+    // so the chatbot never shares or spends the translation key's quota.
+    // Off unless CHATBOT_AI_ENABLED=true (config/chatbot.php 'ai').
+    // gemini-3.5-flash-lite was verified on 2026-12-12 (listed by the
+    // models endpoint; structured JSON reply in about one second).
+    'gemini_chatbot' => [
+        'api_key' => env('GEMINI_CHATBOT_API_KEY'),
+        'base_url' => 'https://generativelanguage.googleapis.com/v1beta',
+        'model' => env('GEMINI_CHATBOT_MODEL', 'gemini-3.5-flash-lite'),
+        // Gemini 3.x models accept thinkingLevel ("minimal" = no thinking
+        // tokens, verified); thinkingBudget 0 is rejected. Leave empty for a
+        // model that does not support thinkingLevel.
+        'thinking_level' => env('GEMINI_CHATBOT_THINKING_LEVEL', 'minimal'),
+    ],
+
     'turnstile' => [
         'site_key' => env('TURNSTILE_SITE_KEY'),
         'secret_key' => env('TURNSTILE_SECRET_KEY'),

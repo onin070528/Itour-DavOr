@@ -537,7 +537,7 @@ test('a month with no verified reports has no DTA-2M', function () {
     $objLgu = dtaTwoLgu($objMati);
     dtaTwoReport(dtaTwoListing($objMati, 'Pending Lodge'), $objLgu, MonthlyReportStatus::ForReview, 30);
 
-    test()->actingAs($objLgu)->get(route('lgu.monthlyReports.municipal.dta', '2026-09'))->assertStatus(422);
+    test()->actingAs($objLgu)->get(route('lgu.monthlyReports.municipal.dta', '2026-09'))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
     expect(OperationLog::query()->where('opl_action', 'export_report')->count())->toBe(0);
 });
 

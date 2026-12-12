@@ -29,6 +29,12 @@ use Illuminate\Validation\ValidationException;
 
 class EstablishmentImageReviewer
 {
+    /** approve() outcome: the LGU verified the photo (it stays PENDING for the PTO). */
+    public const DECISION_VERIFIED = 'verified';
+
+    /** approve() outcome: the photo was published. */
+    public const DECISION_APPROVED = 'approved';
+
     /**
      * Approving a plain upload just publishes it. Approving a Replace
      * request does both halves in the SAME transaction — the new image
@@ -37,32 +43,42 @@ class EstablishmentImageReviewer
      * FIRST, before publishing the new one, so the database's
      * one-published-cover-per-establishment partial unique index is never
      * violated even for a single instant in between.
+     *
+     * The photo is re-read under a row lock and decided only while it is
+     * still PENDING and still this reviewer's to decide; otherwise nothing
+     * changes and null is returned (someone decided it first, or the page
+     * was out of date). $blnIsSystemDecision skips only the policy
+     * re-check, for the system's own auto-publish of a PTO upload.
+     *
+     * @return string|null self::DECISION_VERIFIED, self::DECISION_APPROVED, or null when nothing changed
      */
-    public function approve(User $objReviewer, EstablishmentImage $objImage): void
+    public function approve(User $objReviewer, EstablishmentImage $objImage, bool $blnIsSystemDecision = false): ?string
     {
-        $arrBefore = $objImage->getOriginal();
-
-        // Summary comment: the LGU's "approve" on an establishment photo is
-        // its verification — the photo stays PENDING and moves to the PTO,
-        // which alone publishes it (QA P2).
-        if ($this->isLguVerification($objReviewer, $objImage)) {
-            try {
-                $this->_applyVerification($objReviewer, $objImage);
-            } catch (\Throwable $objException) {
-                Log::error('Failed to verify establishment image.', ['exception' => $objException, 'image_id' => $objImage->img_id]);
-
-                throw ValidationException::withMessages(['image' => 'Something went wrong while saving. Please try again.']);
-            }
-
-            $this->_logVerification($objReviewer, $objImage, $arrBefore);
-            $this->_notifyUploadersOfBatchDecision(collect([$objImage]), fn () => 'Your photo was verified by your LGU and sent to the Provincial Tourism Office for approval.');
-
-            return;
-        }
+        $arrBefore = [];
+        $blnIsVerification = false;
 
         try {
-            DB::transaction(function () use ($objReviewer, $objImage) {
-                $this->_applyApproval($objReviewer, $objImage);
+            $objDecided = DB::transaction(function () use ($objReviewer, $objImage, $blnIsSystemDecision, &$arrBefore, &$blnIsVerification): ?EstablishmentImage {
+                $objLocked = EstablishmentImage::query()->lockForUpdate()->find($objImage->img_id);
+
+                if (! $this->_isStillDecidable($objLocked, $objReviewer, $blnIsSystemDecision)) {
+                    return null;
+                }
+
+                $arrBefore = $objLocked->getOriginal();
+
+                // Summary comment: the LGU's "approve" on an establishment photo is
+                // its verification — the photo stays PENDING and moves to the PTO,
+                // which alone publishes it (QA P2).
+                $blnIsVerification = $this->isLguVerification($objReviewer, $objLocked);
+
+                if ($blnIsVerification) {
+                    $this->_applyVerification($objReviewer, $objLocked);
+                } else {
+                    $this->_applyApproval($objReviewer, $objLocked);
+                }
+
+                return $objLocked;
             });
         } catch (\Throwable $objException) {
             Log::error('Failed to approve establishment image.', ['exception' => $objException, 'image_id' => $objImage->img_id]);
@@ -70,45 +86,115 @@ class EstablishmentImageReviewer
             throw ValidationException::withMessages(['image' => 'Something went wrong while saving. Please try again.']);
         }
 
+        if ($objDecided === null) {
+            return null;
+        }
+
+        // The caller's instance reflects the decision, as before.
+        $objImage->setRawAttributes($objDecided->getAttributes(), true);
+
+        if ($blnIsVerification) {
+            $this->_logVerification($objReviewer, $objDecided, $arrBefore);
+            $this->_notifyUploadersOfBatchDecision(collect([$objDecided]), fn () => 'Your photo was verified by your LGU and sent to the Provincial Tourism Office for approval.');
+
+            return self::DECISION_VERIFIED;
+        }
+
         OperationLogger::approved(
             $objReviewer,
             'establishment_image',
-            $objImage->img_id,
-            $objImage->listing->mun_id,
-            OperationLogger::diff($arrBefore, $objImage),
+            $objDecided->img_id,
+            $objDecided->listing->mun_id,
+            OperationLogger::diff($arrBefore, $objDecided),
         );
 
-        $objImage->uploadedBy?->notify(new EstablishmentImageApproved($objImage));
+        $objDecided->uploadedBy?->notify(new EstablishmentImageApproved($objDecided));
+
+        return self::DECISION_APPROVED;
     }
 
     /**
      * Returning leaves the old (if this was a Replace request) or
      * surrounding images untouched — only this one row moves to Returned,
-     * with the reviewer's note attached for the uploader to see.
+     * with the reviewer's note attached for the uploader to see. Like
+     * approve(), only a photo still PENDING (and still this reviewer's to
+     * decide) under the row lock is returned; false means nothing changed.
      */
-    public function returnImage(User $objReviewer, EstablishmentImage $objImage, string $strReason): void
+    public function returnImage(User $objReviewer, EstablishmentImage $objImage, string $strReason): bool
     {
-        $arrBefore = $objImage->getOriginal();
+        $arrBefore = [];
 
         try {
-            $this->_applyReturn($objReviewer, $objImage, $strReason);
+            $objReturned = DB::transaction(function () use ($objReviewer, $objImage, $strReason, &$arrBefore): ?EstablishmentImage {
+                $objLocked = EstablishmentImage::query()->lockForUpdate()->find($objImage->img_id);
+
+                if (! $this->_isStillDecidable($objLocked, $objReviewer, false)) {
+                    return null;
+                }
+
+                $arrBefore = $objLocked->getOriginal();
+                $this->_applyReturn($objReviewer, $objLocked, $strReason);
+
+                return $objLocked;
+            });
         } catch (\Throwable $objException) {
             Log::error('Failed to return establishment image.', ['exception' => $objException, 'image_id' => $objImage->img_id]);
 
             throw ValidationException::withMessages(['reason' => 'Something went wrong while saving. Please try again.']);
         }
 
+        if ($objReturned === null) {
+            return false;
+        }
+
+        $objImage->setRawAttributes($objReturned->getAttributes(), true);
+
         OperationLogger::returned(
             $objReviewer,
             'establishment_image',
-            $objImage->img_id,
+            $objReturned->img_id,
             $strReason,
-            $objImage->listing->mun_id,
-            OperationLogger::diff($arrBefore, $objImage),
+            $objReturned->listing->mun_id,
+            OperationLogger::diff($arrBefore, $objReturned),
         );
 
-        $objImage->uploadedBy?->notify(new EstablishmentImageReturned($objImage));
+        $objReturned->uploadedBy?->notify(new EstablishmentImageReturned($objReturned));
+
+        return true;
     }
+
+    /**
+     * Whether $objImage has already been decided as far as $objReviewer is
+     * concerned — no longer PENDING, or an establishment photo this LGU
+     * already verified (it now waits on the PTO). Used to tell a stale
+     * page (friendly "already handled") from a genuine refusal (403).
+     */
+    public function isAlreadyDecidedFor(User $objReviewer, EstablishmentImage $objImage): bool
+    {
+        if (! $objImage->isPending()) {
+            return true;
+        }
+
+        return $objReviewer->usr_role === UserRole::Lgu
+            && $objImage->img_source_role === ImageSourceRole::Establishment
+            && $objImage->isVerifiedByLgu();
+    } // end isAlreadyDecidedFor
+
+    /**
+     * Whether a single photo, re-read under its row lock, may still be
+     * decided: it exists, is still PENDING (never a Published, Returned or
+     * Archived one), and — unless the system itself is deciding — the
+     * reviewer is still its approver (an LGU that already verified it is
+     * not; the PTO is next).
+     */
+    private function _isStillDecidable(?EstablishmentImage $objImage, User $objReviewer, bool $blnIsSystemDecision): bool
+    {
+        if ($objImage === null || ! $objImage->isPending()) {
+            return false;
+        }
+
+        return $blnIsSystemDecision || $objReviewer->can('approve', $objImage);
+    } // end _isStillDecidable
 
     /**
      * Approves every still-PENDING id in $arrImageIds belonging to

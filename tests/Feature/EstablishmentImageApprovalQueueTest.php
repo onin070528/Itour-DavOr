@@ -15,6 +15,7 @@ use App\Models\EstablishmentImage;
 use App\Models\Municipality;
 use App\Models\User;
 use App\Notifications\EstablishmentImageBatchDecided;
+use App\Services\ActionRequiredService;
 use App\Services\EstablishmentImageReviewer;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -294,7 +295,7 @@ test('a replacement verified by the LGU keeps the old photo public, and the PTO 
     expect($intPublishedCovers)->toBe(1);
 });
 
-test('the badge counts establishments, not images', function () {
+test('the badge counts each photo waiting for a decision', function () {
     $mati = Municipality::query()->firstOrCreate(['mun_code' => 'MATI'], ['mun_name' => 'City of Mati']);
     $image = establishmentImageFixture(['listing_overrides' => ['lst_municipality' => 'City of Mati']]);
     $image->listing->update(['mun_id' => $mati->mun_id]);
@@ -305,11 +306,15 @@ test('the badge counts establishments, not images', function () {
 
     $lgu = User::factory()->create(['usr_role' => UserRole::Lgu, 'mun_id' => $mati->mun_id]);
 
-    // 3 pending photos across 2 establishments — the badge shows 2. Uses
+    // 3 pending photos across 2 establishments — the badge shows 3 (one
+    // per photo, the same count as the dashboard's action list). Uses
     // the Photos page itself (not the dashboard) so this test doesn't also
     // depend on the dashboard's own data.
     $response = test()->actingAs($lgu)->get(route('lgu.images.index'));
 
     $response->assertOk();
-    $response->assertSee('>2<', false);
+    // The Directory badge adds the 3 photos to the 2 listings that are
+    // themselves waiting for LGU review (FOR_LGU_REVIEW) — 5 in all.
+    $response->assertSee('data-count-badge="5" data-nav-badge="directory"', false);
+    expect(app(ActionRequiredService::class)->countFor($lgu, 'photos_lgu_review'))->toBe(3);
 });

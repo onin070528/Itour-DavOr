@@ -25,6 +25,7 @@ use App\Http\Requests\UploadEstablishmentImageRequest;
 use App\Models\Listing;
 use App\Services\EstablishmentImageUploader;
 use App\Services\ListingPublishWorkflow;
+use App\Support\PhotoUploadLimits;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -44,7 +45,9 @@ class ImagesController extends EstablishmentController
             $objWorkflow->openEstablishmentChangeRequest($objRequest->user(), $objListing);
         }
 
-        return back()->with('toast', $this->_uploadMessage($objListing, count($arrUploadedImages)));
+        return back()
+            ->with('toast', $this->_uploadMessage($objListing, count($arrUploadedImages)))
+            ->with('photo_notice', PhotoUploadLimits::belowRecommendedNotice($arrData['photos']));
     }
 
     /**

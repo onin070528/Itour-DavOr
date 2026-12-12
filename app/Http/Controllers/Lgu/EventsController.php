@@ -49,7 +49,7 @@ class EventsController extends LguController
      * The LGU may not archive (decision E3). Like the LGU destination
      * archive route, this exists only so a direct LGU attempt is refused
      * by TourismEventPolicy::archive() — 403, recorded through
-     * SecurityLogger::accessDenied() by Gate::after.
+     * SecurityLogger::forbiddenResponse() at the 403.
      */
     public function archive(Request $objRequest, TourismEvent $event): RedirectResponse
     {

@@ -30,9 +30,20 @@ return [
 
     'max_file_size_kb' => 5120,
 
-    'min_width_px' => 1200,
+    // Photo resolution policy, shared by every listing photo upload
+    // (establishments, destinations, LGU and PTO) and PTO activity photos.
+    // Below the mandatory minimum a photo is refused
+    // (App\Rules\MinimumImageDimensions). Between the minimum and the
+    // recommended size it is accepted with an informational note
+    // (App\Support\PhotoUploadLimits). Photos are never upscaled.
+    // Event photos keep their own rule (config/tourism_directory.php).
+    'min_width_px' => 640,
 
-    'min_height_px' => 800,
+    'min_height_px' => 426,
+
+    'recommended_width_px' => 1200,
+
+    'recommended_height_px' => 800,
 
     // Largest resolution accepted (width x height). GD needs about 4 MB of
     // memory per megapixel to re-encode a photo, so 40 MP stays well inside

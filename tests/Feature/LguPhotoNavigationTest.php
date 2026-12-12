@@ -80,7 +80,9 @@ test('both views mark waiting rows, count them on their tabs, and link the notic
         ->assertSee('data-photos="pending"', false)
         ->assertSee('data-photos="clear"', false)
         ->assertSee('data-filter-key="photos"', false)
-        ->assertSee('data-nav-badge="directory">3<', false);
+        // The badge counts records (ActionRequiredService): 3 photos plus the
+        // one listing waiting for the LGU's review.
+        ->assertSee('data-nav-badge="directory">4<', false);
     expect($objPage->getContent())->not->toContain('<option value="pending" selected');
 
     foreach ([$strEstablishments, $strAttractions] as $strUrl) {

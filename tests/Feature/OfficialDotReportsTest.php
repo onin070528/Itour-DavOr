@@ -240,8 +240,8 @@ test('a paper report has no daily records, so the establishment report is shown 
 
     test()->actingAs($objUser)->get(route('establishment.arrivals.officialReports'))
         ->assertOk()->assertSee('Not available')->assertDontSee('official-dot-report-frame');
-    test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.dtaOne.preview', $objReport))->assertStatus(422);
-    test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.dtaOne.pdf', $objReport))->assertStatus(422);
+    test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.dtaOne.preview', $objReport))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
+    test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.dtaOne.pdf', $objReport))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
 });
 
 test('an establishment without monthly reports sees that a missing report is never zero', function () {
@@ -294,8 +294,8 @@ test('an LGU only ever sees its own municipality, and a month without verified r
 
     test()->actingAs(dotLgu($objMati))->get(route('lgu.monthlyReports.officialReports', ['period' => '2026-07']))
         ->assertOk()->assertSee('Not available')->assertSee('There are no verified establishment reports for July 2026 yet.');
-    test()->actingAs(dotLgu($objMati))->get(route('lgu.monthlyReports.municipal.dta.preview', '2026-07'))->assertStatus(422);
-    test()->actingAs(dotLgu($objMati))->get(route('lgu.monthlyReports.municipal.dta.pdf', '2026-07'))->assertStatus(422);
+    test()->actingAs(dotLgu($objMati))->get(route('lgu.monthlyReports.municipal.dta.preview', '2026-07'))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
+    test()->actingAs(dotLgu($objMati))->get(route('lgu.monthlyReports.municipal.dta.pdf', '2026-07'))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
 });
 
 // --- PTO: Provincial Tourist Arrival Report ---
@@ -335,8 +335,8 @@ test('the PTO page uses only PTO-verified reports and lists the LGUs still missi
 test('a month without PTO-verified reports has no provincial report', function () {
     test()->actingAs(dotPto())->get(route('pto.monthlyReports.officialReports', ['period' => '2026-07']))
         ->assertOk()->assertSee('Not available')->assertSee('No LGU report for July 2026 has been verified by the PTO yet.');
-    test()->actingAs(dotPto())->get(route('pto.monthlyReports.dtaProvincial.preview', ['period' => '2026-07']))->assertStatus(422);
-    test()->actingAs(dotPto())->get(route('pto.monthlyReports.dtaProvincial.pdf', ['period' => '2026-07']))->assertStatus(422);
+    test()->actingAs(dotPto())->get(route('pto.monthlyReports.dtaProvincial.preview', ['period' => '2026-07']))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
+    test()->actingAs(dotPto())->get(route('pto.monthlyReports.dtaProvincial.pdf', ['period' => '2026-07']))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
 });
 
 // --- Role boundaries ---

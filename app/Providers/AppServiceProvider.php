@@ -15,6 +15,7 @@ use App\Models\Municipality;
 use App\Models\User;
 use App\Policies\ImagePolicy;
 use App\Policies\MunicipalityPolicy;
+use App\Services\ActionRequiredService;
 use App\Services\GeminiTranslationService;
 use App\Services\OpenAiTranslationService;
 use App\Services\TranslationService;
@@ -43,6 +44,10 @@ class AppServiceProvider extends ServiceProvider
             'gemini' => GeminiTranslationService::class,
             default => OpenAiTranslationService::class,
         });
+
+        // One instance per request: the sidebar badges, the dashboard card
+        // and the report tabs on one page share its counts.
+        $this->app->scoped(ActionRequiredService::class);
     }
 
     /**
@@ -111,6 +116,20 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute((int) config('chatbot.requests_per_minute'))->by($objRequest->ip());
         });
 
+        // Ori's Gemini fallback — ONE global budget for all visitors, not per
+        // IP, consumed only when a Gemini call is about to be made
+        // (App\Services\ChatbotGeminiService). The day key follows Google's
+        // midnight-Pacific quota reset. Over either cap, Ori falls back to
+        // its rule-based reply.
+        RateLimiter::for('chatbot-ai', function () {
+            $strDay = now((string) config('chatbot.ai.quota_timezone'))->toDateString();
+
+            return [
+                Limit::perMinute((int) config('chatbot.ai.requests_per_minute'))->by('minute'),
+                Limit::perDay((int) config('chatbot.ai.requests_per_day'))->by('day:'.$strDay),
+            ];
+        });
+
         // Find Near Me (POST with the visitor's location) — its own limit,
         // keyed by IP only. The key never includes the submitted coordinates.
         RateLimiter::for('find-near-me', function (Request $objRequest) {
@@ -171,9 +190,14 @@ class AppServiceProvider extends ServiceProvider
         // second-layer safety net for whenever one is added.
         Gate::policy(Municipality::class, MunicipalityPolicy::class);
 
+        // Summary comment: a policy check that says no is only remembered
+        // here, never logged — most are ordinary UI checks ("show the Verify
+        // button?"). A request that actually ends in 403 is recorded once,
+        // with these details, by SecurityLogger::forbiddenResponse()
+        // (bootstrap/app.php).
         Gate::after(function (User $user, string $ability, ?bool $result, array $arguments): void {
             if ($result === false) {
-                SecurityLogger::lguPolicyDenied($user, $ability, $arguments[0] ?? null);
+                SecurityLogger::rememberPolicyDenial($user, $ability, $arguments[0] ?? null);
             }
         });
     }

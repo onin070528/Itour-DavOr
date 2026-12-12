@@ -103,8 +103,9 @@ test('an approved municipal report cannot be approved or returned again', functi
     $report = makeMunicipalReport(['mrp_status' => MunicipalReport::STATUS_APPROVED]);
     $pto = actingAsPtoAdministrator();
 
-    test()->actingAs($pto)->patch(route('pto.municipalReports.approve', $report))->assertForbidden();
-    test()->actingAs($pto)->patch(route('pto.municipalReports.return', $report), ['remarks' => 'x'])->assertForbidden();
+    test()->actingAs($pto)->patch(route('pto.municipalReports.approve', $report))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
+    test()->actingAs($pto)->patch(route('pto.municipalReports.return', $report), ['remarks' => 'x'])->assertRedirect()->assertSessionHas('toast_tone', 'warning');
+    expect($report->fresh()->mrp_status)->toBe(MunicipalReport::STATUS_APPROVED);
 });
 
 test('a returned municipal report offers no Verify or Return, and both are refused on the server until the LGU resubmits', function () {
@@ -117,8 +118,8 @@ test('a returned municipal report offers no Verify or Return, and both are refus
         ->assertDontSee(route('pto.municipalReports.approve', $report), false)
         ->assertDontSee(route('pto.municipalReports.return', $report), false);
 
-    test()->actingAs($pto)->patch(route('pto.municipalReports.approve', $report))->assertForbidden();
-    test()->actingAs($pto)->patch(route('pto.municipalReports.return', $report), ['remarks' => 'Again.'])->assertForbidden();
+    test()->actingAs($pto)->patch(route('pto.municipalReports.approve', $report))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
+    test()->actingAs($pto)->patch(route('pto.municipalReports.return', $report), ['remarks' => 'Again.'])->assertRedirect()->assertSessionHas('toast_tone', 'warning');
     expect($report->fresh()->mrp_status)->toBe(MunicipalReport::STATUS_RETURNED);
     expect($report->fresh()->mrp_remarks)->toBe('Please recheck the totals.');
 

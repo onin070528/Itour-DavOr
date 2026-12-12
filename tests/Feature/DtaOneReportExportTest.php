@@ -503,7 +503,7 @@ test('a Manual/Paper report has no daily records, so no DTA-1 is offered or gene
         'mar_total_visitors' => 40, 'mar_submitted_by' => $objLgu->usr_id, 'mar_submitted_at' => now(),
     ]);
 
-    test()->actingAs($objLgu)->get(route('lgu.monthlyReports.dtaOne', $objReport))->assertStatus(422);
+    test()->actingAs($objLgu)->get(route('lgu.monthlyReports.dtaOne', $objReport))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
     test()->actingAs($objLgu)->get(route('lgu.monthlyReports.show', $objReport))->assertOk()->assertDontSee('Download Monthly Tourist Arrival Report');
 
     expect(OperationLog::query()->where('opl_action', 'export_report')->count())->toBe(0);
@@ -513,7 +513,7 @@ test('a suspended establishment is not QR-enabled, so its report offers no DTA-1
     [$objListing, $objUser, $objReport] = dtaOneAugustReport();
     $objListing->forceFill(['lst_status' => 'Suspended'])->save();
 
-    test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.dtaOne', $objReport))->assertStatus(422);
+    test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.dtaOne', $objReport))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
 });
 
 // --- Report pages ---

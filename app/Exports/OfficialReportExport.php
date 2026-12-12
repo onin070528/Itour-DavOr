@@ -58,6 +58,21 @@ class OfficialReportExport implements FromCollection, WithHeadings, WithStrictNu
 
         $objRows->push(['GRAND TOTAL', '', '', ...$this->_figures($this->report['grand_total'])]);
 
+        // The PTO working draft's reports that are not yet verified (decision
+        // R1), below the grand total and outside every figure; other reports
+        // have no not_counted key and end at the grand total as before.
+        $arrNotCounted = $this->report['not_counted'] ?? [];
+
+        if ($arrNotCounted !== []) {
+            $objRows->push([]);
+            $objRows->push(['Not yet verified — not counted in the totals above']);
+            $objRows->push(['Establishment', 'Municipality', 'Status', 'Note']);
+
+            foreach ($arrNotCounted as $arrNotCountedRow) {
+                $objRows->push([$arrNotCountedRow['establishment'], $arrNotCountedRow['municipality'], $arrNotCountedRow['status'], $arrNotCountedRow['note']]);
+            }
+        }
+
         return $objRows;
     }
 

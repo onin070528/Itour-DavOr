@@ -144,13 +144,16 @@ test('badges drop to zero after the decision', function () {
         'img_uploaded_by' => $uploader->usr_id, 'img_has_ownership_declared' => true,
     ]);
 
-    test()->actingAs($lgu)->get(route('lgu.dashboard'))->assertSee('data-nav-badge="directory">1<', false);
+    // The badge counts records (ActionRequiredService): the photo and the
+    // listing waiting for the LGU's review.
+    test()->actingAs($lgu)->get(route('lgu.dashboard'))->assertSee('data-nav-badge="directory">2<', false);
 
     test()->actingAs($lgu)->patch(route('lgu.images.approveBatch', $listing), [
         'image_ids' => [$image->img_id],
     ])->assertRedirect();
 
-    test()->actingAs($lgu)->get(route('lgu.dashboard'))->assertDontSee('data-nav-badge', false);
+    // The photo decision is done; only the listing review is left.
+    test()->actingAs($lgu)->get(route('lgu.dashboard'))->assertSee('data-nav-badge="directory">1<', false);
 });
 
 test('the PTO queue municipality filter narrows cards to one municipality', function () {

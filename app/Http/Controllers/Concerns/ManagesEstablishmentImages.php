@@ -20,6 +20,7 @@ use App\Services\EstablishmentImageManager;
 use App\Services\EstablishmentImageUploader;
 use App\Services\ListingPublishWorkflow;
 use App\Support\PhotoCredit;
+use App\Support\PhotoUploadLimits;
 use App\Support\SecurityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -60,7 +61,9 @@ trait ManagesEstablishmentImages
             return $this->_imageActionFailed('replace an establishment image', $objException, $image);
         }
 
-        return back()->with('toast', 'Replacement submitted.');
+        return back()
+            ->with('toast', 'Replacement submitted.')
+            ->with('photo_notice', PhotoUploadLimits::belowRecommendedNotice([$arrData['photo']]));
     }
 
     public function removeImage(Request $objRequest, EstablishmentImage $image, EstablishmentImageManager $objManager): RedirectResponse
@@ -118,7 +121,7 @@ trait ManagesEstablishmentImages
     {
         // ImagePolicy is called directly here (its Listing argument would
         // resolve to ListingPolicy through the Gate), so a denial is
-        // security-logged explicitly, the same way Gate::after logs others.
+        // security-logged explicitly (a Gate denial is logged at the 403).
         if (! app(ImagePolicy::class)->manageListing($objRequest->user(), $listing)) {
             SecurityLogger::lguPolicyDenied($objRequest->user(), 'manageListing', $listing);
             abort(403);

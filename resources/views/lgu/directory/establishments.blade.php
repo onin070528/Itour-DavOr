@@ -118,7 +118,7 @@
                             <button type="button" data-modal-open="return-establishment-{{ $listing['id'] }}" class="rounded-sm border border-danger/30 px-4 py-2 text-sm font-semibold text-danger hover:bg-danger-bg">
                                 Return to Establishment
                             </button>
-                            <form method="POST" action="{{ route('lgu.directory.establishments.submit', $listing['id']) }}">
+                            <form data-submit-once method="POST" action="{{ route('lgu.directory.establishments.submit', $listing['id']) }}">
                                 @csrf
                                 @method('PATCH')
                                 <button
@@ -147,7 +147,7 @@
 
                 @if (in_array($listing['status'], ['DRAFT', 'FOR_PTO_REVIEW', 'UNPUBLISHED', 'FOR_LGU_REVIEW'], true))
                     <x-dashboard.modal id="return-establishment-{{ $listing['id'] }}" title="Return to Establishment">
-                        <form id="return-establishment-form-{{ $listing['id'] }}" method="POST" action="{{ route('lgu.directory.establishments.return', $listing['id']) }}" class="flex flex-col gap-3">
+                        <form data-submit-once id="return-establishment-form-{{ $listing['id'] }}" method="POST" action="{{ route('lgu.directory.establishments.return', $listing['id']) }}" class="flex flex-col gap-3">
                             @csrf
                             @method('PATCH')
                             <label class="text-xs font-semibold text-sand-700">Reason <span class="text-danger" aria-hidden="true">*</span></label>

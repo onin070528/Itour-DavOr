@@ -248,13 +248,13 @@
                 <a href="{{ route('establishment.arrivals.edit', $record) }}" class="btn-secondary min-h-10">{{ $record->isQrCheckin() ? 'Edit on Behalf' : 'Edit' }}</a>
             @endcan
             @can('resubmit', $record)
-                <form method="POST" action="{{ route('establishment.arrivals.resubmit', $record) }}">
+                <form data-submit-once method="POST" action="{{ route('establishment.arrivals.resubmit', $record) }}">
                     @csrf
                     <button type="submit" class="btn-primary min-h-10">Resubmit for Verification</button>
                 </form>
             @endcan
             @can('approve', $record)
-                <form method="POST" action="{{ route('establishment.arrivals.approve', $record) }}">
+                <form data-submit-once method="POST" action="{{ route('establishment.arrivals.approve', $record) }}">
                     @csrf
                     <button type="submit" class="btn-primary min-h-10">Approve · {{ $record->arr_party_size }} {{ str('visitor')->plural($record->arr_party_size) }}</button>
                 </form>
@@ -273,7 +273,7 @@
 
 @can('returnForCorrection', $record)
     <x-dashboard.modal id="arrival-return-{{ $record->arr_id }}" :title="'Return '.$record->displayId().' for Correction'">
-        <form method="POST" action="{{ route('establishment.arrivals.return', $record) }}" id="arrival-return-form-{{ $record->arr_id }}">
+        <form data-submit-once method="POST" action="{{ route('establishment.arrivals.return', $record) }}" id="arrival-return-form-{{ $record->arr_id }}">
             @csrf
             <p class="text-sm text-sand-600">A returned registration is not counted. Say what needs correcting — for example, "Headcount doesn't match the group at the front desk" or "Same group as GR-12".</p>
             <label for="arrival-return-reason-{{ $record->arr_id }}" class="mt-3 block text-xs font-semibold text-sand-700">Reason <span class="text-danger" aria-hidden="true">*</span></label>

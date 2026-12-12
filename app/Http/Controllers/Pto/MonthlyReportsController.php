@@ -29,6 +29,7 @@ use App\Support\DtaOneReportBuilder;
 use App\Support\DtaProvincialReportBuilder;
 use App\Support\OfficialReportBuilder;
 use App\Support\OperationLogger;
+use App\Support\ReportRefusal;
 use App\Support\TourismAnalytics;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
@@ -372,8 +373,8 @@ class MonthlyReportsController extends PtoController
     } // end _provincialDtaReport
 
     /**
-     * As _provincialDtaReport(), for a download or preview: 422 when the
-     * month has nothing to show.
+     * As _provincialDtaReport(), for a download or preview: a friendly
+     * message back on the page when the month has nothing to show.
      *
      * @return array<string, mixed>
      */
@@ -381,7 +382,9 @@ class MonthlyReportsController extends PtoController
     {
         [$arrReport, $strUnavailable] = $this->_provincialDtaReport($dtmMonth);
 
-        abort_if($strUnavailable !== null, 422, (string) $strUnavailable);
+        if ($strUnavailable !== null) {
+            ReportRefusal::backWith($strUnavailable, route('pto.monthlyReports.officialReports'));
+        }
 
         return $arrReport;
     } // end _availableProvincialDtaReport
@@ -393,7 +396,9 @@ class MonthlyReportsController extends PtoController
     public function dtaOne(Request $objRequest, MonthlyArrivalReport $monthlyArrivalReport): StreamedResponse
     {
         abort_unless($objRequest->user()->can('view', $monthlyArrivalReport), 403);
-        abort_unless(DtaOneReportBuilder::isAvailableFor($monthlyArrivalReport), 422, DtaOneReportBuilder::UNAVAILABLE_MESSAGE);
+        if (! DtaOneReportBuilder::isAvailableFor($monthlyArrivalReport)) {
+            ReportRefusal::backWith(DtaOneReportBuilder::UNAVAILABLE_MESSAGE, route('pto.monthlyReports.show', $monthlyArrivalReport));
+        }
 
         return DtaOneReportExport::download($monthlyArrivalReport, $objRequest->user());
     } // end dtaOne
@@ -478,7 +483,9 @@ class MonthlyReportsController extends PtoController
         $objRows = collect($arrData['groups'])->flatMap(fn (array $arrGroup) => $arrGroup['rows']);
         $arrErrors = OfficialReportBuilder::validateColumnSums($objRows);
 
-        abort_if($arrErrors !== [], 422, 'This report cannot be generated until its Male/Female and Local/Foreign columns none adds up to more than the Total for any establishment: '.implode(' ', $arrErrors));
+        if ($arrErrors !== []) {
+            ReportRefusal::backWith('This report cannot be generated yet: for each establishment, Male + Female and Local + Foreign must not be more than the Total. Please correct the figures first. '.implode(' ', $arrErrors), route('pto.monthlyReports.index'));
+        }
     }
 
     private function currentMunicipalReport(Municipality $objMunicipality, CarbonImmutable $dtmMonth): ?MunicipalReport
@@ -494,9 +501,12 @@ class MonthlyReportsController extends PtoController
     /**
      * Builds the generic shape resources/views/pdf/official-report.blade.php
      * renders, straight from establishment-level data — see
-     * App\Support\OfficialReportBuilder. Always a live Draft: this method is
-     * only ever reached when no Verified MunicipalReport exists yet for the
-     * period (officialReport()/Pdf()/Excel() redirect to that one instead).
+     * App\Support\OfficialReportBuilder. Always a live working draft: this
+     * method is only ever reached when no Verified MunicipalReport exists yet
+     * for the period (officialReport()/Pdf()/Excel() redirect to that one
+     * instead). Only establishment reports the LGU has Verified are counted
+     * in the totals (decision R1); reports still Submitted, For Review or
+     * For Correction are listed under `not_counted` and add nothing.
      *
      * @return array<string, mixed>
      */
@@ -510,13 +520,16 @@ class MonthlyReportsController extends PtoController
 
         $objReportsByListing = MonthlyArrivalReport::query()
             ->where('mun_id', $objMunicipality->mun_id)
-            ->where('mar_status', '!=', MonthlyReportStatus::Draft)
+            ->where('mar_status', MonthlyReportStatus::Verified)
             ->forPeriod($dtmMonth)
             ->with('submitter')
             ->get()
             ->keyBy('lst_id');
 
         $objReported = $objEstablishments->filter(fn (Listing $objListing) => $objReportsByListing->has($objListing->lst_id));
+        $arrNotCounted = $this->_notYetVerifiedReports($objMunicipality, $dtmMonth, $objEstablishments);
+        $intForCorrectionCount = collect($arrNotCounted)->where('is_for_correction', true)->count();
+        $intAwaitingReviewCount = count($arrNotCounted) - $intForCorrectionCount;
 
         $objRows = $objReported->map(function (Listing $objListing) use ($objReportsByListing) {
             $objMonthlyReport = $objReportsByListing->get($objListing->lst_id);
@@ -545,15 +558,18 @@ class MonthlyReportsController extends PtoController
             ],
             'period_label' => $dtmMonth->format('F Y'),
             'reference_number' => sprintf('PTR-%03d-%s', $objMunicipality->mun_id, $dtmMonth->format('Ym')),
-            'status_label' => 'Draft',
+            'status_label' => 'Working draft — not approved',
             'is_draft' => true,
             'verified_label' => null,
             'revision_number' => 1,
             'supersedes_reference' => null,
-            'submission_summary' => "{$objReported->count()} of {$objEstablishments->count()} establishments reported ({$intDigitalCount} digital, {$intPaperCount} paper)",
+            'submission_summary' => "{$objReported->count()} of {$objEstablishments->count()} establishments verified by the LGU ({$intDigitalCount} digital, {$intPaperCount} paper); "
+                ."{$intAwaitingReviewCount} awaiting LGU review and {$intForCorrectionCount} returned for correction are not counted",
             'groups' => OfficialReportBuilder::groupByCategory($objRows),
             'grand_total' => OfficialReportBuilder::sumRows($objRows),
-            'remarks' => 'Preliminary — not yet consolidated or verified for this period.',
+            'not_counted' => $arrNotCounted,
+            'remarks' => 'Working draft — not approved. The totals include only establishment reports the LGU has verified. '
+                .'Reports still awaiting LGU review or returned for correction are listed separately and are not counted.',
             'signatures' => [
                 'prepared_by' => ['name' => null, 'position' => 'Provincial Tourism Office', 'date' => null],
                 'reviewed_by' => ['name' => null, 'position' => 'Provincial Tourism Office', 'date' => null],
@@ -563,6 +579,38 @@ class MonthlyReportsController extends PtoController
             'generated_at' => now()->format('M j, Y g:i A'),
         ];
     }
+
+    /**
+     * The period's establishment reports that are sent but not yet verified
+     * by the LGU (Submitted, For Review, For Correction), for the working
+     * draft's "not counted" list. Drafts are not listed: they were never
+     * sent.
+     *
+     * @param  Collection<int, Listing>  $objEstablishments
+     * @return array<int, array{establishment: string, municipality: string, status: string, is_for_correction: bool, note: string}>
+     */
+    private function _notYetVerifiedReports(Municipality $objMunicipality, CarbonImmutable $dtmMonth, Collection $objEstablishments): array
+    {
+        $arrNotVerifiedStatuses = [MonthlyReportStatus::Submitted, MonthlyReportStatus::ForReview, MonthlyReportStatus::ForCorrection];
+        $objListingsById = $objEstablishments->keyBy('lst_id');
+
+        return MonthlyArrivalReport::query()
+            ->where('mun_id', $objMunicipality->mun_id)
+            ->whereIn('mar_status', $arrNotVerifiedStatuses)
+            ->forPeriod($dtmMonth)
+            ->get()
+            ->filter(fn (MonthlyArrivalReport $objReport) => $objListingsById->has($objReport->lst_id))
+            ->map(fn (MonthlyArrivalReport $objReport) => [
+                'establishment' => $objListingsById->get($objReport->lst_id)->lst_name,
+                'municipality' => $objMunicipality->mun_name,
+                'status' => $objReport->mar_status->label(),
+                'is_for_correction' => $objReport->mar_status === MonthlyReportStatus::ForCorrection,
+                'note' => 'Not yet verified — not counted',
+            ])
+            ->sortBy('establishment')
+            ->values()
+            ->all();
+    } // end _notYetVerifiedReports
 
     private function resolveMunicipality(Request $objRequest, Collection $objMunicipalities): ?Municipality
     {

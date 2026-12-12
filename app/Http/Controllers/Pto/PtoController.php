@@ -12,7 +12,6 @@
 namespace App\Http\Controllers\Pto;
 
 use App\Http\Controllers\Controller;
-use App\Models\EstablishmentImage;
 use App\Support\DashboardNavigation;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -29,26 +28,10 @@ abstract class PtoController extends Controller
     {
         return view($strView, array_merge([
             'user' => $objRequest->user(),
-            'navSections' => DashboardNavigation::sections($objRequest->user(), $strActiveKey, $this->_imageApprovalCount()),
+            'navSections' => DashboardNavigation::sections($objRequest->user(), $strActiveKey),
             'pageTitle' => $strPageTitle,
             'accountHeading' => 'System',
             'settingsHref' => route('pto.settings'),
         ], $arrData));
-    }
-
-    /**
-     * Establishments (not images) with at least one Pending photo routed
-     * to PTO — LGU uploads and LGU-verified establishment photos,
-     * province-wide (App\Policies\
-     * ImagePolicy::approve() routing, mirrored here for the badge count —
-     * one card per establishment on the queue page, so the badge counts
-     * cards, not photos).
-     */
-    private function _imageApprovalCount(): int
-    {
-        return EstablishmentImage::query()
-            ->awaitingPtoDecision()
-            ->distinct()
-            ->count('lst_id');
     }
 }

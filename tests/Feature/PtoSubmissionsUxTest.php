@@ -122,7 +122,7 @@ test('column errors show before Verify, and the server still refuses', function 
         ->assertViewHas('balanceErrors', fn (array $arrErrors) => $arrErrors !== [])
         ->assertSee('This report cannot be verified yet');
 
-    test()->actingAs(ptoUxPto())->patch(route('pto.municipalReports.approve', $objReport))->assertStatus(422);
+    test()->actingAs(ptoUxPto())->patch(route('pto.municipalReports.approve', $objReport))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
     expect($objReport->fresh()->mrp_status)->toBe(MunicipalReport::STATUS_SUBMITTED);
 });
 

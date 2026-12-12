@@ -44,7 +44,7 @@ class UploadEstablishmentImageRequest extends FormRequest
         $blnIsAllowed = app(ImagePolicy::class)->uploadFor($this->user(), $objListing);
 
         // ImagePolicy is called directly (not through the Gate), so a
-        // denial is security-logged explicitly, as Gate::after logs others.
+        // denial is security-logged explicitly (a Gate denial is logged at the 403).
         if (! $blnIsAllowed) {
             SecurityLogger::lguPolicyDenied($this->user(), 'uploadFor', $objListing);
         }

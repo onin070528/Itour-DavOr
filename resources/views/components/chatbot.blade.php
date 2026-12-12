@@ -8,12 +8,25 @@
 {{--
     Floating Ori tourism assistant widget, pinned to the bottom-right corner of
     the public site. initChatbot() in app.js posts each message to
-    POST /chatbot, which answers from the local knowledge base only.
+    POST /chatbot, which answers from the local knowledge base and published
+    listings, with the optional Gemini fallback only when CHATBOT_AI_ENABLED.
 --}}
+@php
+    // Public FAQ topics and questions for the menu — never the answers.
+    $arrFaqCategories = collect((array) config('chatbot.faq'))->map(fn (array $arrCategory): array => [
+        'id' => $arrCategory['id'],
+        'label' => $arrCategory['label'],
+        'icon' => $arrCategory['icon'],
+        'questions' => collect($arrCategory['questions'])->map(fn (array $arrQuestion): array => [
+            'id' => $arrQuestion['id'],
+            'question' => $arrQuestion['question'],
+        ])->all(),
+    ])->all();
+@endphp
 <div id="chatbot-root">
     <div
         id="chatbot-panel"
-        class="fixed right-3 bottom-20 z-50 hidden h-[430px] max-h-[70vh] w-[330px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-sand-200 bg-sand-0 shadow-2xl sm:right-6 sm:w-[350px]"
+        class="fixed right-3 bottom-20 z-50 hidden h-[430px] max-h-[70vh] w-[330px] max-sm:h-[530px] max-sm:max-h-[calc(100dvh-6rem)] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-sand-200 bg-sand-0 shadow-2xl sm:right-6 sm:w-[350px]"
         role="dialog"
         aria-modal="false"
         aria-labelledby="chatbot-heading"
@@ -67,27 +80,47 @@
                 </span>
                 <div class="max-w-[85%] rounded-md rounded-tl-none bg-sand-100 px-3 py-2 text-sm leading-relaxed text-sand-800">
                     <p class="mb-2 font-medium text-sand-900">Hi! I'm Ori. 👋</p>
-                    <p>I can help you explore tourism information in Davao Oriental, including destinations, accommodations, activities, and other available tourism information.</p>
+                    {{-- Small screens get a shorter welcome so the topic buttons stay in view. --}}
+                    <p class="sm:hidden">Ask me about Davao Oriental tourism: choose a topic below, or type your own question.</p>
+                    <p class="hidden sm:block">I can help you explore tourism information in Davao Oriental, including destinations, accommodations, activities, and other available tourism information.</p>
+                    <p class="mt-2 hidden sm:block">Choose a topic below, or type your own question.</p>
+                    @if (config('chatbot.ai.enabled'))
+                        {{-- Wider screens; small screens show the compact notice under the message box. --}}
+                        <p class="mt-2 hidden text-xs text-sand-600 sm:block" data-chatbot-ai-notice>
+                            Some typed questions may be answered with the help of Google Gemini AI.
+                            Please don't share personal details.
+                            <a href="{{ route('privacy') }}" class="font-medium text-primary-700 underline">Privacy notice</a>
+                        </p>
+                    @endif
                 </div>
             </div>
 
-            <div class="flex flex-wrap gap-2 pl-9">
-                <button type="button" data-chatbot-suggestion class="chatbot-suggestion rounded-full border border-primary-300 bg-sand-0 px-3 py-1.5 text-xs font-medium text-primary-700 transition-colors hover:bg-primary-100">
-                    What places can I visit in Mati?
-                </button>
-                <button type="button" data-chatbot-suggestion class="chatbot-suggestion rounded-full border border-primary-300 bg-sand-0 px-3 py-1.5 text-xs font-medium text-primary-700 transition-colors hover:bg-primary-100">
-                    What destinations are near me?
-                </button>
-                <button type="button" data-chatbot-suggestion class="chatbot-suggestion rounded-full border border-primary-300 bg-sand-0 px-3 py-1.5 text-xs font-medium text-primary-700 transition-colors hover:bg-primary-100">
-                    Where can I stay in Davao Oriental?
-                </button>
-                <button type="button" data-chatbot-suggestion class="chatbot-suggestion rounded-full border border-primary-300 bg-sand-0 px-3 py-1.5 text-xs font-medium text-primary-700 transition-colors hover:bg-primary-100">
-                    What tourism activities are available?
-                </button>
+            {{-- Fixed FAQ topics (config('chatbot.faq')). Choosing one lists its
+                 questions in the chat (resources/js/ori_faq.js); choosing a
+                 question posts its id to POST /chatbot. --}}
+            <div class="flex flex-wrap gap-2 pl-9" data-chatbot-faq-menu aria-label="Frequently asked topics" role="group">
+                @foreach ($arrFaqCategories as $arrCategory)
+                    <button type="button" data-chatbot-faq-category="{{ $arrCategory['id'] }}" class="chatbot-suggestion inline-flex items-center gap-1.5 rounded-full border border-primary-300 bg-sand-0 px-3 py-1.5 text-xs font-medium text-primary-700 transition-colors hover:bg-primary-100">
+                        <i class="ti {{ $arrCategory['icon'] }} text-sm" aria-hidden="true"></i>
+                        {{ $arrCategory['label'] }}
+                    </button>
+                @endforeach
             </div>
         </div>
 
-        <form id="chatbot-form" class="flex items-center gap-2 border-t border-sand-200 bg-sand-0 p-2.5">
+        {{-- Topic and question text only; answers are built by the server. --}}
+        <script type="application/json" id="chatbot-faq-data">@json($arrFaqCategories)</script>
+
+        {{-- data-ai-enabled: only then does the browser send the last
+             exchanges (kept in memory, at most data-history-items messages
+             of data-history-text-length characters) with a typed question. --}}
+        <form
+            id="chatbot-form"
+            class="flex items-center gap-2 border-t border-sand-200 bg-sand-0 p-2.5"
+            data-ai-enabled="{{ config('chatbot.ai.enabled') ? 'true' : 'false' }}"
+            data-history-items="{{ (int) config('chatbot.ai.history_items') }}"
+            data-history-text-length="{{ (int) config('chatbot.ai.history_text_length') }}"
+        >
             <label for="chatbot-input" class="sr-only">Type your message</label>
             <input
                 id="chatbot-input"
@@ -104,6 +137,15 @@
                 <i class="ti ti-send text-lg" aria-hidden="true"></i>
             </button>
         </form>
+
+        @if (config('chatbot.ai.enabled'))
+            {{-- Small screens: the same notice in one short line, always visible
+                 under the message box, so the topic buttons stay in view. --}}
+            <p class="bg-sand-0 px-3 pb-2 text-[11px] leading-snug text-sand-600 sm:hidden" data-chatbot-ai-notice-compact>
+                Some answers may use Google Gemini AI. Don't share personal details.
+                <a href="{{ route('privacy') }}" class="font-medium text-primary-700 underline">Privacy notice</a>
+            </p>
+        @endif
     </div>
 
     {{-- Slim restore tab on the right edge, shown only while Ori is hidden. --}}

@@ -14,6 +14,7 @@ namespace App\Http\Controllers\Pto;
 use App\Http\Requests\ActivityRequest;
 use App\Models\Activity;
 use App\Services\ActivityService;
+use App\Support\PhotoUploadLimits;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -61,7 +62,9 @@ class ActivitiesController extends PtoController
             return back()->withInput()->with('toast', 'Something went wrong while saving. Please try again.')->with('toast_tone', 'danger');
         }
 
-        return redirect()->route('pto.activities.index')->with('toast', "{$objActivity->act_name} was added.");
+        return redirect()->route('pto.activities.index')
+            ->with('toast', "{$objActivity->act_name} was added.")
+            ->with('photo_notice', PhotoUploadLimits::belowRecommendedNotice([$objRequest->file('image')]));
     }
 
     public function edit(Request $objRequest, Activity $activity): View
@@ -81,7 +84,9 @@ class ActivitiesController extends PtoController
             return back()->withInput()->with('toast', 'Something went wrong while saving. Please try again.')->with('toast_tone', 'danger');
         }
 
-        return redirect()->route('pto.activities.index')->with('toast', 'Activity saved.');
+        return redirect()->route('pto.activities.index')
+            ->with('toast', 'Activity saved.')
+            ->with('photo_notice', PhotoUploadLimits::belowRecommendedNotice([$objRequest->file('image')]));
     }
 
     public function destroy(Request $objRequest, Activity $activity): RedirectResponse

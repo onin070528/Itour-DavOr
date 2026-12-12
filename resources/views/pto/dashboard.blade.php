@@ -25,6 +25,8 @@
         description="Tourist arrivals, destinations, establishments, and tourist experience across Davao Oriental."
     />
 
+    <x-dashboard.attention-card class="mt-6" :items="$attentionItems ?? []" />
+
     {{-- Filters: every section below respects these, applied server-side
          (Destination Performance skips the Establishment filter).
          Only Verified reports ever count toward a total — see

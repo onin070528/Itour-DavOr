@@ -2,6 +2,8 @@ import { registerSW } from 'virtual:pwa-register';
 import { initFindNearMe, requestCurrentPosition, requestNearbyPlaces } from './find_near_me';
 import { initTouristFeedbackForm } from './tourist_feedback_form';
 import { initOriWidget } from './ori_widget';
+import { initOriFaq } from './ori_faq';
+import { createOriHistory } from './ori_history';
 import { initExploreOriClearance } from './explore_ori_clearance';
 import { initWeatherChip } from './weather_chip';
 import { initAdvisoryBanner } from './advisory_banner';
@@ -1594,7 +1596,19 @@ function initChatbot() {
         return;
     }
 
+    // Last exchanges, kept in this page's memory only (never storage) and
+    // sent with a typed question only when the AI fallback is on. Cleared
+    // when Ori is closed or hidden, and lost on reload. A reply that comes
+    // back after Ori was closed is not remembered (resources/js/ori_history.js).
+    const isAiEnabled = form.dataset.aiEnabled === 'true';
+    const history = createOriHistory({
+        isEnabled: isAiEnabled,
+        maxItems: Number(form.dataset.historyItems) || 6,
+        maxTextLength: Number(form.dataset.historyTextLength) || 600,
+    });
+
     const setOpen = (open) => {
+        if (!open) history.clear();
         panel.classList.toggle('hidden', !open);
         panel.classList.toggle('flex', open);
         toggle.setAttribute('aria-expanded', String(open));
@@ -1609,13 +1623,17 @@ function initChatbot() {
 
     let isWaiting = false;
 
-    // Posts the message to the knowledge-base endpoint (POST /chatbot). The
-    // reply is plain text rendered with textContent; links come from the server.
-    const sendMessage = async (text) => {
-        if (isWaiting) return;
+    // Posts the message, or a fixed FAQ question's id, to the knowledge-base
+    // endpoint (POST /chatbot). The reply is plain text rendered with
+    // textContent; links come from the server. Resolves to false only when
+    // another request is still waiting (nothing was sent).
+    const sendMessage = async (text, faqId = null) => {
+        if (isWaiting) return false;
 
         isWaiting = true;
         appendMessage(text, 'user');
+        const historyTicket = history.ticket();
+        const earlierExchanges = history.items();
 
         try {
             const response = await fetchWithTimeout(form.dataset.endpoint || '/chatbot', {
@@ -1626,12 +1644,14 @@ function initChatbot() {
                     Accept: 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
                 },
-                body: JSON.stringify({ message: text }),
+                body: JSON.stringify(faqId
+                    ? { faq_id: faqId }
+                    : { message: text, ...(isAiEnabled && earlierExchanges.length > 0 ? { history: earlierExchanges } : {}) }),
             });
 
             if (response.status === 429) {
                 appendMessage("You're sending messages too quickly. Please wait a moment and try again.", 'bot');
-                return;
+                return true;
             }
 
             const data = await response.json().catch(() => null);
@@ -1641,6 +1661,7 @@ function initChatbot() {
             }
 
             appendMessage(data.reply, 'bot', data.links ?? []);
+            history.remember(historyTicket, text, data.reply, response.headers.get('X-Ori-Context'));
         } catch (error) {
             appendMessage(isRequestTimeout(error)
                 ? 'This is taking longer than usual — your connection may be slow. Please try again in a moment.'
@@ -1648,6 +1669,8 @@ function initChatbot() {
         } finally {
             isWaiting = false;
         }
+
+        return true;
     };
 
     form.addEventListener('submit', (event) => {
@@ -1659,11 +1682,8 @@ function initChatbot() {
         sendMessage(text);
     });
 
-    messages.querySelectorAll('[data-chatbot-suggestion]').forEach((button) => {
-        button.addEventListener('click', () => {
-            sendMessage(button.textContent.trim());
-        });
-    });
+    // Fixed FAQ topics and questions (resources/js/ori_faq.js).
+    initOriFaq({ messages, appendMessage, sendFaq: sendMessage });
 
     function appendMessage(text, from, links = []) {
         const wrapper = document.createElement('div');

@@ -139,7 +139,7 @@ class DirectoryController extends LguController
      * Archiving is PTO-only (Objective 3, D3; Pto\DirectoryController::
      * updateStatus()). The LGU interface no longer offers it; this route
      * stays only so a direct LGU request is answered with 403 and recorded
-     * by SecurityLogger::accessDenied() (Gate::after in AppServiceProvider)
+     * once by SecurityLogger::forbiddenResponse() (bootstrap/app.php)
      * instead of silently doing nothing. A cross-municipality attempt is
      * still logged as a municipality-scope denial first; an own-municipality
      * attempt is denied by ListingPolicy::archive(), which never allows an

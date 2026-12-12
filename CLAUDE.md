@@ -73,8 +73,13 @@ Mapbox:
 - coordinate selection
 - location picker
 
-OpenAI API:
-- AI-powered tourism assistance (the tourism inquiry chatbot) using GPT-4.1 mini
+OpenAI API / Google Gemini API (Objective 4 feedback translation):
+- translation of non-English tourist feedback into English only, through `App\Services\TranslationService` (`TRANSLATION_PROVIDER`: `openai` with GPT-4.1 mini, or `gemini`); sentiment scoring does not use AI
+
+Google Gemini API (Ori chatbot fallback):
+- optional AI fallback for Ori, the tourism inquiry chatbot (`App\Services\ChatbotGeminiService`), off unless `CHATBOT_AI_ENABLED=true`
+- its own key and model (`GEMINI_CHATBOT_API_KEY`, `GEMINI_CHATBOT_MODEL`, `config/services.php` `gemini_chatbot`), separate from the translation key
+- the fixed FAQ and rule-based answers never call it; see `docs/ori_chatbot_ai.md`
 
 Simple QrCode:
 - establishment-specific QR code generation

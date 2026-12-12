@@ -34,7 +34,7 @@ abstract class LguController extends Controller
         return view($strView, array_merge([
             'user' => $objUser,
             'municipality' => $objUser->usr_organization_subtitle,
-            'navSections' => DashboardNavigation::sections($objUser, $strActiveKey, $this->imageApprovalCount($objUser)),
+            'navSections' => DashboardNavigation::sections($objUser, $strActiveKey),
             'pageTitle' => $strPageTitle,
             'accountHeading' => 'System',
             'settingsHref' => route('lgu.settings'),
@@ -65,9 +65,10 @@ abstract class LguController extends Controller
     /**
      * Establishments (not images) with at least one Pending photo routed
      * to this LGU — Establishment-sourced uploads within its own
-     * municipality only (App\Policies\ImagePolicy::approve() routing,
-     * mirrored here for the badge count — one card per establishment on
-     * the queue page, so the badge counts cards, not photos).
+     * municipality only (App\Policies\ImagePolicy::approve() routing) —
+     * for the directory's "Photos to verify" notice, which counts
+     * listings. The sidebar badge counts individual photos instead
+     * (App\Services\ActionRequiredService).
      */
     protected function imageApprovalCount(User $objUser): int
     {

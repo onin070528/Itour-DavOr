@@ -35,8 +35,8 @@ test('the privacy notice page loads and covers every required section', function
 test('the privacy notice discloses translation of non-English feedback and claims no other AI use', function () {
     // Objective 4: OpenAI receives only non-English feedback text, for
     // translation; scoring uses the fixed word list, not AI. Ori (the
-    // chatbot) is still a client-side placeholder and is not listed as a
-    // third party.
+    // chatbot) is not listed as a third party: its Gemini fallback is off by
+    // default and disclosed only when enabled (ChatbotAiTest).
     test()->get(route('privacy'))
         ->assertSee('OpenAI (translation service)')
         ->assertSee('external translation service')

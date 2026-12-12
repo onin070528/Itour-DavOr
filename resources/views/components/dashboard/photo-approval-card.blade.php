@@ -26,7 +26,7 @@
         </div>
 
         <div class="flex shrink-0 gap-2">
-            <form method="POST" action="{{ route($approveAllRouteName, $listing) }}">
+            <form data-submit-once method="POST" action="{{ route($approveAllRouteName, $listing) }}">
                 @csrf
                 @method('PATCH')
                 @foreach ($allImageIds as $imageId)
@@ -69,7 +69,7 @@
             </x-dashboard.modal>
 
             <x-dashboard.modal id="return-one-{{ $image->img_id }}" title="Return This Photo">
-                <form id="return-one-form-{{ $image->img_id }}" method="POST" action="{{ route($returnBatchRouteName, $listing) }}" class="flex flex-col gap-3">
+                <form data-submit-once id="return-one-form-{{ $image->img_id }}" method="POST" action="{{ route($returnBatchRouteName, $listing) }}" class="flex flex-col gap-3">
                     @csrf
                     @method('PATCH')
                     <input type="hidden" name="image_ids[]" value="{{ $image->img_id }}">
@@ -85,7 +85,7 @@
     </div>
 
     <x-dashboard.modal id="return-all-{{ $listing->lst_id }}" title="Return All Photos">
-        <form id="return-all-form-{{ $listing->lst_id }}" method="POST" action="{{ route($returnBatchRouteName, $listing) }}" class="flex flex-col gap-3">
+        <form data-submit-once id="return-all-form-{{ $listing->lst_id }}" method="POST" action="{{ route($returnBatchRouteName, $listing) }}" class="flex flex-col gap-3">
             @csrf
             @method('PATCH')
             @foreach ($allImageIds as $imageId)

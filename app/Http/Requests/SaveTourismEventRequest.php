@@ -31,7 +31,7 @@ class SaveTourismEventRequest extends FormRequest
      * A combined action ("Save and publish", "Save and submit for review")
      * must also be allowed by the policy for that step, before anything is
      * saved: an LGU posting after_save=publish gets 403, recorded through
-     * SecurityLogger::accessDenied() by Gate::after.
+     * SecurityLogger::forbiddenResponse() at the 403.
      */
     public function authorize(): bool
     {

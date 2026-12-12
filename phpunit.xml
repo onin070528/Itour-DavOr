@@ -36,5 +36,9 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <!-- Tests run on the documented OpenAI provider, whatever the local .env picks. -->
         <env name="TRANSLATION_PROVIDER" value="openai"/>
+        <!-- Ori's Gemini fallback stays off with no real key in tests, whatever the local .env says;
+             tests that need it enable it with a fake key and Http::fake(). -->
+        <env name="CHATBOT_AI_ENABLED" value="false"/>
+        <env name="GEMINI_CHATBOT_API_KEY" value=""/>
     </php>
 </phpunit>

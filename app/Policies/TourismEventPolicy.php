@@ -20,8 +20,8 @@ use App\Models\User;
  * allowed from (for example the LGU editing only Draft or For Correction
  * events) is checked by App\Services\TourismEventService, so an ordinary
  * "this event was already published" refusal is a friendly message, not a
- * security denial. Every false answer for an LGU account is recorded by
- * Gate::after (AppServiceProvider) through SecurityLogger::accessDenied().
+ * security denial. A false answer that ends in a 403 is recorded once by
+ * SecurityLogger::forbiddenResponse() (an ordinary UI check is not logged).
  */
 class TourismEventPolicy
 {
@@ -78,7 +78,7 @@ class TourismEventPolicy
 
     /**
      * PTO only. The LGU may not archive (decision E3); a direct LGU attempt
-     * is refused here and recorded by Gate::after.
+     * is refused here and its 403 recorded by SecurityLogger::forbiddenResponse().
      */
     public function archive(User $objUser, TourismEvent $objEvent): bool
     {

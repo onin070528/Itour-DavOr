@@ -191,8 +191,8 @@ test('a paper report is saved as a Draft, previewed, submitted, then verified th
     test()->actingAs($objLgu)->get(route('lgu.monthlyReports.preview', $objReport))->assertOk()->assertSee('Paper Inn');
 
     // A Draft is not in the review workflow yet.
-    test()->actingAs($objLgu)->patch(route('lgu.monthlyReports.review', $objReport))->assertForbidden();
-    test()->actingAs($objLgu)->patch(route('lgu.monthlyReports.verify', $objReport))->assertForbidden();
+    test()->actingAs($objLgu)->patch(route('lgu.monthlyReports.review', $objReport))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
+    test()->actingAs($objLgu)->patch(route('lgu.monthlyReports.verify', $objReport))->assertRedirect()->assertSessionHas('toast_tone', 'warning');
 
     // Submit — stamps the LGU encoder and time.
     test()->actingAs($objLgu)->patch(route('lgu.monthlyReports.submit', $objReport))->assertRedirect(route('lgu.monthlyReports.show', $objReport));
@@ -254,7 +254,7 @@ test('an establishment keeps one report per month — a submitted month cannot b
     $objListing = manualEntryEstablishment($objMati, 'Paper Inn');
     $objReport = manualEntryReport($objListing, MonthlyReportStatus::Submitted, 30, ReportSubmissionSource::ManualPaper, $objLgu);
 
-    test()->actingAs($objLgu)->get(route('lgu.monthlyReports.manualEntry', ['listing' => $objListing, 'period' => '2026-09']))->assertStatus(422);
+    test()->actingAs($objLgu)->get(route('lgu.monthlyReports.manualEntry', ['listing' => $objListing, 'period' => '2026-09']))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
     test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), manualEntryPayload())->assertSessionHas('toast_tone', 'danger');
 
     expect(MonthlyArrivalReport::query()->where('lst_id', $objListing->lst_id)->count())->toBe(1);
@@ -270,7 +270,7 @@ test('a month already reported online is not re-encoded on paper after the estab
     $objListing = manualEntryEstablishment($objMati, 'Former Online Inn');
     manualEntryReport($objListing, MonthlyReportStatus::Submitted, 12, ReportSubmissionSource::Digital);
 
-    test()->actingAs($objLgu)->get(route('lgu.monthlyReports.manualEntry', ['listing' => $objListing, 'period' => '2026-09']))->assertStatus(422);
+    test()->actingAs($objLgu)->get(route('lgu.monthlyReports.manualEntry', ['listing' => $objListing, 'period' => '2026-09']))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
     test()->actingAs($objLgu)->post(route('lgu.monthlyReports.manualEntry.store', $objListing), manualEntryPayload())->assertSessionHas('toast_tone', 'danger');
 
     $objOnly = MonthlyArrivalReport::query()->where('lst_id', $objListing->lst_id)->sole();

@@ -141,8 +141,8 @@ class ListingPolicy
     /**
      * Suspend, archive, restore an archived record to Draft, or reinstate
      * a suspended one to Draft — PTO only (Objective 3, D3). An LGU request
-     * is denied here, which Gate::after (AppServiceProvider) records through
-     * SecurityLogger::accessDenied().
+     * is denied here, and the resulting 403 is recorded once by
+     * SecurityLogger::forbiddenResponse().
      */
     public function archive(User $objUser, Listing $objListing): bool
     {
@@ -180,8 +180,8 @@ class ListingPolicy
      * which also lets an establishment read destinations in its
      * municipality — that never extends to feedback. A missing mun_id or
      * lst_id denies. Keep in step with Feedback::scopeVisibleTo(). An LGU
-     * denial (a cross-municipality attempt) is recorded by Gate::after
-     * (AppServiceProvider) through SecurityLogger::accessDenied().
+     * denial (a cross-municipality attempt) that ends in 403 is recorded
+     * once by SecurityLogger::forbiddenResponse().
      */
     public function viewFeedback(User $objUser, Listing $objListing): bool
     {

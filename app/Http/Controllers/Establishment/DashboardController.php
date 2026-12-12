@@ -15,6 +15,7 @@
 namespace App\Http\Controllers\Establishment;
 
 use App\Models\Arrival;
+use App\Services\ActionRequiredService;
 use App\Services\FeedbackAnalyticsService;
 use App\Support\TourismAnalytics;
 use Carbon\CarbonImmutable;
@@ -27,7 +28,7 @@ class DashboardController extends EstablishmentController
     /**
      * The Establishment landing page: how this establishment is performing.
      */
-    public function index(Request $objRequest, FeedbackAnalyticsService $objAnalytics): View
+    public function index(Request $objRequest, FeedbackAnalyticsService $objAnalytics, ActionRequiredService $objActionRequired): View
     {
         $objUser = $objRequest->user();
         $dtNow = CarbonImmutable::now();
@@ -53,6 +54,7 @@ class DashboardController extends EstablishmentController
             : ['local' => 0, 'foreign' => 0];
 
         return $this->renderEstablishment($objRequest, 'establishment.dashboard', 'dashboard', 'Dashboard', [
+            'attentionItems' => $objActionRequired->itemsFor($objRequest->user()),
             'summary' => $objAnalytics->withFeedbackCards($this->_summaryCards($arrFilters, $blnHasListing, $dtNow), $objFeedback),
             'trendYear' => $arrFilters['year'],
             'arrivalTrend' => $blnHasListing

@@ -41,6 +41,16 @@
                     nearby search. It is not stored in our database, logs, or your session, and it is never
                     shared with anyone else.
                 </p>
+                <p class="mt-3" data-privacy-chatbot>
+                    <strong>Chatbot messages (Ori).</strong> What you type to Ori is used only to answer it. iTOUR
+                    does not store your chatbot conversation in its database, logs, or your session. Ori's topic
+                    buttons (FAQ) and its fixed answers come from iTOUR itself.
+                    @if (config('chatbot.ai.enabled'))
+                        If Ori cannot answer a typed tourism question itself, the question may be sent to Google
+                        Gemini to write the answer (see Third parties). So that Ori can follow up, your browser keeps
+                        your last three exchanges with Ori in memory until you close Ori or reload the page.
+                    @endif
+                </p>
             </section>
 
             <section>
@@ -96,6 +106,9 @@
                 <ul class="mt-2 list-disc space-y-1.5 pl-5">
                     <li><strong>Mapbox</strong> — powers the maps; receives your IP address and the map area you view. If you choose "Show route from my location", your browser also sends your current position to Mapbox for that one request to draw the route; iTOUR does not receive, store, or log it. When you view a map, the Mapbox map library may also save map tiles (small pieces of the map image and map data) on your device, in your browser's Cache Storage. The library manages that storage: iTOUR does not set how long the tiles are kept and does not delete them. You can remove them by clearing this site's data in your browser. When you view a map, the Mapbox library also stores an identifier in your browser's local storage and sends Mapbox map-loading, style-loading, and performance information to its servers.</li>
                     <li><strong>OpenAI (translation service)</strong> — receives only the text of feedback that is not in English, so it can be translated into English for tourism analysis. Your name, visit date, and IP address are not sent with it. Please don't include personal details in your feedback.</li>
+                    @if (config('chatbot.ai.enabled'))
+                        <li data-privacy-gemini-chatbot><strong>Google Gemini (Ori chatbot)</strong> — only when Ori cannot answer a typed question about Davao Oriental tourism or iTOUR from its topic buttons or fixed answers, iTOUR's server sends Google's Gemini service that question exactly as you typed it, together with your last three exchanges with Ori in the open chat and public information about published listings (name, type, category, municipality, barangay, a short description, and a destination's entrance fee), so it can write the answer. Anything you type in those messages, including any personal details you choose to include, may be sent. iTOUR does not add your name, location, IP address, or account details to what it sends; like any online service, Google still receives the technical details of the connection from iTOUR's server. Topic-button (FAQ) answers and Ori's fixed answers never use Gemini. iTOUR does not store your chatbot conversation. What Google does with what it receives is set by Google's own terms, which depend on whether the Gemini service used is free or paid. In summary: on Google's free (unpaid) service, Google may use what is sent and the answers to improve its products, and human reviewers may read them; on Google's paid service, Google does not use them to improve its products, but may keep them for a limited time to detect abuse. Google's current terms apply. Please don't type personal details to Ori.</li>
+                    @endif
                     <li><strong>Our hosting provider</strong> — stores the application and its database, and sees standard web traffic logs (IP address, pages requested) like any hosted web application.</li>
                 </ul>
             </section>

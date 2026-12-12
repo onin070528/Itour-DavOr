@@ -56,6 +56,16 @@
         </x-slot:actions>
     </x-dashboard.page-header>
 
+    {{-- Needs action covers every month (decision R4); By month keeps the month and status filters. --}}
+    <x-dashboard.tabs :tabs="[
+        ['label' => 'By month', 'href' => route('lgu.monthlyReports.index', ['period' => $period, 'show' => $show]), 'active' => ! $blnIsNeedsAction],
+        ['label' => 'Needs action', 'href' => route('lgu.monthlyReports.index', ['tab' => 'needs-action']), 'active' => $blnIsNeedsAction, 'count' => $needsActionCount],
+    ]" />
+
+    @if ($blnIsNeedsAction)
+        <p class="mt-4 text-sm text-sand-600">Establishment reports from every month that are waiting for your review or verification.</p>
+        <x-dashboard.needs-action-list :rows="$needsActionRows" empty="No establishment report is waiting for your review." />
+    @else
     <form method="GET" action="{{ route('lgu.monthlyReports.index') }}" class="mt-6 flex flex-wrap items-end gap-3 rounded-md border border-sand-200 bg-sand-0 p-4">
         <div>
             <label for="period" class="mb-1 block text-xs font-semibold text-sand-700">Reporting Month</label>
@@ -249,4 +259,5 @@
             @include('lgu.monthly-reports.partials.report-modal', ['report' => $report, 'listing' => $row['listing']])
         @endif
     @endforeach
+    @endif
 </x-layouts.dashboard>

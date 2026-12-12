@@ -30,6 +30,8 @@
         </div>
     @endif
 
+    <x-dashboard.attention-card class="mt-6" :items="$attentionItems ?? []" />
+
     {{-- Summary Cards --}}
     <div data-tour="dashboard-overview" class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         @foreach ($summary as $card)

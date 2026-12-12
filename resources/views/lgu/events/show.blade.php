@@ -24,7 +24,7 @@
                     <a href="{{ route('lgu.events.edit', $event) }}" class="btn-secondary">
                         <i class="ti ti-pencil" aria-hidden="true"></i> Edit
                     </a>
-                    <form method="POST" action="{{ route('lgu.events.submit', $event) }}">
+                    <form data-submit-once method="POST" action="{{ route('lgu.events.submit', $event) }}">
                         @csrf
                         @method('PATCH')
                         <button type="button" data-confirm-trigger data-confirm-title="Send this event for PTO review?" data-confirm-message="You cannot edit it while the Provincial Tourism Office reviews it. It is public only after the PTO publishes it." data-confirm-label="Send for Review" class="btn-primary">
@@ -34,7 +34,7 @@
                 @endif
 
                 @if ($blnCanWithdraw)
-                    <form method="POST" action="{{ route('lgu.events.withdraw', $event) }}">
+                    <form data-submit-once method="POST" action="{{ route('lgu.events.withdraw', $event) }}">
                         @csrf
                         @method('PATCH')
                         <button type="button" data-confirm-trigger data-confirm-title="Withdraw this event to Draft?" data-confirm-message="It leaves the PTO review list. You can edit it and send it again." data-confirm-label="Withdraw" class="btn-secondary">

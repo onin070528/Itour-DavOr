@@ -49,7 +49,7 @@ class FeedbackController extends LguController
 
     /**
      * One listing's report. A listing in another municipality is denied
-     * with 403 and logged (Gate::after -> SecurityLogger::accessDenied()).
+     * with 403 and logged once at the 403 (SecurityLogger::forbiddenResponse()).
      */
     public function listing(Request $objRequest, Listing $listing, FeedbackAnalyticsService $objAnalytics): View
     {

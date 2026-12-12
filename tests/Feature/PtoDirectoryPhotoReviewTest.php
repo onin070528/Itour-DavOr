@@ -166,3 +166,28 @@ test('the review screen links to individual photo decisions', function () {
         ->assertSee('Decide on 1 photo individually')
         ->assertSee(route('pto.images.manage', $objListing).'#photo-review', false);
 });
+
+test('the PTO Photos upload shows the error for every rejected file, not only the first (E12)', function () {
+    $objPto = ptoPhotoUser(UserRole::PtoAdministrator);
+    $objListing = ptoPhotoListing('Error Display Inn');
+
+    test()->actingAs($objPto)
+        ->from(route('pto.images.index'))
+        ->followingRedirects()
+        ->post(route('pto.images.store'), [
+            'listing_id' => $objListing->lst_id,
+            'photos' => [
+                UploadedFile::fake()->image('good.jpg', 1600, 1200),
+                UploadedFile::fake()->image('tiny.jpg', 300, 200),
+                UploadedFile::fake()->image('narrow.jpg', 500, 900),
+            ],
+            'ownership_declared' => '1',
+        ])
+        ->assertOk()
+        ->assertSee('data-photo-server-errors', false)
+        ->assertSee('tiny.jpg: This photo is 300 × 200 pixels')
+        ->assertSee('narrow.jpg: This photo is 500 × 900 pixels')
+        ->assertSee('Please choose the photos again.');
+
+    expect(EstablishmentImage::query()->where('lst_id', $objListing->lst_id)->count())->toBe(0);
+});

@@ -75,6 +75,7 @@
         ['label' => 'Overview', 'panel' => 'overview', 'active' => $activeTab === 'overview', 'icon' => 'ti-layout-dashboard'],
         ['label' => 'Monthly Records', 'panel' => 'records', 'active' => $activeTab === 'records', 'icon' => 'ti-calendar-event'],
         ['label' => 'Statistics', 'panel' => 'statistics', 'active' => $activeTab === 'statistics', 'icon' => 'ti-chart-bar'],
+        ['label' => 'Needs action', 'panel' => 'needs-action', 'active' => $activeTab === 'needs-action', 'icon' => 'ti-bell-ringing', 'count' => $needsActionCount],
     ]" />
 
     <div id="monthly-reports-panels">
@@ -279,6 +280,13 @@
                     </div>
                 </div>
             @endif
+        </div>
+
+        {{-- ===================== NEEDS ACTION ===================== --}}
+        {{-- Every month (decision R4): reports returned for correction, and Drafts due from the 12th of the next month. --}}
+        <div data-tab-panel="needs-action" @class(['hidden' => $activeTab !== 'needs-action'])>
+            <p class="mt-6 text-sm text-sand-600">Your monthly reports, from every month, that you still need to correct or submit to your LGU.</p>
+            <x-dashboard.needs-action-list :rows="$needsActionRows" empty="No monthly report needs your action." />
         </div>
     </div>
 

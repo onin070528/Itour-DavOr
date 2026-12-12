@@ -23,6 +23,7 @@ use App\Models\Municipality;
 use App\Policies\ImagePolicy;
 use App\Services\EstablishmentImageReviewer;
 use App\Services\EstablishmentImageUploader;
+use App\Support\PhotoUploadLimits;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -60,9 +61,11 @@ class ImagesController extends PtoController
 
         $arrUploadedImages = $objUploader->upload($objRequest->user(), $objListing, $arrData['photos'], $arrData['credit'] ?? null);
 
-        return back()->with('toast', count($arrUploadedImages) === 1
-            ? 'The photo is now live.'
-            : count($arrUploadedImages).' photos are now live.');
+        return back()
+            ->with('toast', count($arrUploadedImages) === 1
+                ? 'The photo is now live.'
+                : count($arrUploadedImages).' photos are now live.')
+            ->with('photo_notice', PhotoUploadLimits::belowRecommendedNotice($arrData['photos']));
     }
 
     /**
@@ -106,22 +109,38 @@ class ImagesController extends PtoController
      */
     public function approve(Request $objRequest, EstablishmentImage $image, EstablishmentImageReviewer $objReviewer): RedirectResponse
     {
-        abort_unless($objRequest->user()->can('approve', $image), 403);
+        // Refused or stale before anything else; the reviewer re-checks
+        // the photo again under a row lock.
+        $objRefusal = $this->_photoDecisionRefusal($objRequest, $image, $objReviewer);
 
-        $objReviewer->approve($objRequest->user(), $image);
+        if ($objRefusal !== null) {
+            return $objRefusal;
+        }
+
+        if ($objReviewer->approve($objRequest->user(), $image) === null) {
+            return $this->_photoAlreadyHandled();
+        }
 
         return back()->with('toast', 'Photo approved — it is now live.');
     }
 
     public function return(Request $objRequest, EstablishmentImage $image, EstablishmentImageReviewer $objReviewer): RedirectResponse
     {
-        abort_unless($objRequest->user()->can('approve', $image), 403);
+        // Refused or stale before anything else; the reviewer re-checks
+        // the photo again under a row lock.
+        $objRefusal = $this->_photoDecisionRefusal($objRequest, $image, $objReviewer);
+
+        if ($objRefusal !== null) {
+            return $objRefusal;
+        }
 
         $arrData = $objRequest->validate([
             'reason' => ['required', 'string', 'max:500'],
         ]);
 
-        $objReviewer->returnImage($objRequest->user(), $image, $arrData['reason']);
+        if (! $objReviewer->returnImage($objRequest->user(), $image, $arrData['reason'])) {
+            return $this->_photoAlreadyHandled();
+        }
 
         return back()->with('toast', 'Photo returned to the uploader.');
     }
@@ -176,4 +195,32 @@ class ImagesController extends PtoController
             ->orderBy('img_created_at')
             ->get();
     }
+
+    /**
+     * WHO may decide this photo: a genuine refusal (another municipality,
+     * the LGU's own upload, a profile not sent yet) is a 403; a photo that
+     * was already decided gets a friendly "nothing was changed" instead.
+     * Returns null when the reviewer may go ahead.
+     */
+    private function _photoDecisionRefusal(Request $objRequest, EstablishmentImage $objImage, EstablishmentImageReviewer $objReviewer): ?RedirectResponse
+    {
+        $objUser = $objRequest->user();
+
+        if ($objUser->can('approve', $objImage)) {
+            return null;
+        }
+
+        $blnIsStale = $objUser->can('view', $objImage) && $objReviewer->isAlreadyDecidedFor($objUser, $objImage);
+        abort_unless($blnIsStale, 403);
+
+        return $this->_photoAlreadyHandled();
+    } // end _photoDecisionRefusal
+
+    /** The friendly answer for a photo someone already decided. */
+    private function _photoAlreadyHandled(): RedirectResponse
+    {
+        return back()
+            ->with('toast', 'This photo was already handled — it is no longer waiting for your decision. Nothing was changed.')
+            ->with('toast_tone', 'warning');
+    } // end _photoAlreadyHandled
 }

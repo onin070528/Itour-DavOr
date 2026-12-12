@@ -19,7 +19,7 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('lgu.monthlyReports.update', ['monthlyArrivalReport' => $report, 'show' => $show]) }}" class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5" data-manual-entry-form>
+    <form data-submit-once method="POST" action="{{ route('lgu.monthlyReports.update', ['monthlyArrivalReport' => $report, 'show' => $show]) }}" class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5" data-manual-entry-form>
         @csrf
         @method('PUT')
         @include('lgu.monthly-reports.partials.error-summary')

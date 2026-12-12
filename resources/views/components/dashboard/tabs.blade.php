@@ -9,7 +9,8 @@
         parameter name) to remember the open tab in the URL / filter forms.
       - link tab: give it an 'href' key instead (a normal page link).
     Props:
-      tabs       — array<int, array{label: string, active: bool, panel?: string, href?: string, icon?: string}>
+      tabs       — array<int, array{label: string, active: bool, panel?: string, href?: string, icon?: string, count?: int}>
+                   (count: an orange "needs action" badge, hidden at zero)
       panelHost  — optional CSS selector limiting which panels these tabs control
       sync       — optional query parameter name, e.g. 'tab'
     Programmer/s: iTOUR Development Team
@@ -38,6 +39,9 @@
                     <i class="ti {{ $tab['icon'] }}" aria-hidden="true"></i>
                 @endisset
                 {{ $tab['label'] }}
+                @isset($tab['count'])
+                    <x-dashboard.count-badge :count="$tab['count']" />
+                @endisset
             </button>
         @else
             <a href="{{ $tab['href'] }}" role="tab" aria-selected="{{ $tab['active'] ? 'true' : 'false' }}" @class($tabClasses)>
@@ -45,6 +49,9 @@
                     <i class="ti {{ $tab['icon'] }}" aria-hidden="true"></i>
                 @endisset
                 {{ $tab['label'] }}
+                @isset($tab['count'])
+                    <x-dashboard.count-badge :count="$tab['count']" />
+                @endisset
             </a>
         @endisset
     @endforeach

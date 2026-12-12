@@ -60,7 +60,7 @@
                 @endif
                 <p class="mt-2 text-sand-500">The published profile stays as it is until the PTO approves these changes.</p>
             </div>
-            <form method="POST" action="{{ route('lgu.directory.establishments.forwardChanges', $listing) }}">
+            <form data-submit-once method="POST" action="{{ route('lgu.directory.establishments.forwardChanges', $listing) }}">
                 @csrf
                 @method('PATCH')
                 <button
@@ -83,7 +83,7 @@
         @elseif ($listing->isPubliclyVisible() && $listing->lst_pending_stage === \App\Models\Listing::PENDING_STAGE_PTO)
             <p class="text-xs text-sand-500">The establishment's changes you verified are with the PTO. The published version stays live until they are approved.</p>
         @elseif ($blnCanSubmitToPto)
-            <form method="POST" action="{{ $strSubmitUrl }}">
+            <form data-submit-once method="POST" action="{{ $strSubmitUrl }}">
                 @csrf
                 @method('PATCH')
                 <button
@@ -127,7 +127,7 @@
 
 @if ($blnIsEstablishmentRequestWithLgu)
     <x-dashboard.modal id="return-changes-{{ $listing->lst_id }}" title="Return Changes to Establishment">
-        <form id="return-changes-form-{{ $listing->lst_id }}" method="POST" action="{{ route('lgu.directory.establishments.returnChanges', $listing) }}" class="flex flex-col gap-3">
+        <form data-submit-once id="return-changes-form-{{ $listing->lst_id }}" method="POST" action="{{ route('lgu.directory.establishments.returnChanges', $listing) }}" class="flex flex-col gap-3">
             @csrf
             @method('PATCH')
             <p class="text-sm text-sand-700">The establishment sees your reason, corrects its changes, and sends them again. The published profile is not affected.</p>
@@ -143,7 +143,7 @@
 
 @if ($blnCanReturn)
     <x-dashboard.modal id="return-establishment-{{ $listing->lst_id }}" title="Return to Establishment">
-        <form id="return-establishment-form-{{ $listing->lst_id }}" method="POST" action="{{ route('lgu.directory.establishments.return', $listing) }}" class="flex flex-col gap-3">
+        <form data-submit-once id="return-establishment-form-{{ $listing->lst_id }}" method="POST" action="{{ route('lgu.directory.establishments.return', $listing) }}" class="flex flex-col gap-3">
             @csrf
             @method('PATCH')
             <label for="return-reason-{{ $listing->lst_id }}" class="form-label">Reason <span class="text-danger" aria-hidden="true">*</span></label>

@@ -147,7 +147,7 @@ test('each rejected photo gets a clear message naming the file, and nothing is s
     'unsupported format' => [fn () => UploadedFile::fake()->image('beach.gif', 1600, 1200), 'beach.gif: Please use a JPG, PNG, or WebP photo.'],
     'script renamed to .jpg' => [fn () => photoFormFile('<?php echo "x"; ?>', 'evil.jpg', 'image/jpeg'), 'evil.jpg: Please use a JPG, PNG, or WebP photo.'],
     'corrupted image' => [fn () => photoFormFile("\xFF\xD8\xFF\xE0\x00\x10JFIF\x00".str_repeat("\x00", 64), 'broken.jpg', 'image/jpeg'), 'broken.jpg: This file is not a readable photo. Please use a different one.'],
-    'too small' => [fn () => UploadedFile::fake()->image('small.jpg', 400, 300), 'small.jpg: This photo is too small. Please use a clearer one.'],
+    'too small' => [fn () => UploadedFile::fake()->image('small.jpg', 400, 300), 'small.jpg: This photo is 400 × 300 pixels, which is too small. Please use a photo at least 640 × 426 pixels.'],
     'resolution too high' => [fn () => UploadedFile::fake()->image('huge.jpg', 1700, 1300), "huge.jpg: This photo's resolution is too high (1700 × 1300 pixels). Please resize it to 2 megapixels or less."],
     'refused by PHP (upload_max_filesize)' => [fn () => photoFormFile('x', 'phone.jpg', 'image/jpeg', UPLOAD_ERR_INI_SIZE), 'phone.jpg: This photo could not be uploaded. It may be larger than 5 MB; please choose a smaller photo.'],
 ]);
@@ -168,7 +168,7 @@ test('one bad photo in a multi-photo upload is named, and none of the photos are
         'listing_id' => $objUser->lst_id,
         'photos' => [UploadedFile::fake()->image('good.jpg', 1600, 1200), UploadedFile::fake()->image('tiny.jpg', 300, 200)],
         'ownership_declared' => '1',
-    ])->assertSessionHasErrors(['photos.1' => 'tiny.jpg: This photo is too small. Please use a clearer one.'])
+    ])->assertSessionHasErrors(['photos.1' => 'tiny.jpg: This photo is 300 × 200 pixels, which is too small. Please use a photo at least 640 × 426 pixels.'])
         ->assertSessionDoesntHaveErrors('photos.0');
 
     expect(EstablishmentImage::query()->count())->toBe(0);
@@ -242,7 +242,7 @@ test('a failed Add Photo reopens the dialog with its errors, the typed credit, a
 
     expect(isModalOpen($strHtml, 'add-photo-modal'))->toBeTrue();
     expect($strHtml)
-        ->toContain('small.jpg: This photo is too small. Please use a clearer one.')
+        ->toContain('small.jpg: This photo is 400 × 300 pixels, which is too small. Please use a photo at least 640 × 426 pixels.')
         ->toContain('Please choose the photos again.')
         ->toContain('value="Photo by Ana"');
 });
@@ -357,7 +357,7 @@ test('LGU Add Establishment keeps every typed value when a photo fails validatio
         ->toContain('value="Juan Dela Cruz"')
         ->toContain('value="pilots-view@example.test"')
         ->toContain('value="Photo by Ana"')
-        ->toContain('small.jpg: This photo is too small. Please use a clearer one.')
+        ->toContain('small.jpg: This photo is 400 × 300 pixels, which is too small. Please use a photo at least 640 × 426 pixels.')
         ->toContain('Please choose the photos again.');
     expect(preg_match('/<option value="'.$arrPayload['cat_id'].'"[^>]*selected/', $strHtml))->toBe(1);
     expect(preg_match('/<option value="Brgy\. Dahican"[^>]*selected/', $strHtml))->toBe(1);

@@ -142,7 +142,7 @@ The add and edit form saves and, when asked, runs the next workflow step in the 
 
 `TourismEventService::formActionsFor()` decides which buttons appear. The buttons do not grant anything; the server checks each request:
 
-- `SaveTourismEventRequest::authorize()` asks the policy for the step (`submit` or `publish`) before anything is saved. An LGU request with `after_save=publish`, or one for another municipality's event, gets 403 and is recorded by `SecurityLogger::accessDenied()` (through `Gate::after`).
+- `SaveTourismEventRequest::authorize()` asks the policy for the step (`submit` or `publish`) before anything is saved. An LGU request with `after_save=publish`, or one for another municipality's event, gets 403 and is recorded once at the 403 by `SecurityLogger::forbiddenResponse()` (since 2026-12-12; before that, through `Gate::after`).
 - If the step is refused after a successful save (for example, the event changed status in another tab, or the PTO tries to publish an LGU draft that was never sent for review), the changes are kept and the toast says the next step did not run, and why.
 - "Save as draft" saves without changing the status. A returned event saved this way stays For correction, so the PTO remarks stay visible.
 - Notifications are the same as for the event page buttons: an LGU submit or resubmit notifies the active PTO users; a PTO publish of an event sent for review notifies that municipality's LGU users; a PTO publishing its own event sends no LGU notice.

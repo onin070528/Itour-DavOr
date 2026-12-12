@@ -179,7 +179,7 @@
                                             {{ $item['label'] }}
                                         </span>
                                         @if (! empty($item['badge']))
-                                            <span class="ml-auto rounded-full bg-accent-500 px-1.5 py-0.5 text-[10px] font-bold text-sand-0" data-nav-badge="{{ $item['key'] }}">{{ $item['badge'] }}</span>
+                                            <x-dashboard.count-badge :count="$item['badge']" :nav-key="$item['key']" class="ml-auto" />
                                         @endif
                                         <i class="ti ti-chevron-down text-sm transition-transform" data-nav-chevron aria-hidden="true"></i>
                                     </button>
@@ -212,6 +212,9 @@
                                                     >
                                                         <i @class(['ti', $child['icon'], 'text-sm', 'text-accent-500' => $child['active'] ?? false]) aria-hidden="true"></i>
                                                         {{ $child['label'] }}
+                                                        @if (! empty($child['badge']))
+                                                            <x-dashboard.count-badge :count="$child['badge']" :nav-key="$child['key']" class="ml-auto" />
+                                                        @endif
                                                     </a>
                                                 </li>
                                             @endforeach
@@ -232,7 +235,7 @@
                                             {{ $item['label'] }}
                                         </span>
                                         @if (! empty($item['badge']))
-                                            <span class="rounded-full bg-accent-500 px-1.5 py-0.5 text-[10px] font-bold text-sand-0">{{ $item['badge'] }}</span>
+                                            <x-dashboard.count-badge :count="$item['badge']" :nav-key="$item['key']" />
                                         @elseif ($item['soon'] ?? ! ($item['active'] ?? false))
                                             <span class="rounded-sm bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-white/50 uppercase">Soon</span>
                                         @endif
@@ -375,6 +378,13 @@
             </header>
 
             <main class="flex-1 overflow-y-auto p-6">
+                {{-- Informational only: a saved photo below the recommended resolution (App\Support\PhotoUploadLimits). --}}
+                @if (session('photo_notice'))
+                    <p role="status" data-photo-resolution-notice class="mb-4 flex items-start gap-2 rounded-sm bg-warning-bg px-3 py-2 text-sm text-warning-strong">
+                        <i class="ti ti-info-circle mt-0.5" aria-hidden="true"></i>
+                        <span>{{ session('photo_notice') }}</span>
+                    </p>
+                @endif
                 {{ $slot }}
             </main>
         </div>

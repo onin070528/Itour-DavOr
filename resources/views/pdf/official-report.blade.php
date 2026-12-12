@@ -174,6 +174,28 @@
             font-size: 9.5pt;
         }
 
+        .not-counted-box {
+            margin-top: 14px;
+            font-size: 9pt;
+        }
+
+        .not-counted-box .not-counted-label {
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+
+        .not-counted-box table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .not-counted-box th,
+        .not-counted-box td {
+            border: 1px solid #000;
+            padding: 3px 6px;
+            text-align: left;
+        }
+
         .remarks-box {
             margin-top: 14px;
             border: 1px solid #000;
@@ -488,6 +510,33 @@
     @endif
 
     </div>
+
+    {{-- Only the PTO working draft sets not_counted (decision R1); frozen and LGU/establishment reports never show this section. --}}
+    @if (! empty($report['not_counted']))
+        <div class="not-counted-box" data-not-counted>
+            <div class="not-counted-label">Not yet verified — not counted in the totals above</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Establishment</th>
+                        <th>Municipality</th>
+                        <th>Status</th>
+                        <th>Note</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($report['not_counted'] as $arrNotCounted)
+                        <tr>
+                            <td>{{ $arrNotCounted['establishment'] }}</td>
+                            <td>{{ $arrNotCounted['municipality'] }}</td>
+                            <td>{{ $arrNotCounted['status'] }}</td>
+                            <td>{{ $arrNotCounted['note'] }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
 
     <div class="remarks-box">
         <div class="remarks-label">Remarks</div>

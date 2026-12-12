@@ -13,39 +13,66 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Services\ActionRequiredService;
 
 /**
  * Every role's sidebar is built from the same section vocabulary — Main,
  * Work, Reports, Feedback, Management, Administration — in that fixed
  * order; a role that has nothing for a section simply never adds to it, and
- * sections() drops any section left empty. The photo badge is the count of
- * establishments waiting for THIS user's photo decision (0 shows no badge):
- * on Tourism Directory for both the PTO and the LGU.
+ * sections() drops any section left empty. Badges show the number of
+ * records waiting for THIS user's action, from App\Services\
+ * ActionRequiredService (the same counts as the dashboard "Needs your
+ * attention" card and the "Needs action" tabs); 0 shows no badge.
  */
 class DashboardNavigation
 {
     /**
      * @param  string  $strActive  Dot-path of the current page, e.g. "monitoring.arrivals".
-     * @param  int  $intImageApprovalCount  Establishments (not photos) waiting for this user's photo decision — 0 for a role that never approves.
+     * @param  ?array<string, int>  $arrNavCounts  Badge counts by nav key; NULL reads them from ActionRequiredService.
      * @return array<string, array<int, array<string, mixed>>>
      */
-    public static function sections(User $objUser, string $strActive, int $intImageApprovalCount = 0): array
+    public static function sections(User $objUser, string $strActive, ?array $arrNavCounts = null): array
     {
         $arrSections = match (true) {
-            $objUser->isPto() => self::_ptoSections($strActive, $intImageApprovalCount),
-            $objUser->isLgu() => self::_lguSections($strActive, $intImageApprovalCount),
+            $objUser->isPto() => self::_ptoSections($strActive),
+            $objUser->isLgu() => self::_lguSections($strActive),
             $objUser->isEstablishment() => self::_establishmentSections($strActive, $objUser),
             default => [],
         };
+        $arrCounts = $arrNavCounts ?? app(ActionRequiredService::class)->navCountsFor($objUser);
 
         // Hide any section with no items (array_filter keeps key order).
-        return array_filter($arrSections, fn (array $arrItems) => $arrItems !== []);
+        return array_filter(self::_withBadges($arrSections, $arrCounts), fn (array $arrItems) => $arrItems !== []);
     }
+
+    /**
+     * Puts each count on the item (or group, or submenu item) with that
+     * key; a zero or missing count leaves the badge empty.
+     *
+     * @param  array<string, array<int, array<string, mixed>>>  $arrSections
+     * @param  array<string, int>  $arrCounts
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    private static function _withBadges(array $arrSections, array $arrCounts): array
+    {
+        $fnBadge = function (array $arrItem) use ($arrCounts, &$fnBadge): array {
+            $intCount = (int) ($arrCounts[$arrItem['key']] ?? 0);
+            $arrItem['badge'] = $intCount > 0 ? $intCount : null;
+
+            if (! empty($arrItem['children'])) {
+                $arrItem['children'] = array_map($fnBadge, $arrItem['children']);
+            }
+
+            return $arrItem;
+        };
+
+        return array_map(fn (array $arrItems) => array_map($fnBadge, $arrItems), $arrSections);
+    } // end _withBadges
 
     /**
      * @return array<string, array<int, array<string, mixed>>>
      */
-    private static function _ptoSections(string $strActive, int $intImageApprovalCount): array
+    private static function _ptoSections(string $strActive): array
     {
         $item = self::_itemBuilder($strActive);
         $group = self::_groupBuilder($strActive);
@@ -57,7 +84,7 @@ class DashboardNavigation
             ],
             'Work' => [
                 // The PTO reaches photos from the directory; /pto/images stays as an unlisted fallback.
-                $item('directory', 'ti-list-details', 'Tourism Directory', 'pto.directory.index', $intImageApprovalCount ?: null),
+                $item('directory', 'ti-list-details', 'Tourism Directory', 'pto.directory.index'),
                 $item('hotlines', 'ti-phone', 'Hotlines', 'pto.hotlines.index'),
                 $item('announcements', 'ti-speakerphone', 'Announcements', 'pto.announcements.index'),
                 $item('activities', 'ti-compass', 'Activities', 'pto.activities.index'),
@@ -85,7 +112,7 @@ class DashboardNavigation
     /**
      * @return array<string, array<int, array<string, mixed>>>
      */
-    private static function _lguSections(string $strActive, int $intImageApprovalCount): array
+    private static function _lguSections(string $strActive): array
     {
         $item = self::_itemBuilder($strActive);
         $group = self::_groupBuilder($strActive);
@@ -104,7 +131,7 @@ class DashboardNavigation
                 $group('directory', 'ti-list-details', 'Tourism Directory', [
                     $item('directory.establishments', 'ti-building-store', 'Establishments', 'lgu.directory.establishments'),
                     $objAttractions,
-                ], $intImageApprovalCount ?: null),
+                ]),
                 $item('events', 'ti-confetti', 'Events', 'lgu.events.index'),
             ],
             'Management' => [

@@ -360,8 +360,8 @@ test('a month without a PTO-verified municipal report has no DTA-2P', function (
     dtaProvinceVerified($objBoston, 'Boston Pending Inn', 100, ['mar_party_local' => 100]);
     dtaProvinceConsolidate($objBoston, false);
 
-    test()->actingAs(dtaProvincePto())->get(route('pto.monthlyReports.dtaProvincial', ['period' => '2026-09']))->assertStatus(422);
-    test()->actingAs(dtaProvincePto())->get(route('pto.monthlyReports.dtaProvincial', ['period' => '2026-07']))->assertStatus(422);
+    test()->actingAs(dtaProvincePto())->get(route('pto.monthlyReports.dtaProvincial', ['period' => '2026-09']))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
+    test()->actingAs(dtaProvincePto())->get(route('pto.monthlyReports.dtaProvincial', ['period' => '2026-07']))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
 
     expect(OperationLog::query()->where('opl_action', 'export_report')->count())->toBe(0);
 });

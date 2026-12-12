@@ -11,10 +11,12 @@
 use App\Http\Middleware\EnsureLguHasMunicipality;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\ForcePasswordChange;
+use App\Support\SecurityLogger;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -35,4 +37,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // A request that ends in 403 is a genuine refusal: recorded once
+        // here (never throws), then rendered as usual (returns null).
+        $exceptions->render(function (HttpExceptionInterface $objException, Request $objRequest) {
+            if ($objException->getStatusCode() === 403) {
+                SecurityLogger::forbiddenResponse($objRequest);
+            }
+
+            return null;
+        });
     })->create();

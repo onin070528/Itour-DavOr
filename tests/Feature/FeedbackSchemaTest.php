@@ -355,8 +355,15 @@ test('viewFeedback() gives the same answers as the feedback scope and logs a cro
 
     $intLogsBefore = SecurityLog::query()->count();
 
+    // A permission check on its own is not a denied access (E1): nothing is
+    // logged until a request is actually refused with 403.
     expect($objMatiLgu->can('viewFeedback', $objBagangaDestination))->toBeFalse()
-        ->and(SecurityLog::query()->count())->toBe($intLogsBefore + 1);
+        ->and(SecurityLog::query()->count())->toBe($intLogsBefore);
+
+    test()->actingAs($objMatiLgu)->get(route('lgu.feedback.listing', $objBagangaDestination))->assertForbidden();
+
+    $objLog = SecurityLog::query()->where('usr_id', $objMatiLgu->usr_id)->where('sec_event_type', 'access_denied')->sole();
+    expect($objLog->sec_details)->toBe(['ability' => 'viewFeedback', 'resource' => Listing::class, 'target_municipality_id' => $objBagangaDestination->mun_id]);
 });
 
 test('destination and establishment feedback are told apart by the listing current category', function () {

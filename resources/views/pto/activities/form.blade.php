@@ -79,7 +79,7 @@
             <div>
                 <label for="activity-image" class="{{ $strLabel }}">{{ $activity->act_image ? 'Replace photo' : 'Photo' }}</label>
                 <input id="activity-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="block w-full text-sm text-sand-700 file:mr-3 file:rounded-sm file:border-0 file:bg-primary-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-primary-700">
-                <p class="mt-1 text-[11px] text-sand-500">JPG, PNG, or WebP, up to {{ intdiv($maxImageKb, 1024) }} MB, at least 1200 × 800 px. Resized to 1600 px wide. Required to publish.</p>
+                <p class="mt-1 text-[11px] text-sand-500">JPG, PNG, or WebP, up to {{ intdiv($maxImageKb, 1024) }} MB, at least {{ \App\Support\PhotoUploadLimits::minimumSizeLabel() }} ({{ \App\Support\PhotoUploadLimits::recommendedSizeLabel() }} or larger recommended). Larger photos are scaled down to 1600 px wide. Required to publish.</p>
             </div>
             <div class="grid gap-4 sm:grid-cols-2">
                 <x-dashboard.photo-credit-fields

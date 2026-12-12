@@ -23,7 +23,9 @@ use App\Exports\OfficialReportExport;
 use App\Models\Municipality;
 use App\Models\MunicipalReport;
 use App\Models\OperationLog;
+use App\Services\ActionRequiredService;
 use App\Support\DtaMunicipalReportBuilder;
+use App\Support\LockedDecision;
 use App\Support\Notifier;
 use App\Support\OfficialReportBuilder;
 use App\Support\OperationLogger;
@@ -62,8 +64,10 @@ class MunicipalReportsController extends PtoController
      * selected year/month — a municipality with no report row for that
      * period always reads "Not Submitted," never a missing row.
      */
-    public function index(Request $objRequest): View
+    public function index(Request $objRequest, ActionRequiredService $objActionRequired): View
     {
+        // Needs action (decision R4): every month, the same records as the sidebar badge.
+        $blnIsNeedsAction = $objRequest->query('tab') === 'needs-action';
         // Opens on last month, the one due.
         $dtmDue = CarbonImmutable::now()->subMonthNoOverflow();
         $intYear = (int) ($objRequest->query('year') ?: $dtmDue->year);
@@ -111,6 +115,9 @@ class MunicipalReportsController extends PtoController
             ->values();
 
         return $this->renderPto($objRequest, 'pto.municipal-reports.index', 'municipalReports', 'LGU Submissions', [
+            'blnIsNeedsAction' => $blnIsNeedsAction,
+            'needsActionCount' => $objActionRequired->countFor($objRequest->user(), 'municipal_reports_pto_review'),
+            'needsActionRows' => $blnIsNeedsAction ? $this->_needsActionRows($objActionRequired) : [],
             'rows' => $objListed,
             'municipalityCount' => $objRows->count(),
             'counts' => $arrCounts,
@@ -122,6 +129,30 @@ class MunicipalReportsController extends PtoController
             'listQuery' => $arrListQuery,
         ]);
     }
+
+    /**
+     * The "Needs action" tab: municipal reports from every month waiting
+     * for the PTO's decision, newest month first, then by municipality.
+     *
+     * @return array<int, array<string, string>>
+     */
+    private function _needsActionRows(ActionRequiredService $objActionRequired): array
+    {
+        return $objActionRequired->ptoMunicipalReportsQuery()
+            ->orderByDesc('mrp_period_start')
+            ->orderBy('mrp_municipality')
+            ->get()
+            ->map(fn (MunicipalReport $objReport) => [
+                'period' => $objReport->mrp_period_start->format('F Y'),
+                'title' => (string) $objReport->mrp_municipality,
+                'subtitle' => 'Revision '.($objReport->mrp_revision_number ?? 1),
+                'status' => self::statusLabel($objReport->mrp_status),
+                'tone' => 'warning',
+                'href' => route('pto.municipalReports.show', $objReport),
+                'action' => 'Review',
+            ])
+            ->all();
+    } // end _needsActionRows
 
     /**
      * Municipal Report detail: full report contents, the establishment
@@ -278,37 +309,62 @@ class MunicipalReportsController extends PtoController
      */
     public function approve(Request $objRequest, MunicipalReport $municipalReport): RedirectResponse
     {
-        abort_unless($objRequest->user()->can('approve', $municipalReport), 403, 'Only a report pending review can be verified.');
+        $objUser = $objRequest->user();
+        abort_unless($objUser->can('view', $municipalReport), 403);
+
+        if (! $objUser->can('approve', $municipalReport)) {
+            return $this->_alreadyHandled($municipalReport);
+        }
 
         [$objBreakdown] = $this->loadBreakdown($municipalReport);
         $arrErrors = OfficialReportBuilder::validateColumnSums($this->breakdownToRows($objBreakdown));
-        abort_if($arrErrors !== [], 422, 'This report cannot be verified until its Male/Female and Local/Foreign columns none adds up to more than the Total for any establishment: '.implode(' ', $arrErrors));
 
-        $arrBefore = $municipalReport->getOriginal();
+        if ($arrErrors !== []) {
+            return back()
+                ->with('toast', 'This report cannot be verified yet: for each establishment, Male + Female and Local + Foreign must not be more than the Total. Please return it to the LGU for correction. '.implode(' ', $arrErrors))
+                ->with('toast_tone', 'danger');
+        }
 
         try {
-            $municipalReport->update([
-                'mrp_status' => MunicipalReport::STATUS_APPROVED,
-                'mrp_reviewed_by' => $objRequest->user()->usr_id,
-                'mrp_reviewed_at' => now(),
-                'mrp_verification_code' => OfficialReportBuilder::generateVerificationCode(),
-            ]);
+            // Summary comment: decided under a row lock, so two PTO officers
+            // (or a verify racing a return) decide the report only once and
+            // it gets exactly one verification code and one frozen snapshot.
+            $objVerified = LockedDecision::run(
+                $municipalReport,
+                fn (MunicipalReport $objLocked) => $objUser->can('approve', $objLocked),
+                function (MunicipalReport $objLocked) use ($objUser): void {
+                    $arrBefore = $objLocked->getOriginal();
 
-            // Frozen the moment it's Verified — the Official Report PDF for a
-            // Verified report always renders from this snapshot, never from
-            // live monthlyArrivalReports (which get reassigned to a brand-new
-            // revision row the moment the LGU resubmits — see
-            // Lgu\MonthlyReportsController::consolidate()).
-            $municipalReport->update([
-                'mrp_frozen_snapshot' => $this->officialReportData($municipalReport->fresh(['submitter', 'reviewer'])),
-            ]);
+                    $objLocked->update([
+                        'mrp_status' => MunicipalReport::STATUS_APPROVED,
+                        'mrp_reviewed_by' => $objUser->usr_id,
+                        'mrp_reviewed_at' => now(),
+                        'mrp_verification_code' => OfficialReportBuilder::generateVerificationCode(),
+                    ]);
+
+                    // Frozen the moment it's Verified — the Official Report PDF for a
+                    // Verified report always renders from this snapshot, never from
+                    // live monthlyArrivalReports (which get reassigned to a brand-new
+                    // revision row the moment the LGU resubmits — see
+                    // Lgu\MonthlyReportsController::consolidate()).
+                    $objLocked->update([
+                        'mrp_frozen_snapshot' => $this->officialReportData($objLocked->fresh(['submitter', 'reviewer'])),
+                    ]);
+
+                    OperationLogger::approved($objUser, 'municipal_report', $objLocked->mrp_id, $this->municipalityId($objLocked), OperationLogger::diff($arrBefore, $objLocked));
+                },
+            );
         } catch (\Throwable $objException) {
             Log::error('Failed to verify the municipal report.', ['exception' => $objException, 'mrp_id' => $municipalReport->mrp_id]);
 
             return back()->with('toast', 'Something went wrong while saving. Please try again.')->with('toast_tone', 'danger');
         }
 
-        OperationLogger::approved($objRequest->user(), 'municipal_report', $municipalReport->mrp_id, $this->municipalityId($municipalReport), OperationLogger::diff($arrBefore, $municipalReport));
+        if ($objVerified === null) {
+            return $this->_alreadyHandled($municipalReport);
+        }
+
+        $municipalReport = $objVerified;
 
         Notifier::toLgu(
             $this->municipalityId($municipalReport),
@@ -377,7 +433,7 @@ class MunicipalReportsController extends PtoController
      * establishment reports as the Official Report (its frozen snapshot
      * once Verified), in the official template.
      */
-    public function dta(Request $objRequest, MunicipalReport $municipalReport): StreamedResponse
+    public function dta(Request $objRequest, MunicipalReport $municipalReport): StreamedResponse|RedirectResponse
     {
         abort_unless($objRequest->user()->can('export', $municipalReport), 403);
 
@@ -392,7 +448,11 @@ class MunicipalReportsController extends PtoController
             $arrReport['status_label'] = 'Replaced by a newer revision';
         }
 
-        abort_if($arrReport['rows'] === [], 422, 'This municipal report has no establishment reports to put on Form DTA-2M.');
+        if ($arrReport['rows'] === []) {
+            return back()
+                ->with('toast', 'This municipal report has no establishment reports to put on Form DTA-2M.')
+                ->with('toast_tone', 'danger');
+        }
 
         return DtaMunicipalReportExport::download($arrReport, $objRequest->user(), $this->municipalityId($municipalReport));
     } // end dta
@@ -427,28 +487,41 @@ class MunicipalReportsController extends PtoController
 
     public function return(Request $objRequest, MunicipalReport $municipalReport): RedirectResponse
     {
-        abort_unless($objRequest->user()->can('return', $municipalReport), 403, 'Only a report pending review can be returned.');
+        $objUser = $objRequest->user();
+        abort_unless($objUser->can('view', $municipalReport), 403);
 
         $arrData = $objRequest->validate([
             'remarks' => ['required', 'string', 'max:2000'],
         ]);
 
-        $arrBefore = $municipalReport->getOriginal();
-
         try {
-            $municipalReport->update([
-                'mrp_status' => MunicipalReport::STATUS_RETURNED,
-                'mrp_reviewed_by' => $objRequest->user()->usr_id,
-                'mrp_reviewed_at' => now(),
-                'mrp_remarks' => $arrData['remarks'],
-            ]);
+            $objReturned = LockedDecision::run(
+                $municipalReport,
+                fn (MunicipalReport $objLocked) => $objUser->can('return', $objLocked),
+                function (MunicipalReport $objLocked) use ($objUser, $arrData): void {
+                    $arrBefore = $objLocked->getOriginal();
+
+                    $objLocked->update([
+                        'mrp_status' => MunicipalReport::STATUS_RETURNED,
+                        'mrp_reviewed_by' => $objUser->usr_id,
+                        'mrp_reviewed_at' => now(),
+                        'mrp_remarks' => $arrData['remarks'],
+                    ]);
+
+                    OperationLogger::returned($objUser, 'municipal_report', $objLocked->mrp_id, $arrData['remarks'], $this->municipalityId($objLocked), OperationLogger::diff($arrBefore, $objLocked));
+                },
+            );
         } catch (\Throwable $objException) {
             Log::error('Failed to return the municipal report for clarification.', ['exception' => $objException, 'mrp_id' => $municipalReport->mrp_id]);
 
             return back()->with('toast', 'Something went wrong while saving. Please try again.')->with('toast_tone', 'danger');
         }
 
-        OperationLogger::returned($objRequest->user(), 'municipal_report', $municipalReport->mrp_id, $arrData['remarks'], $this->municipalityId($municipalReport), OperationLogger::diff($arrBefore, $municipalReport));
+        if ($objReturned === null) {
+            return $this->_alreadyHandled($municipalReport);
+        }
+
+        $municipalReport = $objReturned;
 
         Notifier::toLgu(
             $this->municipalityId($municipalReport),
@@ -460,6 +533,22 @@ class MunicipalReportsController extends PtoController
 
         return back()->with('toast', "{$municipalReport->mrp_municipality}'s report was returned for clarification.");
     }
+
+    /**
+     * The friendly answer when a municipal report was already verified or
+     * returned before this decision could be applied: nothing was changed,
+     * and the PTO sees the report's current status.
+     */
+    private function _alreadyHandled(MunicipalReport $objReport): RedirectResponse
+    {
+        $objCurrent = $objReport->fresh() ?? $objReport;
+        $strStatus = self::statusLabel($objCurrent->mrp_status);
+
+        return redirect()
+            ->route('pto.municipalReports.show', $objCurrent)
+            ->with('toast', "This report was already handled — it is now {$strStatus}. Nothing was changed.")
+            ->with('toast_tone', 'warning');
+    } // end _alreadyHandled
 
     /**
      * Stage 3's four-status vocabulary (Not Submitted / For Review / For

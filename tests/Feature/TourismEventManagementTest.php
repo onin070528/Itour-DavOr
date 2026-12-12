@@ -420,8 +420,8 @@ test('almost any event photo is accepted: the shortest side must be at least 200
         ->assertSessionHasErrors('image');
 
     expect(TourismEvent::query()->count())->toBe(5)
-        ->and(config('establishment_images.min_width_px'))->toBe(1200)
-        ->and(config('establishment_images.min_height_px'))->toBe(800);
+        ->and(config('establishment_images.min_width_px'))->toBe(640)
+        ->and(config('establishment_images.min_height_px'))->toBe(426);
 });
 
 test('the event form explains the relaxed photo rule and carries the sizes for the browser check', function () {
