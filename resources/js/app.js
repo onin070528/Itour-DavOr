@@ -6,6 +6,10 @@ import { initExploreOriClearance } from './explore_ori_clearance';
 import { initWeatherChip } from './weather_chip';
 import { initAdvisoryBanner } from './advisory_banner';
 import { ensureMapbox } from './mapbox_loader';
+import { MAP_STYLES, MapStyleToggleControl } from './map_styles';
+import { initMunicipalityFares } from './municipality_fares';
+import { initProvinceMapFares } from './province_map_fares';
+import { ratingStarsHtml } from './rating_stars';
 import { initConnectionStatus } from './connection_status';
 import { initOfflineCheckinSync } from './offline_checkin_queue';
 import { initOfflineSnapshot, startOfflineSnapshot } from './offline_snapshot';
@@ -36,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initPasswordChecklist();
     initLoginForm();
     initExploreMap();
+    initProvinceMapFares();
     initListingDetailMap();
     initEventMap();
     initEventDetailsModal({ fnRenderMap: (mapContainer, event) => renderVenueMap(mapContainer, { name: event.title, venue: event.place, lat: event.lat, lng: event.lng }, '[event-details-map]') });
@@ -726,6 +731,7 @@ async function initExploreMap() {
     }
 
     mapboxMap.addControl(new MapStyleToggleControl(), 'top-left');
+    initMunicipalityFares(mapboxMap);
     mapboxMap.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
     watchMapLoadFailure(mapboxMap, mapCanvas, '[explore-map]');
 
@@ -740,6 +746,7 @@ async function initExploreMap() {
                 <span class="relative mb-2 block h-24 w-full overflow-hidden rounded-sm">${listingPhotoMarkup(place, 'h-24 w-full rounded-sm object-cover')}</span>
                 <p class="font-semibold text-sand-900">${escapeHtml(place.name)}</p>
                 <p class="text-xs text-sand-600">${escapeHtml(place.categoryLabel)} · ${escapeHtml(place.barangay)}, ${escapeHtml(place.municipality)}</p>
+                ${ratingStarsHtml(place.rating, place.ratingCount)}
                 <a href="${escapeHtml(place.href)}" class="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:text-primary-900">View Details<i class="ti ti-arrow-right"></i></a>
             `,
             { label: `${place.name} — ${place.categoryLabel}` },
@@ -870,6 +877,7 @@ async function initListingDetailMap() {
             `
                 <p class="font-semibold text-sand-900">${escapeHtml(place.name)}</p>
                 <p class="text-xs text-sand-600">${escapeHtml(place.categoryLabel)} · ${escapeHtml(place.distanceLabel)}</p>
+                ${ratingStarsHtml(place.rating, place.ratingCount)}
                 <a href="${escapeHtml(place.href)}" class="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:text-primary-900">View Details<i class="ti ti-arrow-right"></i></a>
             `,
             { label: `${place.name} — ${place.categoryLabel}, ${place.distanceLabel}` },
@@ -1097,6 +1105,8 @@ function initNearbyMap() {
                     hours: base?.hours ?? null,
                     href: result.url,
                     distanceLabel: result.distanceLabel,
+                    rating: result.rating,
+                    ratingCount: result.ratingCount,
                 };
             });
         }
@@ -1115,6 +1125,8 @@ function initNearbyMap() {
                 hours: place.hours,
                 href: place.href,
                 distanceLabel: null,
+                rating: place.rating,
+                ratingCount: place.ratingCount,
             }));
     }
 
@@ -1243,6 +1255,7 @@ function initNearbyMap() {
                 `
                     <p class="font-semibold text-sand-900">${escapeHtml(item.name)}</p>
                     <p class="text-xs text-sand-600">${escapeHtml(item.categoryLabel)}${item.distanceLabel ? ` · ${escapeHtml(item.distanceLabel)}` : ''}</p>
+                    ${ratingStarsHtml(item.rating, item.ratingCount)}
                 `,
                 { label: `${item.name} — ${item.categoryLabel}${item.distanceLabel ? `, ${item.distanceLabel}` : ''}` },
             );
@@ -1537,68 +1550,6 @@ function initNearbyMap() {
     setView('map');
     render();
     createMap();
-}
-
-/**
- * Base styles shared by every public Mapbox map: Satellite (real aerial
- * imagery with road/place labels) is the default, Streets the alternative.
- */
-const MAP_STYLES = {
-    satellite: 'mapbox://styles/mapbox/satellite-streets-v12',
-    streets: 'mapbox://styles/mapbox/streets-v12',
-};
-
-/**
- * Mapbox control with "Satellite" / "Streets" buttons that swap the map's
- * base style. Markers are DOM elements and survive the swap; custom
- * sources/layers do not, so maps that add them must re-add them on
- * 'style.load'. Inline styles are used because mapbox-gl.css (unlayered)
- * overrides Tailwind utilities on .mapboxgl-ctrl-group buttons.
- */
-class MapStyleToggleControl {
-    onAdd(map) {
-        this.container = document.createElement('div');
-        this.container.className = 'mapboxgl-ctrl mapboxgl-ctrl-group';
-        this.container.style.display = 'flex';
-
-        const buttons = Object.entries({ satellite: 'Satellite', streets: 'Streets' }).map(([key, label], index) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = label;
-            button.setAttribute('aria-pressed', String(index === 0));
-            Object.assign(button.style, {
-                width: 'auto',
-                padding: '0 10px',
-                fontSize: '12px',
-                fontWeight: '600',
-                borderTop: 'none',
-                borderLeft: index === 0 ? 'none' : '1px solid #ddd',
-            });
-            button.addEventListener('click', () => {
-                if (button.getAttribute('aria-pressed') === 'true') return;
-                buttons.forEach((other) => paint(other, other === button));
-                map.setStyle(MAP_STYLES[key]);
-            });
-            return button;
-        });
-
-        const paint = (button, active) => {
-            button.setAttribute('aria-pressed', String(active));
-            button.style.backgroundColor = active ? '#125d5a' : '';
-            button.style.color = active ? '#fff' : '#333';
-        };
-
-        buttons.forEach((button, index) => {
-            paint(button, index === 0);
-            this.container.appendChild(button);
-        });
-
-        return this.container;
-    }
-
-    onRemove() {
-        this.container.remove();
-    }
 }
 
 function escapeHtml(value) {

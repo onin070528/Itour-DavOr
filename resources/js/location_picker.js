@@ -26,6 +26,7 @@
  */
 
 import { ensureMapbox } from './mapbox_loader';
+import { MAP_STYLES, MapStyleToggleControl } from './map_styles';
 
 /** Pin color — the destination color of the public maps. */
 const PICKER_PIN_COLOR = '#125d5a';
@@ -210,7 +211,7 @@ function initLocationPicker(root) {
             mapboxgl.accessToken = token;
             map = new mapboxgl.Map({
                 container: mapElement,
-                style: 'mapbox://styles/mapbox/streets-v12',
+                style: MAP_STYLES.streets,
                 center: [Number(root.dataset.centerLongitude), Number(root.dataset.centerLatitude)],
                 zoom: 8,
             });
@@ -235,6 +236,17 @@ function initLocationPicker(root) {
             }
         });
         map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+        map.addControl(new MapStyleToggleControl('streets'), 'top-left');
+
+        // A view switch (Satellite/Streets/3D) drops the outline layers, so they are rebuilt.
+        map.on('style.load', () => {
+            if (!isLoaded) {
+                return;
+            }
+            municipalityFeatures = null;
+            barangayFeatures = null;
+            setUpMunicipalityLayers();
+        });
 
         marker = new mapboxgl.Marker({ color: PICKER_PIN_COLOR, draggable: !isDisabled });
         marker.on('dragend', () => {

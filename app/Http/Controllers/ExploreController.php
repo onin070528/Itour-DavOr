@@ -246,6 +246,9 @@ class ExploreController extends Controller
                 'href' => route('listings.show', $objListing->lst_slug),
                 'displayImageUrl' => $objListing->publicCoverImageUrl(),
                 'categoryIcon' => TourismCatalog::categoryIcon($objListing->lst_category),
+                // The average of the tourists' ratings (Listing::publicRating()); null until rated.
+                'rating' => $objListing->publicRating(),
+                'ratingCount' => $objListing->publicRatingCount(),
             ])
             ->values()
             ->all();

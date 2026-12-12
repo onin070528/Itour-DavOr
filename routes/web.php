@@ -36,6 +36,7 @@ use App\Http\Controllers\Lgu\EstablishmentsController as LguEstablishmentsContro
 use App\Http\Controllers\Lgu\EventsController as LguEventsController;
 use App\Http\Controllers\Lgu\FeedbackController as LguFeedbackController;
 use App\Http\Controllers\Lgu\ImagesController as LguImagesController;
+use App\Http\Controllers\Lgu\MapController as LguMapController;
 use App\Http\Controllers\Lgu\MonthlyReportsController as LguMonthlyReportsController;
 use App\Http\Controllers\Lgu\SettingsController as LguSettingsController;
 use App\Http\Controllers\Lgu\UsersController as LguUsersController;
@@ -53,6 +54,7 @@ use App\Http\Controllers\Pto\EventsController as PtoEventsController;
 use App\Http\Controllers\Pto\FeedbackController as PtoFeedbackController;
 use App\Http\Controllers\Pto\HotlinesController as PtoHotlinesController;
 use App\Http\Controllers\Pto\ImagesController as PtoImagesController;
+use App\Http\Controllers\Pto\MapController as PtoMapController;
 use App\Http\Controllers\Pto\MonthlyReportsController as PtoMonthlyReportsController;
 use App\Http\Controllers\Pto\MunicipalReportsController as PtoMunicipalReportsController;
 use App\Http\Controllers\Pto\SettingsController as PtoSettingsController;
@@ -147,6 +149,7 @@ Route::middleware(['auth', 'role:pto_administrator,lgu,establishment'])->prefix(
 
 Route::middleware(['auth', 'role:pto_administrator'])->prefix('pto')->name('pto.')->group(function () {
     Route::get('/', [PtoDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/map', [PtoMapController::class, 'index'])->name('map');
 
     Route::prefix('municipal-reports')->name('municipalReports.')->group(function () {
         Route::get('/', [PtoMunicipalReportsController::class, 'index'])->name('index');
@@ -283,6 +286,7 @@ Route::middleware(['auth', 'role:pto_administrator'])->prefix('pto')->name('pto.
 
 Route::middleware(['auth', 'role:lgu', 'lgu.municipality'])->prefix('lgu')->name('lgu.')->group(function () {
     Route::get('/', [LguDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/map', [LguMapController::class, 'index'])->name('map');
 
     Route::prefix('directory')->name('directory.')->group(function () {
         // The old Destinations page: destinations are managed on the Attractions view (decision R3, 2026-12-08).

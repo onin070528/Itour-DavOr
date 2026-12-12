@@ -167,6 +167,7 @@ class DirectoryController extends PtoController
     {
         $objMatching = $this->_filteredListings($arrFilters)
             ->with('categoryRecord')
+            ->withRatingSummary()
             ->orderBy('lst_name')
             ->orderBy('lst_id')
             ->get(['lst_id', 'cat_id', 'lst_category', 'lst_type', 'lst_name', 'lst_municipality', 'lst_barangay', 'lst_status', 'lst_image', 'lst_lat', 'lst_lng']);
@@ -183,6 +184,8 @@ class DirectoryController extends PtoController
                 'image' => $objListing->lst_image ? asset('storage/itour-images/'.$objListing->lst_image) : null,
                 'lat' => (float) $objListing->lst_lat,
                 'lng' => (float) $objListing->lst_lng,
+                'rating' => $objListing->publicRating(),
+                'ratingCount' => $objListing->publicRatingCount(),
             ])
             ->values();
 

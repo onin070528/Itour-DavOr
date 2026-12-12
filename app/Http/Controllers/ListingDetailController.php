@@ -93,6 +93,8 @@ class ListingDetailController extends Controller
                 'lat' => $arrItem['latitude'],
                 'lng' => $arrItem['longitude'],
                 'href' => $arrItem['url'],
+                'rating' => $arrItem['rating'],
+                'ratingCount' => $arrItem['ratingCount'],
             ])
             ->values()
             ->all();

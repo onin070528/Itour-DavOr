@@ -10,6 +10,7 @@
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Support\TourismCatalog;
 use Illuminate\Support\Facades\File;
 
 test('public pages render no Mapbox GL script or stylesheet', function (string $strUrl) {
@@ -35,4 +36,31 @@ test('Mapbox GL is referenced only by the on-demand loader', function () {
     $arrReferencing = array_values(array_filter($arrFiles, fn (string $strFile) => str_contains(file_get_contents($strFile), 'mapbox-gl-js')));
 
     expect(array_map('basename', $arrReferencing))->toBe(['mapbox_loader.js']);
+});
+
+test('the PTO map page carries the municipality fare data', function () {
+    $objPto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+
+    $this->actingAs($objPto)->get(route('pto.directory.index').'?tab=map')
+        ->assertOk()
+        ->assertSee('id="municipality-fare-data"', false)
+        ->assertSee('data-tourism-map-style="3d"', false);
+});
+
+test('every Explore municipality has a fare entry with a known basis', function () {
+    $arrFares = config('municipality_fares.municipalities');
+
+    foreach (array_column(TourismCatalog::municipalities(), 'name') as $strName) {
+        expect($arrFares)->toHaveKey($strName);
+        expect($arrFares[$strName]['basis'])->toBeIn(['reported', 'dated', 'partial']);
+    }
+});
+
+test('Explore shows the fare notice of the chosen municipality', function () {
+    $this->get(route('explore', ['municipality' => 'City of Mati']))
+        ->assertOk()
+        ->assertSee('data-fare-notice', false)
+        ->assertSee('Minimum fare notice');
+
+    $this->get(route('explore'))->assertOk()->assertDontSee('data-fare-notice', false);
 });

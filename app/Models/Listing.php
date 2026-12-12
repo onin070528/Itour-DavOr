@@ -544,6 +544,19 @@ class Listing extends Model
         return null;
     }
 
+    /**
+     * How many qualifying ratings the public rating averages (0 when none).
+     * Call publicRating() first or load withRatingSummary(); it reads the same values.
+     */
+    public function publicRatingCount(): int
+    {
+        if (! array_key_exists('qualifying_ratings_count', $this->attributes)) {
+            $this->loadCount('qualifyingRatings');
+        }
+
+        return (int) $this->getAttribute('qualifying_ratings_count');
+    }
+
     public function municipalityRecord(): BelongsTo
     {
         return $this->belongsTo(Municipality::class, 'mun_id', 'mun_id');

@@ -170,6 +170,8 @@ class LandingController extends Controller
                 'lng' => (float) $arrListing['lng'],
                 'hours' => $arrListing['hours'],
                 'href' => $arrListing['href'],
+                'rating' => $arrListing['rating'],
+                'ratingCount' => $arrListing['ratingCount'],
             ])
             ->values()
             ->all();

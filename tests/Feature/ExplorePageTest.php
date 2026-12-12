@@ -10,6 +10,7 @@
 
 use App\Enums\UserRole;
 use App\Models\Category;
+use App\Models\Feedback;
 use App\Models\Listing;
 use App\Models\Municipality;
 use App\Models\User;
@@ -215,6 +216,7 @@ test('the Map view plots only valid public coordinates, with public fields and s
 
     $objResponse->assertOk()
         ->assertSee('id="explore-map-canvas"', false)
+        ->assertSee('id="municipality-fare-data"', false)
         ->assertSee('Map of the listings on this page')
         ->assertSee('data-map-fallback', false)
         ->assertSee('Tourism service')
@@ -224,7 +226,7 @@ test('the Map view plots only valid public coordinates, with public fields and s
         ->assertDontSee('Draft Pin Falls');
 
     expect(array_column($arrPins, 'name'))->toBe(['Pinned Beach', 'Pinned Resort']);
-    expect(array_keys($arrPins[0]))->toBe(['slug', 'name', 'kind', 'categoryLabel', 'municipality', 'barangay', 'lat', 'lng', 'href', 'displayImageUrl', 'categoryIcon']);
+    expect(array_keys($arrPins[0]))->toBe(['slug', 'name', 'kind', 'categoryLabel', 'municipality', 'barangay', 'lat', 'lng', 'href', 'displayImageUrl', 'categoryIcon', 'rating', 'ratingCount']);
     expect($arrPins[0]['kind'])->toBe('destination')->and($arrPins[0]['categoryLabel'])->toBe('Beach');
     expect($arrPins[1]['kind'])->toBe('establishment');
     expect($arrPins[0]['href'])->toBe(route('listings.show', $objBeach->lst_slug));
@@ -403,4 +405,27 @@ test('the accreditation flag added to the card data never reaches any public JSO
             expect($strJson)->not->toContain('isDotAccredited')->not->toContain('Accredited')->not->toContain('accreditation');
         } // end foreach JSON block
     } // end foreach page
+});
+
+test('map pins carry the average rating computed from the tourists\' ratings', function () {
+    $objRated = directoryListing('Rated Falls', ['lst_lat' => 6.9578, 'lst_lng' => 126.2478]);
+    directoryListing('Unrated Falls', ['lst_lat' => 6.96, 'lst_lng' => 126.25]);
+
+    foreach ([5, 4, 4] as $intRating) {
+        Feedback::query()->forceCreate([
+            'lst_id' => $objRated->lst_id,
+            'fbk_original_text' => 'A lovely place',
+            'fbk_consent_at' => now(),
+            'fbk_content_hash' => hash('sha256', Str::random(16)),
+            'fbk_rating' => $intRating,
+            'fbk_status' => 'analyzed',
+        ]);
+    }
+
+    $arrPins = collect(exploreMapPins($this->get(route('explore', ['view' => 'map']))->assertOk()))->keyBy('name');
+
+    expect($arrPins['Rated Falls']['rating'])->toBe(4.3)
+        ->and($arrPins['Rated Falls']['ratingCount'])->toBe(3)
+        ->and($arrPins['Unrated Falls']['rating'])->toBeNull()
+        ->and($arrPins['Unrated Falls']['ratingCount'])->toBe(0);
 });

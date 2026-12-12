@@ -24,6 +24,12 @@
     <div id="explore-root">
         <x-explore.header-strip :filters="$filters" :municipalities="$municipalities" :destination-types="$destinationTypes" :total="$listings->total()" />
 
+        @if ($filters['municipality'] !== '')
+            <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+                <x-explore.fare-notice :municipality="$filters['municipality']" />
+            </div>
+        @endif
+
         <div class="mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8">
             {{-- Sections around the directory: unfiltered first page only (ExploreController::index()). --}}
             @if ($showsShowcase)
@@ -242,6 +248,7 @@
                             </ol>
                         </div>
                         <script type="application/json" id="explore-data">@json(['places' => $mapPlaces, 'total' => count($entries), 'municipalities' => $municipalities])</script>
+                        <x-municipality-fare-data />
                     @else
                         <div id="explore-grid" class="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
                             @foreach ($entries as $entry)

@@ -14,6 +14,10 @@ import { buildToastElement } from './toast';
 import { initManualEntryForms } from './manual_entry_form';
 import { initAutoSubmitSelects } from './report_filters';
 import { ensureMapbox } from './mapbox_loader';
+import { MAP_STYLES, setMapView } from './map_styles';
+import { initMunicipalityFares } from './municipality_fares';
+import { ratingStarsHtml } from './rating_stars';
+import { initScopeMap } from './scope_map';
 import { fetchWithTimeout } from './fetch_timeout';
 import { initEventFormPreview, initMapSectionToggles, initPreviewPanels, initTravelTipPreview } from './form_preview_panel';
 
@@ -33,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initReportGenerator();
     initFlashToast();
     initTourismMap();
+    initScopeMap();
     initEstablishmentTypeSelects();
     initDirectoryFormToggles();
     initEstablishmentPhotoPreviews();
@@ -50,8 +55,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /**
  * PTO Tourism Map (resources/views/pto/directory/map.blade.php): a Mapbox GL
- * map of every geocoded listing. Satellite (real aerial imagery) and Streets
- * base styles, an independent 3D terrain toggle, and legend checkboxes that
+ * map of every geocoded listing. Satellite, Streets and 3D (terrain and
+ * buildings) views, and legend checkboxes that
  * show/hide destinations vs establishments.
  */
 function initTourismMap() {
@@ -113,21 +118,15 @@ function initTourismMap() {
  * Builds the PTO Tourism Map in its now-visible container.
  */
 function buildTourismMap(container, dataEl, token, setStatus) {
-    const styles = {
-        satellite: 'mapbox://styles/mapbox/satellite-streets-v12',
-        streets: 'mapbox://styles/mapbox/streets-v12',
-    };
     const listings = JSON.parse(dataEl.textContent);
     const styleButtons = Array.from(document.querySelectorAll('[data-tourism-map-style]'));
-    const terrainButton = document.getElementById('tourism-map-3d');
     const filters = Array.from(document.querySelectorAll('[data-tourism-map-filter]'));
-    let terrainEnabled = false;
 
     mapboxgl.accessToken = token;
 
     const map = new mapboxgl.Map({
         container,
-        style: styles.satellite,
+        style: MAP_STYLES.satellite,
         center: [Number(container.dataset.mapboxCenterLng), Number(container.dataset.mapboxCenterLat)],
         zoom: 8.3,
     });
@@ -135,20 +134,12 @@ function buildTourismMap(container, dataEl, token, setStatus) {
     map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), 'top-right');
     map.addControl(new mapboxgl.FullscreenControl(), 'top-right');
     map.addControl(new mapboxgl.ScaleControl(), 'bottom-right');
+    initMunicipalityFares(map);
     map.on('error', (event) => console.error('[tourism-map] map error:', event?.error ?? event));
 
     // The tab can be hidden (0 x 0) and shown again, so the map is resized
     // whenever its container's size changes instead of keeping a stale size.
     new ResizeObserver(() => map.resize()).observe(container);
-
-    // Custom sources/terrain are dropped whenever the style changes, so
-    // re-apply 3D terrain after every style load.
-    map.on('style.load', () => {
-        if (!map.getSource('mapbox-dem')) {
-            map.addSource('mapbox-dem', { type: 'raster-dem', url: 'mapbox://mapbox.mapbox-terrain-dem-v1', tileSize: 512, maxzoom: 14 });
-        }
-        map.setTerrain(terrainEnabled ? { source: 'mapbox-dem', exaggeration: 1.5 } : null);
-    });
 
     const markers = listings.map((listing) => {
         const photo = listing.image
@@ -161,6 +152,7 @@ function buildTourismMap(container, dataEl, token, setStatus) {
                 ${photo}
                 <p class="font-semibold text-sand-900">${escapeAttr(listing.name)}</p>
                 <p class="text-xs text-sand-600">${escapeAttr(listing.categoryLabel)} · ${escapeAttr(listing.barangay)}, ${escapeAttr(listing.municipality)}</p>
+                ${ratingStarsHtml(listing.rating, listing.ratingCount)}
                 <p class="mt-1 text-xs text-sand-500">Status: ${escapeAttr(listing.status)}</p>
             `))
             .addTo(map);
@@ -181,15 +173,8 @@ function buildTourismMap(container, dataEl, token, setStatus) {
             if (button.getAttribute('aria-pressed') === 'true') return;
 
             styleButtons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
-            map.setStyle(styles[button.dataset.tourismMapStyle]);
+            setMapView(map, button.dataset.tourismMapStyle);
         });
-    });
-
-    terrainButton?.addEventListener('click', () => {
-        terrainEnabled = !terrainEnabled;
-        terrainButton.setAttribute('aria-pressed', String(terrainEnabled));
-        map.setTerrain(terrainEnabled ? { source: 'mapbox-dem', exaggeration: 1.5 } : null);
-        map.easeTo({ pitch: terrainEnabled ? 60 : 0, bearing: terrainEnabled ? -20 : 0, duration: 1000 });
     });
 
     filters.forEach((checkbox) => {

@@ -100,6 +100,7 @@ class NearbySearchService
         // subquery is aliased as tbl_listings so rows hydrate as Listing models.
         return Listing::query()
             ->fromSub($objCandidates, 'tbl_listings')
+            ->withRatingSummary()
             ->where('distance_km', '<=', $fltSearchRadiusKm)
             ->orderBy('distance_km')
             ->orderBy('lst_name')
@@ -156,6 +157,7 @@ class NearbySearchService
 
         return Listing::query()
             ->fromSub($objRanked, 'tbl_listings')
+            ->withRatingSummary()
             ->where('group_rank', '<=', $intGroupLimit)
             ->orderBy('distance_km')
             ->orderBy('lst_name')
@@ -249,6 +251,9 @@ class NearbySearchService
             'distanceLabel' => $this->formatDistance($fltDistanceKm),
             'imageUrl' => $objListing->publicCoverThumbnailUrl() ?? $objListing->publicCoverImageUrl(),
             'url' => route('listings.show', $objListing->lst_slug),
+            // Average of the tourists' ratings (Listing::publicRating()); null until rated.
+            'rating' => $objListing->publicRating(),
+            'ratingCount' => $objListing->publicRatingCount(),
         ];
     }
 

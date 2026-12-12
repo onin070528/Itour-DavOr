@@ -328,6 +328,7 @@ class TourismCatalog
             'isDotAccredited' => $objListing->isDotAccredited(),
             // Real tourist ratings when there are any (Listing::publicRating()); null shows as "New".
             'rating' => $objListing->publicRating(),
+            'ratingCount' => $objListing->publicRatingCount(),
             'tags' => $objListing->lst_tags ?? [],
             'image' => $objListing->lst_image,
             'displayImageUrl' => $objListing->publicCoverImageUrl(),

@@ -53,6 +53,7 @@ class DashboardNavigation
         return [
             'Main' => [
                 $item('dashboard', 'ti-layout-dashboard', 'Dashboard', 'pto.dashboard'),
+                $item('map', 'ti-map-2', 'Province Map', 'pto.map'),
             ],
             'Work' => [
                 // The PTO reaches photos from the directory; /pto/images stays as an unlisted fallback.
@@ -97,6 +98,7 @@ class DashboardNavigation
         return [
             'Main' => [
                 $item('dashboard', 'ti-layout-dashboard', 'Dashboard', 'lgu.dashboard'),
+                $item('map', 'ti-map-2', 'Municipality Map', 'lgu.map'),
             ],
             'Work' => [
                 $group('directory', 'ti-list-details', 'Tourism Directory', [

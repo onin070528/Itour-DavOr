@@ -37,7 +37,7 @@
         @endif
 
         @foreach ($map['municipalities'] as $arrMunicipality)
-            <a href="{{ $arrMunicipality['href'] }}" class="group focus:outline-none" data-mun-id="{{ $arrMunicipality['id'] }}" aria-label="Explore {{ $arrMunicipality['name'] }}">
+            <a href="{{ $arrMunicipality['href'] }}" class="group focus:outline-none" data-mun-name="{{ $arrMunicipality['name'] }}" data-mun-id="{{ $arrMunicipality['id'] }}" aria-label="Explore {{ $arrMunicipality['name'] }}">
                 <title>{{ $arrMunicipality['name'] }}</title>
                 <path
                     d="{{ $arrMunicipality['d'] }}"
@@ -104,4 +104,5 @@
             <li><a href="{{ $arrMunicipality['href'] }}">Explore {{ $arrMunicipality['name'] }}</a></li>
         @endforeach
     </ul>
+    <x-municipality-fare-data />
 </figure>

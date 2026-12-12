@@ -406,15 +406,16 @@
                             <button type="button" data-tourism-map-style="streets" aria-pressed="false" class="cursor-pointer border-l border-sand-300 px-3 py-2 text-sand-700 transition-colors aria-pressed:bg-primary-700 aria-pressed:text-sand-0">
                                 <i class="ti ti-map" aria-hidden="true"></i> Streets
                             </button>
+                            <button type="button" data-tourism-map-style="3d" aria-pressed="false" class="cursor-pointer border-l border-sand-300 px-3 py-2 text-sand-700 transition-colors aria-pressed:bg-primary-700 aria-pressed:text-sand-0">
+                                <i class="ti ti-building-skyscraper" aria-hidden="true"></i> 3D
+                            </button>
                         </div>
-                        <button type="button" id="tourism-map-3d" aria-pressed="false" class="cursor-pointer rounded-sm border border-sand-300 bg-sand-0 px-3 py-2 text-xs font-semibold text-sand-700 shadow-sm transition-colors aria-pressed:bg-primary-700 aria-pressed:text-sand-0">
-                            <i class="ti ti-mountain" aria-hidden="true"></i> 3D terrain
-                        </button>
                     </div>
 
                     <p id="tourism-map-status" class="absolute inset-x-0 bottom-0 z-10 bg-sand-0/90 px-4 py-2 text-xs text-sand-600" hidden></p>
 
                     <script type="application/json" id="tourism-map-data">@json($mapListings['pins'])</script>
+                    <x-municipality-fare-data />
                 </div>
                 <p class="mt-2 text-xs text-sand-500">
                     <i class="ti ti-map-pin text-primary-700" aria-hidden="true"></i>

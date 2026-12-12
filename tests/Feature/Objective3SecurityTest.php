@@ -21,6 +21,7 @@ use App\Models\User;
 use Database\Seeders\CategorySeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 function hardeningMunicipality(string $strName, string $strCode): Municipality
@@ -300,4 +301,64 @@ test('the test-database guard allows only the isolated SQLite file, in-memory SQ
     expect(TestCase::isDisposableTestDatabase('pgsql', 'iTour_DB'))->toBeFalse();
     expect(TestCase::isDisposableTestDatabase('pgsql', 'itour_testing_copy'))->toBeFalse();
     expect(TestCase::isDisposableTestDatabase('mysql', 'itour_testing'))->toBeFalse();
+});
+
+/** The pin data a management map page embeds. */
+function mapPagePins(TestResponse $objResponse): array
+{
+    preg_match('#id="scope-map-data">(.*?)</script>#s', $objResponse->getContent(), $arrMatch);
+
+    return json_decode($arrMatch[1], true);
+}
+
+test('the LGU map page plots only the signed-in LGU\'s own municipality', function () {
+    $objMati = hardeningMunicipality('City of Mati', 'MATI');
+    $objLupon = hardeningMunicipality('Lupon', 'LUPN');
+    hardeningListing($objMati, ['lst_name' => 'Mati Own Falls', 'lst_status' => 'Active', 'lst_lat' => 6.9578, 'lst_lng' => 126.2478]);
+    hardeningListing($objMati, ['lst_name' => 'Mati No Pin Falls', 'lst_lat' => null, 'lst_lng' => null]);
+    hardeningListing($objLupon, ['lst_name' => 'Lupon Other Falls', 'lst_status' => 'Active', 'lst_lat' => 6.9, 'lst_lng' => 126.0]);
+
+    $objResponse = $this->actingAs(hardeningLgu($objMati))->get(route('lgu.map'))
+        ->assertOk()
+        ->assertSee('id="scope-map"', false);
+    $arrMap = mapPagePins($objResponse);
+
+    expect($arrMap['municipality'])->toBe('City of Mati')
+        ->and(array_column($arrMap['pins'], 'name'))->toBe(['Mati Own Falls']);
+
+    // The map is its own page, not part of the dashboard.
+    $this->get(route('lgu.dashboard'))->assertOk()->assertDontSee('id="scope-map"', false);
+});
+
+test('the PTO map page plots every municipality, and only the PTO and LGU have a map page', function () {
+    $objMati = hardeningMunicipality('City of Mati', 'MATI');
+    $objLupon = hardeningMunicipality('Lupon', 'LUPN');
+    hardeningListing($objMati, ['lst_name' => 'Mati Falls', 'lst_lat' => 6.9578, 'lst_lng' => 126.2478]);
+    hardeningListing($objLupon, ['lst_name' => 'Lupon Falls', 'lst_lat' => 6.9, 'lst_lng' => 126.0]);
+
+    $objPto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+    $arrMap = mapPagePins($this->actingAs($objPto)->get(route('pto.map'))->assertOk());
+
+    expect($arrMap['municipality'])->toBe('')
+        ->and(array_column($arrMap['pins'], 'name'))->toEqualCanonicalizing(['Mati Falls', 'Lupon Falls']);
+
+    $objEstablishment = User::factory()->create(['usr_role' => UserRole::Establishment]);
+    $this->actingAs($objEstablishment)->get(route('pto.map'))->assertForbidden();
+    $this->actingAs($objEstablishment)->get(route('lgu.map'))->assertForbidden();
+    $this->actingAs(hardeningLgu($objMati))->get(route('pto.map'))->assertForbidden();
+});
+
+test('the PTO map page offers municipality, type and status filters; the LGU map page does not', function () {
+    $objMati = hardeningMunicipality('City of Mati', 'MATI');
+    hardeningListing($objMati, ['lst_name' => 'Mati Falls', 'lst_status' => 'Active', 'lst_lat' => 6.9578, 'lst_lng' => 126.2478]);
+
+    $objPto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+    $this->actingAs($objPto)->get(route('pto.map'))
+        ->assertOk()
+        ->assertSee('data-scope-filter="municipality"', false)
+        ->assertSee('data-scope-filter="type"', false)
+        ->assertSee('data-scope-filter="status"', false)
+        ->assertSee('<option value="Active">Active</option>', false);
+
+    $this->actingAs(hardeningLgu($objMati))->get(route('lgu.map'))->assertOk()->assertDontSee('data-scope-filter', false);
 });
