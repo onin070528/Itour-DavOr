@@ -36,8 +36,10 @@ class ExploreSampleContentSeeder extends Seeder
 
     public function run(): void
     {
-        if (app()->environment('production')) {
-            throw new RuntimeException('ExploreSampleContentSeeder must not run in production.');
+        $blnDemoAllowed = filter_var(env('ALLOW_DEMO_SEEDING', false), FILTER_VALIDATE_BOOLEAN);
+
+        if (app()->environment('production') && ! $blnDemoAllowed) {
+            throw new RuntimeException('ExploreSampleContentSeeder must not run in production unless ALLOW_DEMO_SEEDING=true.');
         }
 
         $intEvents = $this->_seedEvents();

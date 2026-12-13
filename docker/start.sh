@@ -14,5 +14,20 @@ php artisan view:cache
 # Additive migrations only (never migrate:fresh).
 php artisan migrate --force
 
+# Reference data (municipalities, categories, lexicons, curated destinations).
+# Opt-in: set RUN_SEEDERS=true. Demo seeders refuse to run in production.
+if [ "${RUN_SEEDERS:-false}" = "true" ]; then
+    php artisan db:seed --force
+
+    # Seeders that are not part of DatabaseSeeder; only for a demo deployment.
+    if [ "${ALLOW_DEMO_SEEDING:-false}" = "true" ]; then
+        php artisan db:seed --class=ActivitySeeder --force
+        php artisan db:seed --class=ExploreSampleContentSeeder --force
+    fi
+fi
+
+# First PTO administrator (create-only; needs INITIAL_PTO_EMAIL / INITIAL_PTO_PASSWORD).
+php artisan itour:create-pto-admin
+
 chown -R www-data:www-data storage bootstrap/cache
 exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf
