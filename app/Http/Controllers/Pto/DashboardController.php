@@ -58,13 +58,18 @@ class DashboardController extends PtoController
         // purpose: one establishment would leave every destination blank.
         $arrDestinationFilters = [...$arrFilters, 'listingId' => null];
 
+        // Historical years join the Year filter, and the historical cards follow it.
+        $arrHistoricalYears = $this->historicalArrivals();
+        $arrYearOptions = array_unique([...TourismAnalytics::yearOptions(), ...array_column($arrHistoricalYears, 'year')]);
+        rsort($arrYearOptions);
+
         return $this->renderPto($objRequest, 'pto.dashboard', 'dashboard', 'Tourism Monitoring Dashboard', [
             'attentionItems' => $objActionRequired->itemsFor($objRequest->user()),
             'filters' => $arrFilters,
-            'yearOptions' => TourismAnalytics::yearOptions(),
+            'yearOptions' => $arrYearOptions,
             'municipalities' => $objMunicipalities,
             'establishments' => $objEstablishments,
-            'historicalArrivals' => $this->historicalArrivals(),
+            'historicalArrivals' => $this->historicalCardsFor($arrHistoricalYears, $arrFilters['year']),
             'kpis' => TourismAnalytics::kpis($arrFilters, $arrComparison),
             'arrivalTrend' => TourismAnalytics::arrivalTrend($arrFilters),
             'municipalityComparison' => TourismAnalytics::municipalityComparison($arrFilters),
@@ -102,5 +107,19 @@ class DashboardController extends PtoController
         } // end foreach year
 
         return $arrYears;
+    }
+
+    /**
+     * The historical cards to show: only the selected year when it has
+     * historical data, otherwise every loaded year.
+     *
+     * @param  array<int, array<string, mixed>>  $arrHistoricalYears
+     * @return array<int, array<string, mixed>>
+     */
+    private function historicalCardsFor(array $arrHistoricalYears, int $intSelectedYear): array
+    {
+        $arrSelected = array_values(array_filter($arrHistoricalYears, fn (array $arrYear) => $arrYear['year'] === $intSelectedYear));
+
+        return $arrSelected ?: $arrHistoricalYears;
     }
 }

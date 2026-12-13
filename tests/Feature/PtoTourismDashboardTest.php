@@ -187,3 +187,18 @@ test('the PTO dashboard shows the historical province-wide totals when they are 
         ->assertSee('2024 Historical Guest Arrivals')
         ->assertSee('507,630');
 });
+
+test('historical years appear in the PTO Year filter and the card follows the selected year', function () {
+    $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+    (new HistoricalArrivalSeeder)->run();
+
+    test()->actingAs($pto)->get(route('pto.dashboard'))
+        ->assertOk()
+        ->assertSee('<option value="2024"', false)
+        ->assertSee('<option value="2025"', false);
+
+    test()->actingAs($pto)->get(route('pto.dashboard', ['year' => 2024]))
+        ->assertOk()
+        ->assertSee('2024 Historical Guest Arrivals')
+        ->assertDontSee('2025 Historical Guest Arrivals');
+});
