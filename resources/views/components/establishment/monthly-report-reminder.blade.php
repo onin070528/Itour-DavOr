@@ -33,7 +33,8 @@
         $blnUpcoming = $arrReminder['stage'] === 'upcoming';
         $intDays = $arrReminder['daysLeft'];
     @endphp
-    <div id="monthly-report-reminder-modal" data-modal class="fixed inset-0 z-50">
+    {{-- overflow-y-auto: on a short screen the reminder scrolls instead of being cut off. --}}
+    <div id="monthly-report-reminder-modal" data-modal class="fixed inset-0 z-50 overflow-y-auto">
         <div data-modal-backdrop class="flex min-h-full items-center justify-center bg-sand-900/50 p-4">
             <div class="w-full max-w-md rounded-lg bg-sand-0 p-5 shadow-md" role="dialog" aria-labelledby="monthly-report-reminder-title">
                 <div class="flex items-start gap-3">

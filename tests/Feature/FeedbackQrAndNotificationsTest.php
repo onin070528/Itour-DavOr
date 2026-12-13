@@ -344,7 +344,7 @@ test('the LGU Add New modal asks before closing when clicked outside', function 
         ->assertSee('data-confirm-outside-close', false);
 });
 
-test('the Record Arrival form saves the contact number and remarks and shows every detail field', function () {
+test('the Record Arrival form saves the contact number formatted, has no Remarks field, and shows every detail field', function () {
     $objListing = makeEstablishmentListing('City of Mati', 'MATI', 'Botanika Resort');
     $objUser = makeEstablishmentUser($objListing);
 
@@ -353,11 +353,13 @@ test('the Record Arrival form saves the contact number and remarks and shows eve
     test()->actingAs($objUser)->get(route('establishment.arrivals.record'))
         ->assertOk()
         ->assertSee('Contact Number')
-        ->assertSee('Remarks')
-        ->assertSee('Where the visitors live, by sex')
-        ->assertSee('Home Province')
-        ->assertSee('Country of Residence');
+        ->assertSee('id="visitor-contact"', false)
+        ->assertDontSee('id="arrival-remarks"', false)
+        ->assertSee('Group Breakdown (Helps Local Tourism)')
+        ->assertSee('Other Province (Philippines)')
+        ->assertSee('Foreign Country Residence');
 
+    // Remarks sent by an older page (or an arrival queued offline) are still kept and shown.
     test()->actingAs($objUser)->postJson(route('establishment.arrivals.store'), [
         'date' => '2026-10-09', 'visitorName' => 'Juan Dela Cruz', 'visitorContact' => '09171234567',
         'remarks' => 'Birthday group', 'visitType' => 'Daytour', 'totalVisitors' => 3,
@@ -366,11 +368,11 @@ test('the Record Arrival form saves the contact number and remarks and shows eve
     ])->assertOk();
 
     $objArrival = $objListing->arrivals()->sole();
-    expect($objArrival->arr_visitor_contact)->toBe('09171234567');
+    expect($objArrival->arr_visitor_contact)->toBe('0917 123 4567');
     expect($objArrival->arr_remarks)->toBe('Birthday group');
 
     test()->actingAs($objUser)->get(route('establishment.arrivals.index'))
-        ->assertSee('09171234567')
+        ->assertSee('0917 123 4567')
         ->assertSee('Birthday group')
         ->assertDontSee('Classification');
 });
@@ -388,11 +390,13 @@ test('the public QR check-in form has the same fields as the Record Arrival form
         ->assertSee('Visit Type')
         ->assertSee('Date')
         ->assertSee('Contact Number')
-        ->assertSee('Remarks')
-        ->assertSee('Where the visitors live, by sex')
-        ->assertSee('Home Province')
-        ->assertSee('Country of Residence');
+        ->assertSee('id="qr-visitor-contact"', false)
+        ->assertDontSee('id="qr-remarks"', false)
+        ->assertSee('Group Breakdown (Helps Local Tourism)')
+        ->assertSee('Other Province (Philippines)')
+        ->assertSee('Foreign Country Residence');
 
+    // Remarks from a check-in queued offline before this change are still kept.
     test()->postJson(route('checkin.store', $objListing->lst_uuid), [
         'visitorName' => 'Ana Reyes', 'visitorContact' => '09171234567', 'visitType' => 'Overnight',
         'remarks' => 'Honeymoon', 'totalVisitors' => 2,

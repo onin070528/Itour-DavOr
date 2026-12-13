@@ -17,8 +17,8 @@
     (resources/views/establishment/arrivals/record.blade.php): Total
     Visitors first (the one required count — DOT DTA-1: the total number
     must be reported), then the visit type and the lead visitor's required
-    name and contact, then the shared optional residence breakdown
-    (establishment.arrivals.partials.residence-fields). There is no date
+    name and contact, then the shared Group Breakdown of where the group
+    is from (establishment.arrivals.partials.residence-fields). There is no date
     field: the server records the check-in for today. The registration
     waits for the establishment's verification (Pending) before it counts.
     Both forms are validated and saved by App\Services\ArrivalRecorder.
@@ -38,9 +38,8 @@
         <x-pwa-head />
 
         @fonts
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.46.0/tabler-icons.min.css">
 
-        @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/establishment.js'])
+        @vite(['resources/css/app.css', 'resources/css/tabler_icons.css', 'resources/js/app.js', 'resources/js/establishment.js'])
     </head>
     <body class="min-h-screen bg-sand-50 px-4 pt-8 text-sand-900 sm:pt-12">
         <div class="mx-auto flex max-w-md flex-col gap-4">
@@ -63,11 +62,6 @@
                 </div>
             @else
             @php
-                $initialResidence = [];
-                foreach ($residenceCategories as $category) {
-                    $initialResidence[$category->value] = ['male' => '', 'female' => '', 'total' => ''];
-                }
-
                 $formConfig = [
                     'actionUrl' => $checkinAction,
                     'method' => 'POST',
@@ -75,18 +69,16 @@
                     'isPublic' => true,
                     'reasonRequired' => false,
                     'defaultDate' => null,
-                    'openSections' => ['residence' => false],
+                    'openSections' => ['residence' => true],
                     'residenceLabels' => collect($residenceCategories)->mapWithKeys(fn ($category) => [$category->value => $category->label($municipalityName)])->all(),
+                    'originOptions' => ['provinces' => \App\Support\ArrivalOrigins::provinceOptions(), 'countries' => \App\Support\ArrivalOrigins::countryOptions()],
                     'initial' => [
                         'visitType' => 'Daytour',
                         'total' => '',
                         'leadVisitorName' => '',
                         'visitorContact' => '',
-                        'remarks' => '',
                         'website' => '',
-                        'residence' => $initialResidence,
-                        'originProvince' => '',
-                        'foreignCountry' => '',
+                        'origins' => [],
                     ],
                 ];
             @endphp
@@ -161,16 +153,13 @@
                             </div>
                             <div>
                                 <label for="qr-visitor-contact" class="mb-1 block text-xs font-semibold text-sand-700">Contact Number <span class="text-danger" aria-hidden="true">*</span></label>
-                                <input id="qr-visitor-contact" name="visitorContact" type="tel" x-model="visitorContact" required maxlength="255" autocomplete="tel" placeholder="e.g. 0912 345 6789" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-                            </div>
-                            <div>
-                                <label for="qr-remarks" class="mb-1 block text-xs font-semibold text-sand-700">Remarks <span class="font-normal text-sand-500">(optional)</span></label>
-                                <textarea id="qr-remarks" name="remarks" x-model="remarks" rows="2" maxlength="1000" placeholder="Anything you would like us to know" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"></textarea>
+                                <input id="qr-visitor-contact" name="visitorContact" type="tel" inputmode="tel" x-model="visitorContact" @input="formatContact()" required maxlength="20" autocomplete="tel" placeholder="e.g. 0912 345 6789" aria-describedby="qr-visitor-contact-help" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
+                                <p id="qr-visitor-contact-help" class="mt-1 text-xs text-sand-500">Up to 11 digits. Foreign number? Start with + (up to 15 digits).</p>
                             </div>
                         </div>
                     </section>
 
-                    {{-- 4. Optional place of residence by sex (shared with Record Arrival) --}}
+                    {{-- 4. Group Breakdown: where the group is from (shared with Record Arrival) --}}
                     @include('establishment.arrivals.partials.residence-fields')
 
                     <p class="text-xs text-sand-500">

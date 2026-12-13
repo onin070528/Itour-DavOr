@@ -133,8 +133,9 @@
     </div>
 </div>
 
-{{-- Help & Support --}}
-<div id="help-modal" data-help-modal class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+{{-- Help & Support. overflow-y-auto: on a short screen (a phone held
+     sideways) the dialog scrolls instead of being cut off. --}}
+<div id="help-modal" data-help-modal class="fixed inset-0 z-50 hidden overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="help-title">
     <div data-help-backdrop class="flex min-h-full items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
         <div class="w-full max-w-md overflow-hidden rounded-2xl bg-sand-50 shadow-2xl">
             <div class="flex items-center justify-between gap-3 bg-primary-900 px-5 py-4 text-sand-0">

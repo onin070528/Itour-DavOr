@@ -33,7 +33,15 @@ class AuditLogQuery
     public const EXPORT_LIMIT = 10000;
 
     /**
-     * @return array{search: ?string, date_from: ?string, date_to: ?string, event_type: ?string, action: ?string, municipality_id: ?int}
+     * Account lifecycle events, counted on the LGU's "Account changes" card.
+     */
+    private const ACCOUNT_CHANGE_EVENT_TYPES = ['account_created', 'account_approved', 'account_suspended', 'account_reactivated', 'role_changed'];
+
+    /**
+     * include_routine is the PTO's "Include routine sign-ins" toggle; every
+     * other role ignores it (SecurityLog::eventTypesFor()).
+     *
+     * @return array{search: ?string, date_from: ?string, date_to: ?string, event_type: ?string, action: ?string, municipality_id: ?int, include_routine: ?bool}
      */
     public static function validatedFilters(Request $objRequest): array
     {
@@ -44,6 +52,7 @@ class AuditLogQuery
             'event_type' => ['nullable', Rule::in(SecurityLog::EVENT_TYPES)],
             'action' => ['nullable', Rule::in(OperationLog::ACTIONS)],
             'municipality_id' => ['nullable', 'integer', Rule::exists('tbl_municipalities', 'mun_id')],
+            'include_routine' => ['nullable', 'boolean'],
         ]);
     }
 
@@ -73,25 +82,33 @@ class AuditLogQuery
     }
 
     /**
-     * @return array{total: int, failed_logins: int, access_denied: int}
+     * Counts over the same role-relevant event types the table shows.
+     *
+     * @return array{total: int, failed_logins: int, access_denied: int, account_changes: int}
      */
-    public static function securitySummary(User $objViewer): array
+    public static function securitySummary(User $objViewer, array $arrFilters = []): array
     {
-        $objBase = SecurityLog::query()->visibleTo($objViewer)->where('sec_created_at', '>=', now()->subDays(30));
+        $objBase = SecurityLog::query()
+            ->visibleTo($objViewer)
+            ->relevantTo($objViewer, self::includesRoutine($arrFilters))
+            ->where('sec_created_at', '>=', now()->subDays(30));
 
         return [
             'total' => (clone $objBase)->count(),
             'failed_logins' => (clone $objBase)->where('sec_event_type', 'login_failed')->count(),
             'access_denied' => (clone $objBase)->where('sec_event_type', 'access_denied')->count(),
+            'account_changes' => (clone $objBase)->whereIn('sec_event_type', self::ACCOUNT_CHANGE_EVENT_TYPES)->count(),
         ];
     }
 
     /**
+     * Counts over the same role-relevant actions the table shows.
+     *
      * @return array{total: int, approvals: int, returned_or_rejected: int}
      */
     public static function operationSummary(User $objViewer): array
     {
-        $objBase = OperationLog::query()->visibleTo($objViewer)->where('opl_created_at', '>=', now()->subDays(30));
+        $objBase = OperationLog::query()->visibleTo($objViewer)->relevantTo($objViewer)->where('opl_created_at', '>=', now()->subDays(30));
 
         return [
             'total' => (clone $objBase)->count(),
@@ -106,6 +123,7 @@ class AuditLogQuery
 
         $objQuery = SecurityLog::query()
             ->visibleTo($objViewer)
+            ->relevantTo($objViewer, self::includesRoutine($arrFilters))
             ->with(['user', 'targetUser'])
             ->whereBetween('sec_created_at', [$dtmFrom, $dtmTo])
             ->when($arrFilters['event_type'] ?? null, fn (Builder $objQuery, string $strType) => $objQuery->where('sec_event_type', $strType))
@@ -137,6 +155,7 @@ class AuditLogQuery
 
         return OperationLog::query()
             ->visibleTo($objViewer)
+            ->relevantTo($objViewer)
             ->with(['user', 'establishment'])
             ->whereBetween('opl_created_at', [$dtmFrom, $dtmTo])
             ->when($arrFilters['action'] ?? null, fn (Builder $objQuery, string $strAction) => $objQuery->where('opl_action', $strAction))
@@ -152,6 +171,14 @@ class AuditLogQuery
                         ->when(is_numeric($strSearch), fn (Builder $objQuery3) => $objQuery3->orWhere('opl_entity_id', (int) $strSearch));
                 });
             });
+    }
+
+    /**
+     * Whether the PTO's "Include routine sign-ins" toggle is on.
+     */
+    private static function includesRoutine(array $arrFilters): bool
+    {
+        return filter_var($arrFilters['include_routine'] ?? false, FILTER_VALIDATE_BOOLEAN);
     }
 
     /**

@@ -19,7 +19,7 @@ test('PTO can export security logs as a CSV containing only role-scoped rows', f
     $mati = Municipality::query()->firstOrCreate(['mun_code' => 'MATI'], ['mun_name' => 'City of Mati']);
     $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
     $lgu = User::factory()->create(['usr_role' => UserRole::Lgu, 'usr_name' => 'Exportable Lgu Officer', 'mun_id' => $mati->mun_id]);
-    SecurityLog::factory()->create(['usr_id' => $lgu->usr_id, 'mun_id' => $mati->mun_id]);
+    SecurityLog::factory()->create(['sec_event_type' => 'access_denied', 'usr_id' => $lgu->usr_id, 'mun_id' => $mati->mun_id]);
 
     $response = test()->actingAs($pto)->get(route('pto.auditLogs.export', ['tab' => 'security']));
 

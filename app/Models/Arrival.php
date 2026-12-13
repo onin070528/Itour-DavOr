@@ -45,6 +45,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'arr_res_other_mun_male', 'arr_res_other_mun_female', 'arr_res_other_mun_total',
     'arr_res_other_prov_male', 'arr_res_other_prov_female', 'arr_res_other_prov_total',
     'arr_res_foreign_male', 'arr_res_foreign_female', 'arr_res_foreign_total',
+    'arr_origin_details',
 ])]
 class Arrival extends Model
 {
@@ -63,6 +64,7 @@ class Arrival extends Model
             'arr_status' => ArrivalStatus::class,
             'arr_local_origin_scope' => ArrivalOriginScope::class,
             'arr_verified_at' => 'datetime',
+            'arr_origin_details' => 'array',
         ];
     }
 
@@ -160,6 +162,38 @@ class Arrival extends Model
     } // end residenceBreakdown
 
     /**
+     * The group's specific origins from the Group Breakdown (see
+     * App\Support\ArrivalOrigins::normalize()), or [] for a record saved
+     * before origin details existed. A malformed entry is skipped, never an
+     * error.
+     *
+     * @return array<int, array{bucket: string, name: ?string, male: ?int, female: ?int, total: ?int, gender_unknown: bool}>
+     */
+    public function originDetails(): array
+    {
+        $arrRows = [];
+
+        foreach ((array) $this->arr_origin_details as $mixRow) {
+            $blnUsable = is_array($mixRow) && ArrivalResidence::tryFrom((string) ($mixRow['bucket'] ?? '')) !== null;
+
+            if (! $blnUsable) {
+                continue;
+            }
+
+            $arrRows[] = [
+                'bucket' => (string) $mixRow['bucket'],
+                'name' => isset($mixRow['name']) && $mixRow['name'] !== '' ? (string) $mixRow['name'] : null,
+                'male' => isset($mixRow['male']) ? (int) $mixRow['male'] : null,
+                'female' => isset($mixRow['female']) ? (int) $mixRow['female'] : null,
+                'total' => isset($mixRow['total']) ? (int) $mixRow['total'] : null,
+                'gender_unknown' => (bool) ($mixRow['gender_unknown'] ?? false),
+            ];
+        } // end foreach saved origin
+
+        return $arrRows;
+    } // end originDetails
+
+    /**
      * Known (provided) counts and the unspecified remainder of the reported
      * total, per breakdown. Residence uses the DTA-1 columns when the row
      * has them, else the legacy Local/Foreign totals.
@@ -187,8 +221,9 @@ class Arrival extends Model
 
     /**
      * Whether any known breakdown adds up to more than the reported total —
-     * possible only on legacy rows, since ArrivalRecorder rejects it on
-     * save. Such a row must be corrected before it can be approved.
+     * a legacy row, or a Group Breakdown saved with more visitors assigned
+     * than the total (ArrivalRecorder accepts it, the form warns). Such a
+     * row must be corrected before it can be approved.
      */
     public function hasCountDiscrepancy(): bool
     {
@@ -224,6 +259,7 @@ class Arrival extends Model
             'arr_local_origin_scope' => 'Origin scope',
             'arr_local_origin_place' => 'Home province',
             'arr_foreign_country' => 'Country of residence',
+            'arr_origin_details' => 'Origin details',
             'arr_status' => 'Status',
             default => str($strColumn)->after('arr_')->replace('_', ' ')->ucfirst()->toString(),
         };

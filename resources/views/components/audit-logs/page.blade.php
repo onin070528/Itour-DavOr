@@ -33,6 +33,13 @@
     $showSummary = ! $isEstablishment;
     $showExport = ! $isEstablishment && $exportRouteName;
 
+    // Summary comment: the filter lists are the role's relevant kinds only
+    // (SecurityLog::eventTypesFor / OperationLog::actionsFor), the same
+    // lists the server applies to the table, the cards, and the export.
+    $includeRoutine = filter_var($filters['include_routine'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    $eventTypeOptions = SecurityLog::eventTypesFor(auth()->user(), $includeRoutine);
+    $actionOptions = OperationLog::actionsFor(auth()->user());
+
     // Every control that changes the table (tabs, filters, pagination) must
     // carry the rest of the current query string forward, and municipality
     // scoping never comes from the request — it's simply never rendered as
@@ -92,7 +99,11 @@
     <div class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
         @if ($tab === 'security')
             <x-dashboard.kpi-card label="Total events (last 30 days)" :value="number_format($securitySummary['total'])" />
-            <x-dashboard.kpi-card label="Failed logins" :value="number_format($securitySummary['failed_logins'])" tone="warning" />
+            @if ($isPto)
+                <x-dashboard.kpi-card label="Failed logins" :value="number_format($securitySummary['failed_logins'])" tone="warning" />
+            @else
+                <x-dashboard.kpi-card label="Account changes" :value="number_format($securitySummary['account_changes'])" />
+            @endif
             <x-dashboard.kpi-card label="Access denied" :value="number_format($securitySummary['access_denied'])" tone="danger" />
         @else
             <x-dashboard.kpi-card label="Total actions (last 30 days)" :value="number_format($operationSummary['total'])" />
@@ -122,17 +133,24 @@
     @if ($tab === 'security')
         <select name="event_type" class="rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 text-sm text-sand-700">
             <option value="">All Events</option>
-            @foreach (SecurityLog::EVENT_TYPES as $type)
+            @foreach ($eventTypeOptions as $type)
                 <option value="{{ $type }}" @selected(($filters['event_type'] ?? null) === $type)>{{ Str::headline($type) }}</option>
             @endforeach
         </select>
     @else
         <select name="action" class="rounded-sm border border-sand-300 bg-sand-50 px-3 py-2.5 text-sm text-sand-700">
             <option value="">All Actions</option>
-            @foreach (OperationLog::ACTIONS as $action)
+            @foreach ($actionOptions as $action)
                 <option value="{{ $action }}" @selected(($filters['action'] ?? null) === $action)>{{ Str::headline($action) }}</option>
             @endforeach
         </select>
+    @endif
+
+    @if ($isPto && $tab === 'security')
+        <label class="flex items-center gap-2 text-sm whitespace-nowrap text-sand-700">
+            <input type="checkbox" name="include_routine" value="1" @checked($includeRoutine) class="h-4 w-4 rounded border-sand-300 text-primary-700 focus:ring-primary-500">
+            Include routine sign-ins
+        </label>
     @endif
 
     @if ($isPto)

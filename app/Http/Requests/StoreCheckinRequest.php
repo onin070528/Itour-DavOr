@@ -15,7 +15,9 @@ namespace App\Http\Requests;
 
 use App\Http\Controllers\CheckinController;
 use App\Models\Listing;
+use App\Rules\ContactNumber;
 use App\Services\ArrivalRecorder;
+use App\Support\ContactNumber as ContactNumberFormat;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Validator;
@@ -47,6 +49,10 @@ class StoreCheckinRequest extends FormRequest
         if (! $objListing->isAcceptingRegistrations()) {
             throw new HttpResponseException(response()->json(['message' => CheckinController::NOT_ACCEPTING_MESSAGE], 422));
         }
+
+        if ($this->has('visitorContact')) {
+            $this->merge(['visitorContact' => ContactNumberFormat::normalizeAllowingInternational($this->input('visitorContact'))]);
+        }
     }
 
     /**
@@ -64,7 +70,7 @@ class StoreCheckinRequest extends FormRequest
             // means a bot submitted the form, so nothing is saved.
             'website' => ['prohibited'],
             'visitorName' => ['required', 'string', 'max:255'],
-            'visitorContact' => ['required', 'string', 'max:255'],
+            'visitorContact' => ['required', 'string', new ContactNumber(true)],
             'submissionKey' => ['required', 'uuid'],
             // Set only when a check-in was saved offline and sent later.
             'visitedDate' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:'.now()->subDays(7)->toDateString()],

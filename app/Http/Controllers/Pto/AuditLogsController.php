@@ -35,7 +35,7 @@ class AuditLogsController extends PtoController
             'tab' => $strTab,
             'filters' => $arrFilters,
             'rows' => $strTab === 'security' ? AuditLogQuery::securityLogs($objUser, $arrFilters) : AuditLogQuery::operationLogs($objUser, $arrFilters),
-            'securitySummary' => AuditLogQuery::securitySummary($objUser),
+            'securitySummary' => AuditLogQuery::securitySummary($objUser, $arrFilters),
             'operationSummary' => AuditLogQuery::operationSummary($objUser),
             'municipalities' => Municipality::query()->orderBy('mun_name')->get(['mun_id', 'mun_name']),
             'subtitle' => 'Security events and system operations across the province.',

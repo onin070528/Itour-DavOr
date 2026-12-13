@@ -32,14 +32,26 @@
                                         <p class="text-xs text-sand-500">
                                             {{ $hotline->hot_scope }}
                                             @if ($hotline->hot_is_24_7)
-                                                · <span class="font-semibold text-success">Open 24/7</span>
+                                                · <span class="font-semibold text-success">Available 24/7</span>
                                             @endif
                                         </p>
                                     </div>
-                                    <a href="tel:{{ $hotline->hot_contact_number }}" class="inline-flex items-center gap-1.5 rounded-sm border border-primary-300 bg-primary-100 px-3 py-1.5 text-sm font-semibold text-primary-700 hover:bg-primary-100/70">
-                                        <i class="ti ti-phone" aria-hidden="true"></i>
-                                        {{ $hotline->hot_contact_number }}
-                                    </a>
+                                    {{-- The primary number first, then any extra numbers with their labels. --}}
+                                    <div class="flex flex-wrap justify-end gap-2">
+                                        <a href="tel:{{ $hotline->hot_contact_number }}" class="inline-flex items-center gap-1.5 rounded-sm border border-primary-300 bg-primary-100 px-3 py-1.5 text-sm font-semibold text-primary-700 hover:bg-primary-100/70">
+                                            <i class="ti ti-phone" aria-hidden="true"></i>
+                                            {{ $hotline->hot_contact_number }}
+                                        </a>
+                                        @foreach ($hotline->extraNumbers as $extraNumber)
+                                            <a href="tel:{{ $extraNumber->hln_contact_number }}" class="inline-flex items-center gap-1.5 rounded-sm border border-primary-300 bg-sand-0 px-3 py-1.5 text-sm font-semibold text-primary-700 hover:bg-primary-100/70">
+                                                <i class="ti ti-phone" aria-hidden="true"></i>
+                                                {{ $extraNumber->hln_contact_number }}
+                                                @if ($extraNumber->hln_label)
+                                                    <span class="text-xs font-medium text-sand-600">({{ $extraNumber->hln_label }})</span>
+                                                @endif
+                                            </a>
+                                        @endforeach
+                                    </div>
                                 </li>
                             @endforeach
                         </ul>

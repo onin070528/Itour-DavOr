@@ -4,6 +4,11 @@ import { newSubmissionKey } from './submission_key';
 import { fetchWithTimeout, isRequestTimeout } from './fetch_timeout';
 import { queueCheckin } from './offline_checkin_queue';
 import { arrivalConnectionMessage, arrivalErrorMessage } from './arrival_submit_errors';
+import { formatContactValue } from './contact_number';
+import {
+    MAX_COUNT, NAMED_BUCKETS, assignmentStatus, bucketSums, countOf, filterOptions, genderUnknownCount,
+    originsPayload, rowTotal, searchKey, sexSums, stepCount,
+} from './group_breakdown';
 
 /**
  * Time limit for saving an arrival. Retrying after a timeout is safe: the
@@ -23,9 +28,13 @@ const ARRIVAL_SUBMIT_TIMEOUT_MS = 30000;
  * on the rest of the app's plain data-attribute JS convention) since the
  * arrival forms are the only pages in this codebase built with it.
  */
-const RESIDENCE_KEYS = ['this_mun', 'other_mun', 'other_prov', 'foreign'];
-const PHILIPPINE_KEYS = ['this_mun', 'other_mun', 'other_prov'];
-const MAX_COUNT = 999;
+/** Next client-side id for a Group Breakdown row (an x-for key only). */
+let intNextOriginRowId = 1;
+
+/** Origin rows from the view, each given a key for x-for. */
+function withRowIds(rows) {
+    return (rows ?? []).map((row) => ({ legacyName: null, legacyNote: null, ...row, id: intNextOriginRowId++ }));
+}
 
 document.addEventListener('DOMContentLoaded', () => {
     initQrActions();
@@ -67,17 +76,19 @@ function initQrActions() {
 
 /**
  * Alpine component backing both arrival forms, aligned with DOT Form DTA-1:
- * a required reported total and an optional place-of-residence grid (Male /
- * Female / Total per category; a group's Total is counted from Male +
- * Female when left blank). A blank box is "not specified" and is sent as
- * null — never as zero. The live summary mirrors the server rule
- * (App\Services\ArrivalRecorder, shared by both forms): a breakdown may be
- * partial but never larger than the reported total. The server stays
- * authoritative.
+ * a required reported total and the optional Group Breakdown — origin rows
+ * (This City/Municipality, Other City/Municipality in Davao Oriental, one
+ * row per Other Province, one row per Foreign Country), each a Male /
+ * Female split with an automatic total, or a total only when the split is
+ * unknown. A blank box is "not specified" and is sent as null — never as
+ * zero; visitors not assigned to an origin are recorded as Not Specified.
+ * The arithmetic lives in resources/js/group_breakdown.js; the server
+ * (App\Services\ArrivalRecorder, shared by both forms) stays authoritative.
  *
  * `config` comes from the view: actionUrl, method (POST to record, PUT to
- * edit), isEdit, isPublic, reasonRequired, defaultDate, openSections (which
- * optional sections start open), residenceLabels and the initial values.
+ * edit), isEdit, isPublic, reasonRequired, defaultDate, openSections,
+ * residenceLabels, originOptions ({provinces, countries}, each {pinned,
+ * all}) and the initial values (initial.origins = the starting rows).
  *
  * Staff mode (Record Arrival) sends the visit date, the optional lead
  * visitor name and, when editing, the reason; results show as toasts.
@@ -86,9 +97,10 @@ function initQrActions() {
  * errors show inline, and a success shows the success step, the submit
  * staying disabled until "Register Another Group".
  *
- * The residence section collapses; a collapsed section keeps its values and
- * is still saved, and a section with a problem always shows, so nothing
- * blocking is ever hidden.
+ * The Group Breakdown starts open and can be collapsed; a collapsed
+ * section keeps its rows and they are still saved. Assigning more visitors
+ * than the total shows a warning only: the form still submits, and the
+ * counts are saved as entered (never capped).
  */
 function arrivalForm(config) {
     return {
@@ -100,118 +112,160 @@ function arrivalForm(config) {
         savedOffline: false,
         submissionKey: newSubmissionKey(),
         reason: '',
-        openSections: { residence: false, ...config.openSections },
+        openSections: { residence: true, ...config.openSections },
+        picker: { open: false, bucket: null, query: '' },
         ...structuredClone(config.initial),
+        origins: withRowIds(structuredClone(config.initial.origins ?? [])),
 
         /** A box's value as a whole number, or null when left blank. */
         count(value) {
-            if (value === '' || value === null || value === undefined) return null;
-            const number = Number(value);
-            return Number.isFinite(number) ? Math.trunc(number) : null;
-        },
-
-        /** A section a problem opened stays open after the problem is fixed. */
-        init() {
-            this.$watch('residenceHasProblem', (hasProblem) => {
-                if (hasProblem) this.openSections.residence = true;
-            });
+            return countOf(value);
         },
 
         toggleSection(section) {
             this.openSections[section] = !this.openSections[section];
         },
 
-        /** Open when the user opened it, or when it holds a problem that blocks saving. */
         isOpen(section) {
-            return this.openSections[section] || (section === 'residence' && this.residenceHasProblem);
-        },
-
-        get residenceHasProblem() {
-            const total = this.totalNumber;
-            const overTotal = total !== null && this.knownResidence !== null && this.knownResidence > total;
-            return overTotal || RESIDENCE_KEYS.some((key) => this.hasCategoryError(key));
+            return this.openSections[section];
         },
 
         get totalNumber() {
             return this.count(this.total);
         },
 
+        /**
+         * Keeps the contact number to a real phone length while typing: at
+         * most 11 digits (grouped like 0917 123 4567), or + and at most 15
+         * digits for a foreign number. The server checks the same rule.
+         */
+        formatContact() {
+            this.visitorContact = formatContactValue(this.visitorContact, true);
+        },
+
         stepTotal(delta) {
             this.total = String(Math.min(MAX_COUNT, Math.max(1, (this.totalNumber ?? 0) + delta)));
         },
 
-        /** A category's Total, or Male + Female when Total is blank, or null. */
-        categoryTotal(key) {
-            const part = this.residence[key];
-            const total = this.count(part.total);
-            if (total !== null) return total;
-            const male = this.count(part.male);
-            const female = this.count(part.female);
-            return male === null && female === null ? null : (male ?? 0) + (female ?? 0);
+        // ----- Group Breakdown rows -----
+
+        bucketLabel(bucket) {
+            return config.residenceLabels?.[bucket] ?? '';
         },
 
-        residencePlaceholder(key) {
-            const part = this.residence[key];
-            const male = this.count(part.male);
-            const female = this.count(part.female);
-            return male === null && female === null ? '' : String((male ?? 0) + (female ?? 0));
+        isNamedBucket(bucket) {
+            return NAMED_BUCKETS.includes(bucket);
         },
 
-        hasCategoryError(key) {
-            const part = this.residence[key];
-            const total = this.count(part.total);
-            return total !== null && (this.count(part.male) ?? 0) + (this.count(part.female) ?? 0) > total;
+        /** The row's heading: the province/country, or the residence group. */
+        rowLabel(row) {
+            if (!this.isNamedBucket(row.bucket)) return this.bucketLabel(row.bucket);
+            return row.name || (row.bucket === 'foreign' ? 'Country not specified' : 'Province not specified');
         },
 
-        /** Sum of the known (non-blank) values, or null when all are blank. */
-        knownSum(values) {
-            const known = values.filter((value) => value !== null);
-            return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
+        rowTotal(row) {
+            return rowTotal(row);
         },
 
-        get knownResidence() {
-            return this.knownSum(RESIDENCE_KEYS.map((key) => this.categoryTotal(key)));
+        /** A local group can be added once; named groups once per place. */
+        isBucketTaken(bucket) {
+            return !this.isNamedBucket(bucket) && this.origins.some((row) => row.bucket === bucket);
         },
 
-        get knownPhilippines() {
-            return this.knownSum(PHILIPPINE_KEYS.map((key) => this.categoryTotal(key)));
+        chosenNames(bucket) {
+            return this.origins.filter((row) => row.bucket === bucket && row.name).map((row) => row.name);
         },
 
-        get knownForeign() {
-            return this.categoryTotal('foreign');
+        get pickerOptions() {
+            const options = this.picker.bucket === 'foreign' ? config.originOptions?.countries : config.originOptions?.provinces;
+            return filterOptions(options ?? { pinned: [], all: [] }, this.picker.query, this.chosenNames(this.picker.bucket));
         },
 
-        get knownMale() {
-            return this.knownSum(RESIDENCE_KEYS.map((key) => this.count(this.residence[key].male)));
+        /** Typing the home province under Other Province explains where it belongs instead. */
+        get pickerHomeProvinceHint() {
+            return this.picker.bucket === 'other_prov' && searchKey(this.picker.query).includes('davao oriental');
         },
 
-        get knownFemale() {
-            return this.knownSum(RESIDENCE_KEYS.map((key) => this.count(this.residence[key].female)));
+        openPicker() {
+            this.picker = { open: true, bucket: null, query: '' };
+        },
+
+        closePicker() {
+            this.picker = { open: false, bucket: null, query: '' };
+        },
+
+        chooseBucket(bucket) {
+            if (this.isBucketTaken(bucket)) return;
+            if (this.isNamedBucket(bucket)) {
+                this.picker = { open: true, bucket, query: '' };
+                this.$nextTick(() => document.getElementById('origin-search')?.focus());
+                return;
+            }
+            this.addRow(bucket, null);
+        },
+
+        chooseName(name) {
+            if (this.chosenNames(this.picker.bucket).includes(name)) return;
+            this.addRow(this.picker.bucket, name);
+        },
+
+        addRow(bucket, name) {
+            const [row] = withRowIds([{ bucket, name, male: '', female: '', total: '', totalOnly: false }]);
+            this.origins.push(row);
+            this.closePicker();
+            this.$nextTick(() => document.getElementById(`origin-row-${row.id}-${row.totalOnly ? 'total' : 'male'}`)?.focus());
+        },
+
+        /** A removed row's visitors go back to Not Specified. */
+        removeRow(id) {
+            this.origins = this.origins.filter((row) => row.id !== id);
+        },
+
+        stepRow(row, part, delta) {
+            row[part] = stepCount(row[part], delta);
+        },
+
+        /**
+         * Switches a row between the Male / Female split and a total only.
+         * Neither side's values are cleared, so switching back restores
+         * them; only the active side is sent.
+         */
+        toggleTotalOnly(row) {
+            if (!row.totalOnly && this.count(row.total) === null) {
+                const intKnown = rowTotal(row);
+                if (intKnown !== null) row.total = String(intKnown);
+            }
+            row.totalOnly = !row.totalOnly;
+        },
+
+        // ----- Live status and summary -----
+
+        get assignment() {
+            return assignmentStatus(this.total, this.origins);
+        },
+
+        get genderUnknown() {
+            return genderUnknownCount(this.origins);
+        },
+
+        get bucketSums() {
+            return bucketSums(this.origins);
         },
 
         get sexSummary() {
-            if (this.knownMale === null && this.knownFemale === null) return 'Not specified';
-            return `${this.knownMale ?? 0} / ${this.knownFemale ?? 0}`;
+            const sums = sexSums(this.origins);
+            if (sums.male === null && sums.female === null) return 'Not specified';
+            return `${sums.male ?? 0} / ${sums.female ?? 0}`;
         },
 
-        /** One line per breakdown: Complete, N not specified, or over the total. */
-        get completeness() {
-            const total = this.totalNumber;
-            const line = (label, known) => {
-                if (total === null || total < 1) return { label, text: '—', tone: 'text-sand-500' };
-                if (known === null) return { label, text: 'Not specified', tone: 'text-sand-500' };
-                if (known > total) return { label, text: `${known - total} over the total`, tone: 'text-danger' };
-                if (known === total) return { label, text: 'Complete', tone: 'text-success' };
-                return { label, text: `${total - known} not specified`, tone: 'text-warning' };
-            };
-            const sexKnown = this.knownMale === null && this.knownFemale === null ? null : (this.knownMale ?? 0) + (this.knownFemale ?? 0);
-
-            return [line('Residence', this.knownResidence), line('Sex', sexKnown)];
-        },
-
-        /** One completeness line by label, for a section header. */
-        completenessLine(label) {
-            return this.completeness.find((line) => line.label === label);
+        /** One line per origin for the Registration Summary. */
+        rowSummary(row) {
+            const total = rowTotal(row);
+            if (total === null) return 'Count not specified';
+            if (row.totalOnly) return `${total} · gender not specified`;
+            const male = this.count(row.male);
+            const female = this.count(row.female);
+            return `${total} · ${male ?? '?'} M / ${female ?? '?'} F`;
         },
 
         /** Problems that block saving — the same rules the server enforces. */
@@ -222,15 +276,6 @@ function arrivalForm(config) {
             if (total === null || total < 1) problems.push('Enter Total Visitors: everyone in the group, at least 1.');
             else if (total > MAX_COUNT) problems.push(`The total can't be more than ${MAX_COUNT}.`);
 
-            RESIDENCE_KEYS.filter((key) => this.hasCategoryError(key)).forEach((key) => {
-                const part = this.residence[key];
-                const sexSum = (this.count(part.male) ?? 0) + (this.count(part.female) ?? 0);
-                problems.push(`${config.residenceLabels?.[key] ?? 'A residence group'}: Male + Female (${sexSum}) is more than its Total (${this.count(part.total)}). Fix one of the three boxes.`);
-            });
-
-            if (total !== null && this.knownResidence !== null && this.knownResidence > total) {
-                problems.push(`Where the visitors live adds up to ${this.knownResidence}, more than the ${total} Total Visitors. Lower a number there or raise the total.`);
-            }
             if (config.isPublic) {
                 if (!this.leadVisitorName.trim()) problems.push('Please enter your full name.');
                 if (!this.visitorContact.trim()) problems.push('Please enter your contact number.');
@@ -249,35 +294,22 @@ function arrivalForm(config) {
         },
 
         payload() {
-            const residence = {};
-            RESIDENCE_KEYS.forEach((key) => {
-                residence[key] = {
-                    male: this.count(this.residence[key].male),
-                    female: this.count(this.residence[key].female),
-                    total: this.count(this.residence[key].total),
-                };
-            });
-
             const body = {
                 visitType: this.visitType,
                 totalVisitors: this.totalNumber,
-                residence,
-                originProvince: (this.categoryTotal('other_prov') ?? 0) > 0 ? this.originProvince.trim() || null : null,
-                foreignCountry: (this.categoryTotal('foreign') ?? 0) > 0 ? this.foreignCountry.trim() || null : null,
+                origins: originsPayload(this.origins),
             };
 
             if (config.isPublic) {
                 // No date: the server records the check-in for today.
                 body.visitorName = this.leadVisitorName.trim();
                 body.visitorContact = this.visitorContact.trim();
-                body.remarks = this.remarks.trim() || null;
                 body.website = this.website;
                 body.submissionKey = this.submissionKey;
             } else {
                 body.date = this.date;
                 body.visitorName = this.leadVisitorName;
                 body.visitorContact = this.visitorContact.trim() || null;
-                body.remarks = this.remarks.trim() || null;
 
                 if (config.isEdit) body.reason = this.reason.trim() || null;
                 else body.submissionKey = this.submissionKey;
@@ -301,7 +333,9 @@ function arrivalForm(config) {
 
         reset() {
             Object.assign(this, structuredClone(config.initial));
-            this.openSections = { residence: false };
+            this.origins = withRowIds(structuredClone(config.initial.origins ?? []));
+            this.openSections = { residence: true };
+            this.closePicker();
             if (!config.isPublic) this.date = config.resetDate ?? config.defaultDate;
             this.submissionKey = newSubmissionKey();
         },
@@ -397,8 +431,8 @@ function arrivalForm(config) {
 }
 
 // Started last, after every module-level constant above is initialized:
-// Alpine renders the form synchronously on start(), and the component's
-// getters read RESIDENCE_KEYS & co.
+// Alpine renders the form synchronously on start(), and the component reads
+// the module-level row counter.
 window.Alpine = Alpine;
 Alpine.data('arrivalForm', arrivalForm);
 Alpine.start();

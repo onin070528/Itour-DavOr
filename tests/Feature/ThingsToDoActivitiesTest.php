@@ -53,6 +53,12 @@ function activityListing(string $strName, array $arrTags, string $strMunicipalit
  * @param  array<int, string>  $arrTags
  * @param  array<string, mixed>  $arrOverrides
  */
+// Activity photos are checked on disk (a missing file hides the tile), so
+// every test here works on a fake public disk.
+beforeEach(function () {
+    Storage::fake('public');
+});
+
 function makeActivity(string $strName, array $arrTags, array $arrOverrides = []): Activity
 {
     $objActivity = new Activity([
@@ -71,6 +77,10 @@ function makeActivity(string $strName, array $arrTags, array $arrOverrides = [])
     $objActivity->act_is_signature = $arrOverrides['act_is_signature'] ?? false;
     $objActivity->act_image = array_key_exists('act_image', $arrOverrides) ? $arrOverrides['act_image'] : 'activity-images/'.Str::random(10).'.jpg';
     $objActivity->save();
+
+    if ($objActivity->act_image !== null) {
+        Storage::disk('public')->put($objActivity->act_image, 'photo-bytes');
+    }
 
     foreach ($arrTags as $strTag) {
         $objActivity->tags()->create(['atg_tag' => $strTag]);
@@ -440,7 +450,8 @@ test('a photo credit is required unless the photo is our own', function () {
 test('the photo upload rejects non-images, files over 5 MB, and taken slugs', function () {
     Storage::fake('public');
     activityListing('Aliwagwag Falls', ['Waterfalls'], 'Cateel');
-    makeActivity('Existing', ['Waterfalls'], ['act_slug' => 'taken-slug']);
+    // No fixture photo, so the folder check below sees only rejected uploads.
+    makeActivity('Existing', ['Waterfalls'], ['act_slug' => 'taken-slug', 'act_image' => null]);
     $objPto = activityUser(UserRole::PtoAdministrator);
 
     test()->actingAs($objPto)->post(route('pto.activities.store'), activityPayload([

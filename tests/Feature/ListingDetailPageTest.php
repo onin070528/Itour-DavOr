@@ -18,6 +18,7 @@ use App\Models\Municipality;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 function listingDetailFixture(array $overrides = []): Listing
@@ -40,6 +41,9 @@ function listingDetailFixture(array $overrides = []): Listing
 }
 
 test('the detail page shows the published cover image and a gallery of published photos only', function () {
+    Storage::fake('local');
+    Storage::disk('local')->put('cover.jpg', 'full-bytes');
+    Storage::disk('local')->put('cover_thumb.jpg', 'thumb-bytes');
     $listing = listingDetailFixture();
     $uploader = User::factory()->create(['usr_role' => UserRole::Establishment, 'lst_id' => $listing->lst_id]);
 

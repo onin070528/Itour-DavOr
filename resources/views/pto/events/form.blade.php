@@ -15,6 +15,7 @@
         $strDescription = match (true) {
             $isNew => 'Save and publish to show the event on Explore right away, or save it as a draft to finish later.',
             $event->evt_status === \App\Models\TourismEvent::STATUS_PUBLISHED => 'This event is published. Changes are public as soon as you save them.',
+            $event->evt_status === \App\Models\TourismEvent::STATUS_FOR_PTO_REVIEW => 'This LGU event is waiting for your review. Save your changes here, then publish it or return it for correction from the event page.',
             $event->isPublishableByPto() => 'Save and publish when the event is ready, or save your changes and publish it later.',
             default => 'Save your changes. An LGU event is published only after the LGU sends it for review.',
         };

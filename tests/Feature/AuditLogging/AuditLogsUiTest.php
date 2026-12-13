@@ -80,7 +80,7 @@ test('switching tabs shows the correct columns for each log type', function () {
     // toggled by JS per row) — so these assertions target the actual <th>
     // column headers, not the page's full text.
     $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
-    SecurityLog::factory()->create(['usr_id' => $pto->usr_id]);
+    SecurityLog::factory()->create(['sec_event_type' => 'access_denied', 'usr_id' => $pto->usr_id]);
     OperationLog::factory()->create(['usr_id' => $pto->usr_id]);
 
     test()->actingAs($pto)->get(route('pto.auditLogs', ['tab' => 'security']))
@@ -178,6 +178,7 @@ test('log text containing HTML/script is escaped in the rendered page', function
 test('a security log with a malicious attempted_email-shaped detail is escaped', function () {
     $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
     SecurityLog::factory()->create([
+        'sec_event_type' => 'login_failed',
         'usr_id' => null,
         'sec_attempted_email' => 'hacker@example.test',
         'sec_details' => ['reason' => '<img src=x onerror=alert(1)>'],

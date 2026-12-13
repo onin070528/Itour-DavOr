@@ -225,6 +225,9 @@ export function initEventFormPreview() {
     const objLatitude = fnField('event-lat');
     const objLongitude = fnField('event-lng');
     const objImage = fnField('event-image');
+    const objRemovePhoto = objForm.querySelector('[data-remove-photo]');
+    const objPhotoControls = objForm.querySelector('[data-photo-controls]');
+    const fnPhotoControl = (strName) => objPhotoControls?.querySelector(`[data-photo-${strName}]`);
     const objCard = document.querySelector('[data-event-preview]');
     const strToday = objForm.dataset.today ?? '';
     const blnHasStoredPhoto = objForm.dataset.hasPhoto === 'true';
@@ -347,6 +350,18 @@ export function initEventFormPreview() {
 
         showSizeMessage({ state: 'ok', message: '' });
 
+        // Summary comment: a newly chosen photo replaces the saved one, so "Remove photo" is cleared.
+        if (objFile && objRemovePhoto) {
+            objRemovePhoto.checked = false;
+        }
+
+        // Summary comment: no file (dialog cancelled): show the saved photo, or the placeholder when it is marked for removal.
+        if (!objFile) {
+            onRemovePhotoChange();
+
+            return;
+        }
+
         // Summary comment: a local preview only; nothing is uploaded until the form is saved.
         if (objFile && objFile.type.startsWith('image/')) {
             const strUrl = URL.createObjectURL(objFile);
@@ -357,6 +372,7 @@ export function initEventFormPreview() {
             checkPhotoSize(strUrl);
         }
 
+        renderPhotoControls();
         renderChecklist();
     }
 
@@ -377,6 +393,7 @@ export function initEventFormPreview() {
                 URL.revokeObjectURL(strUrl);
                 strObjectUrl = null;
                 restoreStoredPhoto();
+                renderPhotoControls();
                 renderChecklist();
             }
         };
@@ -419,6 +436,96 @@ export function initEventFormPreview() {
         setFocus({ ...objSavedFocus });
     }
 
+    /** "Remove photo": the preview shows the placeholder; Undo brings the saved photo back. */
+    function onRemovePhotoChange() {
+        if (objRemovePhoto?.checked) {
+            const objPhoto = objCard?.querySelector('[data-preview-photo]');
+
+            objPhoto?.removeAttribute('src');
+            showPhoto(null);
+            showFocusPicker(null);
+        } else {
+            restoreStoredPhoto();
+        }
+
+        renderPhotoControls();
+        renderChecklist();
+    }
+
+    /** Drops a chosen (not yet saved) photo from the file field. */
+    function clearChosenPhoto() {
+        if (objImage) {
+            objImage.value = '';
+        }
+
+        if (strObjectUrl) {
+            URL.revokeObjectURL(strObjectUrl);
+            strObjectUrl = null;
+        }
+
+        showSizeMessage({ state: 'ok', message: '' });
+    }
+
+    /**
+     * Choose / Change / Remove photo, the status line, and the "will be
+     * removed when you save" note follow what the event will have once saved.
+     */
+    function renderPhotoControls() {
+        if (!objPhotoControls) {
+            return;
+        }
+
+        const objFile = objImage?.files?.[0] ?? null;
+        const blnIsMarkedForRemoval = Boolean(objRemovePhoto?.checked);
+        const blnKeepsStoredPhoto = blnHasStoredPhoto && !blnIsMarkedForRemoval;
+        const blnHasMissingFile = Boolean(objRemovePhoto) && !blnHasStoredPhoto && !blnIsMarkedForRemoval;
+        const blnShowsPhoto = objFile !== null || blnKeepsStoredPhoto;
+        const objName = fnPhotoControl('filename');
+
+        if (objName) {
+            if (objFile) {
+                objName.textContent = objFile.name;
+            } else if (blnKeepsStoredPhoto) {
+                objName.textContent = 'Current photo';
+            } else if (blnHasMissingFile) {
+                objName.textContent = 'Saved photo file is missing';
+            } else {
+                objName.textContent = 'No photo chosen';
+            }
+        }
+
+        fnPhotoControl('choose')?.toggleAttribute('hidden', blnShowsPhoto);
+        fnPhotoControl('change')?.toggleAttribute('hidden', !blnShowsPhoto);
+        fnPhotoControl('remove')?.toggleAttribute('hidden', !blnShowsPhoto && !blnHasMissingFile);
+        objForm.querySelector('[data-photo-removed-note]')?.toggleAttribute('hidden', !(blnIsMarkedForRemoval && objFile === null));
+    }
+
+    /** Remove photo: drops a chosen photo and, when the event has a saved one, marks it for removal on save. */
+    function onRemovePhotoClick() {
+        clearChosenPhoto();
+
+        if (objRemovePhoto) {
+            objRemovePhoto.checked = true;
+            onRemovePhotoChange();
+        } else {
+            restoreStoredPhoto();
+            renderPhotoControls();
+            renderChecklist();
+        }
+
+        fnPhotoControl('choose')?.focus();
+    }
+
+    /** Undo: keeps the saved photo after all. */
+    function onUndoRemoveClick() {
+        if (objRemovePhoto) {
+            objRemovePhoto.checked = false;
+        }
+
+        onRemovePhotoChange();
+        fnPhotoControl('change')?.focus();
+    }
+
     function setChecklistItem(strKey, blnIsDone) {
         document.querySelectorAll(`[data-engage-item="${strKey}"]`).forEach((objItem) => {
             const objIcon = objItem.querySelector('[data-engage-icon]');
@@ -438,7 +545,8 @@ export function initEventFormPreview() {
     }
 
     function renderChecklist() {
-        const blnHasPhoto = blnHasStoredPhoto || (objImage?.files?.length ?? 0) > 0;
+        const blnKeepsStoredPhoto = blnHasStoredPhoto && !objRemovePhoto?.checked;
+        const blnHasPhoto = blnKeepsStoredPhoto || (objImage?.files?.length ?? 0) > 0;
         const blnHasMap = (objLatitude?.value ?? '') !== '' && (objLongitude?.value ?? '') !== '';
 
         setChecklistItem('basics', (objTitle?.value.trim() ?? '') !== '' && (objStart?.value ?? '') !== '' && (objEnd?.value ?? '') !== '');
@@ -489,6 +597,11 @@ export function initEventFormPreview() {
     objStart?.addEventListener('change', onDatesChange);
     objEnd?.addEventListener('change', onDatesChange);
     objImage?.addEventListener('change', onImageChange);
+    objRemovePhoto?.addEventListener('change', onRemovePhotoChange);
+    fnPhotoControl('choose')?.addEventListener('click', () => objImage?.click());
+    fnPhotoControl('change')?.addEventListener('click', () => objImage?.click());
+    fnPhotoControl('remove')?.addEventListener('click', onRemovePhotoClick);
+    objForm.querySelector('[data-photo-undo-remove]')?.addEventListener('click', onUndoRemoveClick);
 
     // Summary comment: click or tap the photo to set the focus point; arrow keys move it.
     objFocusArea?.addEventListener('click', (objEvent) => {
@@ -512,6 +625,12 @@ export function initEventFormPreview() {
     setFocus(objFocus);
     renderCard();
     renderChecklist();
+    renderPhotoControls();
+
+    // Summary comment: after a failed save the box may come back ticked (old input).
+    if (objRemovePhoto?.checked) {
+        onRemovePhotoChange();
+    }
 }
 
 /**

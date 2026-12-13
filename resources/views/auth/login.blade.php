@@ -34,10 +34,8 @@
         <x-pwa-head />
 
         @fonts
-        <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.46.0/tabler-icons.min.css">
 
-        @vite(['resources/css/app.css', 'resources/css/login.css', 'resources/js/app.js'])
+        @vite(['resources/css/app.css', 'resources/css/tabler_icons.css', 'resources/css/login.css', 'resources/js/app.js'])
 
         <script id="turnstile-script" src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     </head>

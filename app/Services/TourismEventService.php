@@ -79,13 +79,19 @@ class TourismEventService
      *
      * The save is kept even when the step is then refused (for example the
      * event changed status in another tab); 'stepError' holds the friendly
-     * reason, and the event stays in the status the save left it in.
+     * reason, and the event stays in the status the save left it in. The
+     * form publishes only a new event or the PTO's own Draft
+     * (_mayPublishFromForm()): an event sent for review, or any other, is
+     * published separately from its page, so a forged publish is refused
+     * here even though the policy would allow it.
      *
      * @param  array<string, mixed>  $arrData  SaveTourismEventRequest::validated()
      * @return array{event: TourismEvent, stepError: ?string}
      */
     public function saveAndContinue(User $objUser, ?TourismEvent $objEvent, array $arrData, ?UploadedFile $objImage, string $strNextStep): array
     {
+        // Summary comment: decided from the status before the save.
+        $blnMayPublishFromForm = $this->_mayPublishFromForm($objEvent);
         $objSaved = $this->save($objUser, $objEvent, $arrData, $objImage);
         $strStepError = null;
 
@@ -95,6 +101,11 @@ class TourismEventService
                     $this->submit($objUser, $objSaved);
                     break;
                 case self::NEXT_STEP_PUBLISH:
+                    if (! $blnMayPublishFromForm) {
+                        $strStepError = 'Publishing this event is a separate step: open the event page and choose Publish.';
+                        break;
+                    }
+
                     $this->publish($objUser, $objSaved);
                     break;
                 default:
@@ -119,8 +130,9 @@ class TourismEventService
     public function formActionsFor(User $objUser, ?TourismEvent $objEvent): array
     {
         if ($objUser->isPto()) {
-            // Summary comment: the PTO publishes new events, its own drafts, and events sent for review.
-            $blnMayPublish = $objEvent === null || $objEvent->isPublishableByPto();
+            // Summary comment: the form publishes only new events and the PTO's own drafts;
+            // an event sent for review is published or returned from its page.
+            $blnMayPublish = $this->_mayPublishFromForm($objEvent);
 
             if (! $blnMayPublish) {
                 return [$this->_formAction(self::NEXT_STEP_DRAFT, 'Save changes', true)];
@@ -158,7 +170,10 @@ class TourismEventService
      * event always belongs to the LGU's own municipality ($arrData's
      * mun_id is used for the PTO only). A new photo is stored first and
      * removed again if the save fails; the old photo is removed only after
-     * a successful save.
+     * a successful save. remove_image clears the saved photo; a new photo
+     * in the same request wins, so a replacement is never removed. The
+     * file deleted is the one the locked row held, so a removal can only
+     * ever touch this event's own current photo.
      *
      * @param  array<string, mixed>  $arrData  SaveTourismEventRequest::validated()
      */
@@ -172,16 +187,18 @@ class TourismEventService
 
         $objEvent ??= new TourismEvent;
         $arrBefore = $objEvent->getAttributes();
-        $strOldImage = $objEvent->evt_image;
+        $strOldImage = null;
         $strNewImage = $objImage !== null ? $this->storeImage($objImage) : null;
+        $blnRemoveImage = $strNewImage === null && filter_var($arrData['remove_image'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         try {
-            DB::transaction(function () use ($objUser, $objEvent, $arrData, $strNewImage, $blnIsNew) {
+            DB::transaction(function () use ($objUser, $objEvent, $arrData, $strNewImage, $blnRemoveImage, $blnIsNew, &$strOldImage) {
                 if (! $blnIsNew) {
                     // Summary comment: re-check the status under a row lock so an
                     // edit cannot slip in after a concurrent submit or publish.
                     $objLocked = TourismEvent::query()->lockForUpdate()->findOrFail($objEvent->evt_id);
                     $this->_assertEditable($objUser, $objLocked);
+                    $strOldImage = $objLocked->evt_image;
                 }
 
                 $objEvent->fill([
@@ -209,6 +226,10 @@ class TourismEventService
 
                 if ($strNewImage !== null) {
                     $objEvent->evt_image = $strNewImage;
+                } elseif ($blnRemoveImage && $strOldImage !== null) {
+                    $objEvent->evt_image = null;
+                    $objEvent->evt_image_focus_x = 50;
+                    $objEvent->evt_image_focus_y = 50;
                 }
 
                 if ($blnIsNew) {
@@ -227,7 +248,11 @@ class TourismEventService
             throw $errSave;
         }
 
-        if ($strNewImage !== null && $strOldImage !== null) {
+        // Summary comment: the old file goes only after the save succeeded; a
+        // file that is already missing is not an error (deleteImage()).
+        $blnImageReplacedOrRemoved = $strNewImage !== null || $blnRemoveImage;
+
+        if ($strOldImage !== null && $blnImageReplacedOrRemoved) {
             $this->deleteImage($strOldImage);
         }
 
@@ -432,6 +457,21 @@ class TourismEventService
         } catch (Throwable $errDelete) {
             report($errDelete);
         }
+    }
+
+    /**
+     * Whether the edit form may publish this event in the same request: a
+     * new event, or a Draft the PTO itself created. An LGU event sent for
+     * review is published separately, from the event page, after the PTO
+     * has checked it there; every other status is never published here.
+     */
+    private function _mayPublishFromForm(?TourismEvent $objEvent): bool
+    {
+        if ($objEvent === null) {
+            return true;
+        }
+
+        return $objEvent->evt_status === TourismEvent::STATUS_DRAFT && $objEvent->isPublishableByPto();
     }
 
     /**

@@ -50,7 +50,7 @@ class LandingController extends Controller
             'waterActivitiesSuspended' => Announcement::isWaterActivitySuspended(),
             'municipalities' => TourismCatalog::municipalities(),
             'categoryCards' => $this->_categoryCards(),
-            'announcements' => Announcement::query()->currentlyVisible()->where('ann_type', '!=', Announcement::TYPE_ADVISORY)->limit(5)->get(),
+            'announcements' => Announcement::landingList(),
             'about' => SiteSetting::valuesOf(SiteSetting::ABOUT_KEYS),
             'provinceMap' => ProvinceMap::forPage(),
         ]);

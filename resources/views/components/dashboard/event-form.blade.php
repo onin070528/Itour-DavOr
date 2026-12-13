@@ -2,7 +2,8 @@
     iTOUR — Davao Oriental Tourism Information System
 
     Purpose: Festival and event create/edit form for the PTO and LGU dashboards, with a guidance panel
-    (live preview card, "After you save" steps, "Make it engaging" checklist, and the save buttons).
+    (live preview card, "After you save" steps, "Make it engaging" checklist). The save buttons appear
+    once, at the end of the form.
     The PTO picks the municipality; an LGU event always belongs to the LGU's own municipality (shown
     locked, never submitted). All text is plain text. The server validates everything
     (SaveTourismEventRequest) and decides what each save button may do (TourismEventService).
@@ -56,7 +57,7 @@
     $arrChecklist = [
         'basics' => ['label' => 'Title and dates', 'done' => filled($event->evt_title) && $event->evt_start_date !== null && $event->evt_end_date !== null],
         'municipality' => ['label' => 'Municipality', 'done' => $lockedMunicipality !== null || $event->mun_id !== null],
-        'photo' => ['label' => 'A photo or poster', 'done' => filled($event->evt_image)],
+        'photo' => ['label' => 'A photo or poster', 'done' => $event->hasImageFile()],
         'contact' => ['label' => 'Contact information', 'done' => filled($event->evt_contact_info)],
         'map' => ['label' => 'Map location', 'done' => $event->hasCoordinates()],
     ];
@@ -135,10 +136,6 @@
                 </ul>
                 <p class="text-xs text-sand-500">Suggestions only. You can save at any time.</p>
             </section>
-
-            <div class="hidden xl:block">
-                <x-dashboard.form-save-actions :actions="$arrActions" :form-id="$strFormId" :cancel-href="$strCancelHref" ended-warning stacked />
-            </div>
         </div>
     </details>
 
@@ -149,7 +146,7 @@
         enctype="multipart/form-data"
         data-event-form
         data-today="{{ today()->format('Y-m-d') }}"
-        data-has-photo="{{ filled($event->evt_image) ? 'true' : 'false' }}"
+        data-has-photo="{{ $event->hasImageFile() ? 'true' : 'false' }}"
         data-photo-min-px="{{ (int) config('tourism_directory.event_image_min_shortest_side_px') }}"
         data-photo-soft-px="{{ (int) config('tourism_directory.event_image_soft_shortest_side_px') }}"
         class="flex min-w-0 flex-col gap-6 xl:order-1"
@@ -263,7 +260,7 @@
             @endphp
             {{-- Focus point: shown once a photo is saved or chosen. resources/js/form_preview_panel.js
                  moves the marker (click, tap, or arrow keys) and fills the hidden fields. --}}
-            <div data-focus-picker class="flex flex-col gap-2" @unless ($event->evt_image) hidden @endunless>
+            <div data-focus-picker class="flex flex-col gap-2" @unless ($event->hasImageFile()) hidden @endunless>
                 <p id="event-focus-label" class="form-label">Choose what stays visible</p>
                 <p id="event-focus-hint" class="form-hint">Cards crop the photo. Click or tap the part that must stay visible, or use the arrow keys. The event page always shows the whole photo.</p>
                 <div
@@ -274,7 +271,7 @@
                     aria-describedby="event-focus-hint event-focus-status"
                     class="relative inline-block max-w-full cursor-crosshair self-start overflow-hidden rounded-sm border border-sand-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                 >
-                    <img data-focus-image @if ($event->evt_image) src="{{ $event->imageUrl() }}" @endif alt="Current photo of {{ $event->evt_title }}" class="block max-h-64 w-auto max-w-full select-none" draggable="false">
+                    <img data-focus-image @if ($event->hasImageFile()) src="{{ $event->imageUrl() }}" @endif alt="Current photo of {{ $event->evt_title }}" class="block max-h-64 w-auto max-w-full select-none" draggable="false">
                     <span data-focus-marker class="pointer-events-none absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary-600/40 shadow-md ring-2 ring-primary-600" style="left: {{ $intFocusX }}%; top: {{ $intFocusY }}%" aria-hidden="true"></span>
                 </div>
                 <div class="flex flex-wrap items-center gap-3">
@@ -287,10 +284,58 @@
                 <input type="hidden" name="evt_image_focus_x" value="{{ $intFocusX }}" data-focus-x>
                 <input type="hidden" name="evt_image_focus_y" value="{{ $intFocusY }}" data-focus-y>
             </div>
-            <div>
-                <label for="event-image" class="form-label">{{ $event->evt_image ? 'Replace photo' : 'Photo' }}</label>
-                <input id="event-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="block w-full text-sm text-sand-700 file:mr-3 file:rounded-sm file:border-0 file:bg-primary-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-primary-700">
+            @php
+                // Summary comment: which photo controls show before any script runs (resources/js/form_preview_panel.js keeps them in step).
+                $blnMarkedForRemoval = (bool) old('remove_image');
+                $blnShowsSavedPhoto = $event->hasImageFile() && ! $blnMarkedForRemoval;
+                $blnHasMissingFile = $event->evt_image && ! $event->hasImageFile() && ! $blnMarkedForRemoval;
+                $strPhotoStatus = match (true) {
+                    $blnShowsSavedPhoto => 'Current photo',
+                    $blnHasMissingFile => 'Saved photo file is missing',
+                    default => 'No photo chosen',
+                };
+            @endphp
+            <div data-photo-controls>
+                <p id="event-photo-label" class="form-label">Photo</p>
+                <div class="flex flex-wrap items-center gap-2 rounded-sm border border-sand-200 bg-sand-50 px-3 py-2.5">
+                    <i class="ti ti-photo text-sand-500" aria-hidden="true"></i>
+                    <span data-photo-filename class="min-w-0 flex-1 truncate text-sm text-sand-800" aria-live="polite">{{ $strPhotoStatus }}</span>
+                    <button type="button" data-photo-choose class="btn-small bg-sand-0" @if ($blnShowsSavedPhoto) hidden @endif>
+                        <i class="ti ti-upload" aria-hidden="true"></i>
+                        Choose photo
+                    </button>
+                    <button type="button" data-photo-change class="btn-small bg-sand-0" @unless ($blnShowsSavedPhoto) hidden @endunless>
+                        <i class="ti ti-replace" aria-hidden="true"></i>
+                        Change photo
+                    </button>
+                    <button type="button" data-photo-remove class="btn-small bg-sand-0 text-danger hover:border-danger" @unless ($blnShowsSavedPhoto || $blnHasMissingFile) hidden @endunless>
+                        <i class="ti ti-trash" aria-hidden="true"></i>
+                        Remove photo
+                    </button>
+                </div>
+                {{-- The real file field, opened by Choose / Change photo. --}}
+                <input id="event-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-labelledby="event-photo-label" class="sr-only">
                 <p class="form-hint">JPG, PNG or WebP, up to {{ intdiv($maxImageKb, 1024) }} MB. Any photo works; larger photos look sharper.</p>
+                @if ($event->evt_image && ! $event->hasImageFile())
+                    <p class="mt-2 flex items-start gap-1.5 rounded-sm border border-warning/40 bg-warning-bg px-3 py-2 text-xs font-medium text-warning-strong" role="status">
+                    <i class="ti ti-photo-off mt-0.5" aria-hidden="true"></i>
+                    <span>The saved photo file can no longer be found in storage, so public pages show the placeholder. Choose the photo again, or remove it to clear it.</span>
+                </p>
+                @endif
+                @if ($event->evt_image)
+                    {{-- Set by Remove photo; the photo is removed only when the form is saved, and a newly chosen photo replaces it instead. --}}
+                    <input type="checkbox" name="remove_image" value="1" data-remove-photo @checked($blnMarkedForRemoval) hidden>
+                    <div data-photo-removed-note role="status" class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-warning/40 bg-warning-bg px-3 py-2 text-xs text-warning-strong" @unless ($blnMarkedForRemoval) hidden @endunless>
+                        <span class="flex items-start gap-1.5">
+                            <i class="ti ti-photo-off mt-0.5" aria-hidden="true"></i>
+                            <span>The photo will be removed when you save. The event then shows the standard placeholder until a new photo is added.</span>
+                        </span>
+                        <button type="button" data-photo-undo-remove class="btn-small bg-sand-0">
+                            <i class="ti ti-arrow-back-up" aria-hidden="true"></i>
+                            Undo
+                        </button>
+                    </div>
+                @endif
                 {{-- Filled by resources/js/form_preview_panel.js from the chosen file's real size. --}}
                 <p data-photo-size-error role="alert" class="form-error" hidden></p>
                 <p data-photo-size-note role="status" class="mt-2 flex items-start gap-1.5 rounded-sm border border-sand-200 bg-sand-50 px-3 py-2 text-xs text-sand-700" hidden>

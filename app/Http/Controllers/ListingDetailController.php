@@ -57,7 +57,8 @@ class ListingDetailController extends Controller
             'categoryLabel' => TourismCatalog::categoryLabel($listing->lst_category),
             'categoryIcon' => TourismCatalog::categoryIcon($listing->lst_category),
             'coverImageUrl' => $listing->publicCoverImageUrl(),
-            'galleryImages' => $listing->publishedGalleryImages(),
+            // Summary comment: a photo whose file is missing is left out, not shown broken.
+            'galleryImages' => $listing->publishedGalleryImages()->filter(fn ($objImage) => $objImage->hasStoredFile('thumbnail'))->values(),
             'isDestination' => $blnIsDestination,
             'hasLocation' => $blnHasLocation,
             'nearbyGroups' => $colNearbyGroups,

@@ -102,7 +102,8 @@ class ThingsToDoShowcase
             ->orderBy('act_sort_order')
             ->orderBy('act_name')
             ->get()
-            ->filter(fn (Activity $objActivity) => (int) $objActivity->public_listing_count > 0)
+            // Summary comment: a tile needs its photo, so a missing photo file leaves it out.
+            ->filter(fn (Activity $objActivity) => (int) $objActivity->public_listing_count > 0 && $objActivity->hasImageFile())
             ->take(self::MAX_ACTIVITIES)
             ->map(fn (Activity $objActivity) => [
                 'slug' => $objActivity->act_slug,

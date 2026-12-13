@@ -36,8 +36,8 @@ test('PTO sees security and operation logs from every municipality', function ()
     $matiLgu = User::factory()->create(['usr_role' => UserRole::Lgu, 'mun_id' => $mati->mun_id]);
     $bagangaLgu = User::factory()->create(['usr_role' => UserRole::Lgu, 'mun_id' => $baganga->mun_id]);
 
-    SecurityLog::factory()->create(['usr_id' => $matiLgu->usr_id, 'mun_id' => $mati->mun_id]);
-    SecurityLog::factory()->create(['usr_id' => $bagangaLgu->usr_id, 'mun_id' => $baganga->mun_id]);
+    SecurityLog::factory()->create(['sec_event_type' => 'access_denied', 'usr_id' => $matiLgu->usr_id, 'mun_id' => $mati->mun_id]);
+    SecurityLog::factory()->create(['sec_event_type' => 'access_denied', 'usr_id' => $bagangaLgu->usr_id, 'mun_id' => $baganga->mun_id]);
     OperationLog::factory()->create(['usr_id' => $matiLgu->usr_id, 'mun_id' => $mati->mun_id]);
     OperationLog::factory()->create(['usr_id' => $bagangaLgu->usr_id, 'mun_id' => $baganga->mun_id]);
 
@@ -81,11 +81,11 @@ test('LGU security logs include its own account and establishment_owner accounts
     // Inactive: only one active LGU account per municipality is allowed.
     $otherMatiLgu = User::factory()->create(['usr_role' => UserRole::Lgu, 'mun_id' => $mati->mun_id, 'usr_status' => 'Inactive']);
 
-    $ownLog = SecurityLog::factory()->create(['usr_id' => $matiLgu->usr_id]);
-    $ownEstablishmentLog = SecurityLog::factory()->create(['usr_id' => $matiEstablishment->usr_id]);
-    $otherLguLog = SecurityLog::factory()->create(['usr_id' => $otherMatiLgu->usr_id]);
-    $bagangaLguLog = SecurityLog::factory()->create(['usr_id' => $bagangaLgu->usr_id]);
-    $bagangaEstablishmentLog = SecurityLog::factory()->create(['usr_id' => $bagangaEstablishment->usr_id]);
+    $ownLog = SecurityLog::factory()->create(['sec_event_type' => 'access_denied', 'usr_id' => $matiLgu->usr_id]);
+    $ownEstablishmentLog = SecurityLog::factory()->create(['sec_event_type' => 'access_denied', 'usr_id' => $matiEstablishment->usr_id]);
+    $otherLguLog = SecurityLog::factory()->create(['sec_event_type' => 'access_denied', 'usr_id' => $otherMatiLgu->usr_id]);
+    $bagangaLguLog = SecurityLog::factory()->create(['sec_event_type' => 'access_denied', 'usr_id' => $bagangaLgu->usr_id]);
+    $bagangaEstablishmentLog = SecurityLog::factory()->create(['sec_event_type' => 'access_denied', 'usr_id' => $bagangaEstablishment->usr_id]);
 
     $visibleIds = AuditLogQuery::securityLogs($matiLgu, [])->pluck('sec_id');
 
@@ -162,8 +162,8 @@ test('an LGU account without a municipality sees only its own security events an
 
     OperationLog::factory()->create(['usr_id' => $pto->usr_id, 'lst_id' => null, 'mun_id' => null]);
     OperationLog::factory()->create(['usr_id' => $pto->usr_id, 'mun_id' => $mati->mun_id]);
-    $ownSecurityLog = SecurityLog::factory()->create(['usr_id' => $lguWithoutMunicipality->usr_id]);
-    SecurityLog::factory()->create(['usr_id' => $unassignedOwner->usr_id]);
+    $ownSecurityLog = SecurityLog::factory()->create(['sec_event_type' => 'access_denied', 'usr_id' => $lguWithoutMunicipality->usr_id]);
+    SecurityLog::factory()->create(['sec_event_type' => 'access_denied', 'usr_id' => $unassignedOwner->usr_id]);
 
     expect(AuditLogQuery::operationLogs($lguWithoutMunicipality, [])->total())->toBe(0);
     expect(AuditLogQuery::securityLogs($lguWithoutMunicipality, [])->pluck('sec_id')->all())->toBe([$ownSecurityLog->sec_id]);

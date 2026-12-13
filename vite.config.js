@@ -28,6 +28,9 @@ export default defineConfig({
         laravel({
             input: [
                 'resources/css/app.css',
+                // Trimmed icon font (scripts/build_icon_font.py), served from
+                // this site instead of the full font on the cdnjs CDN.
+                'resources/css/tabler_icons.css',
                 'resources/css/ori_launcher.css',
                 'resources/css/login.css',
                 'resources/js/app.js',
@@ -118,6 +121,7 @@ export default defineConfig({
                         },
                     },
                     // Scripts, styles and icon font the two forms need (hashed build files never change).
+                    // The icon font is a build file too, so no CDN rule is needed.
                     {
                         urlPattern: ({ url }) => url.origin === self.location.origin && url.pathname.startsWith('/build/'),
                         handler: 'CacheFirst',
@@ -125,15 +129,6 @@ export default defineConfig({
                             cacheName: 'itour-form-assets',
                             expiration: { maxEntries: 80, maxAgeSeconds: 30 * 24 * 60 * 60 },
                             cacheableResponse: { statuses: [200] },
-                        },
-                    },
-                    {
-                        urlPattern: ({ url }) => url.origin === 'https://cdnjs.cloudflare.com',
-                        handler: 'StaleWhileRevalidate',
-                        options: {
-                            cacheName: 'itour-form-icons',
-                            expiration: { maxEntries: 20, maxAgeSeconds: 30 * 24 * 60 * 60 },
-                            cacheableResponse: { statuses: [0, 200] },
                         },
                     },
                     {

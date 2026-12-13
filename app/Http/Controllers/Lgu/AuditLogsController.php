@@ -26,7 +26,9 @@ class AuditLogsController extends LguController
     {
         abort_unless($objRequest->user()->can('viewAny', SecurityLog::class), 403);
         $objRequest->validate(['tab' => ['nullable', Rule::in(['security', 'operation'])]]);
-        $strTab = $objRequest->query('tab', 'security');
+        // The LGU's day-to-day concern is the municipality's workflow, so the
+        // Operation tab opens first.
+        $strTab = $objRequest->query('tab', 'operation');
         $arrFilters = AuditLogQuery::validatedFilters($objRequest);
         $objUser = $objRequest->user();
 

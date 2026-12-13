@@ -36,6 +36,21 @@ class Announcement extends Model
 
     public const LEVEL_INFO = 'info';
 
+    /** How many live non-advisory items the landing page lists. */
+    public const LANDING_LIMIT = 5;
+
+    /** Public visibility (visibilityStatus()): not published. */
+    public const VISIBILITY_DRAFT = 'draft';
+
+    /** Public visibility: published, but its start is still ahead. */
+    public const VISIBILITY_SCHEDULED = 'scheduled';
+
+    /** Public visibility: published and inside its window. */
+    public const VISIBILITY_LIVE = 'live';
+
+    /** Public visibility: published, but its end has passed. */
+    public const VISIBILITY_EXPIRED = 'expired';
+
     public const CREATED_AT = 'ann_created_at';
 
     public const UPDATED_AT = 'ann_updated_at';
@@ -93,6 +108,52 @@ class Announcement extends Model
     public function scopeCurrentlyVisible(Builder $objQuery): Builder
     {
         return $objQuery->active()->orderByDesc('ann_start_date');
+    }
+
+    /**
+     * The landing page's announcement list: live items that are not
+     * advisories (those are in the site banner), newest first, at most
+     * LANDING_LIMIT. The PTO list uses the same query to tell which live
+     * items are actually shown.
+     *
+     * @return Collection<int, self>
+     */
+    public static function landingList(): Collection
+    {
+        return self::query()
+            ->currentlyVisible()
+            ->where('ann_type', '!=', self::TYPE_ADVISORY)
+            ->limit(self::LANDING_LIMIT)
+            ->get();
+    }
+
+    /**
+     * Where the item stands for the public, by the same rules as
+     * scopeActive(): Draft (not published), Scheduled (start still ahead),
+     * Expired (end passed; the end is exclusive), otherwise Live.
+     */
+    public function visibilityStatus(?Carbon $dtmNow = null): string
+    {
+        $dtmNow ??= now();
+
+        if (! $this->ann_is_published) {
+            return self::VISIBILITY_DRAFT;
+        }
+
+        if ($this->ann_start_date !== null && $this->ann_start_date->greaterThan($dtmNow)) {
+            return self::VISIBILITY_SCHEDULED;
+        }
+
+        if ($this->ann_end_date !== null && $this->ann_end_date->lessThanOrEqualTo($dtmNow)) {
+            return self::VISIBILITY_EXPIRED;
+        }
+
+        return self::VISIBILITY_LIVE;
+    }
+
+    public function isAdvisory(): bool
+    {
+        return $this->ann_type === self::TYPE_ADVISORY;
     }
 
     public function scopeAdvisories(Builder $objQuery): Builder

@@ -280,8 +280,10 @@ test('the form offers the total, visit type, and the DOT DTA-1 places of residen
         ->assertSee('Other City/Municipality in Davao Oriental')
         ->assertSee('Other Province (Philippines)')
         ->assertSee('Foreign Country Residence')
-        ->assertSee("x-model=\"residence['other_prov'].female\"", false)
-        ->assertSee("x-model=\"residence['other_prov'].total\"", false)
+        ->assertSee('x-model="row.male"', false)
+        ->assertSee('x-model="row.female"', false)
+        ->assertSee('x-model="row.total"', false)
+        ->assertSee("Don't know male/female split? Just enter total", false)
         ->assertDontSee('Age groups');
 });
 

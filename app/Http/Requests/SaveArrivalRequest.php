@@ -16,6 +16,7 @@ namespace App\Http\Requests;
 use App\Enums\UserRole;
 use App\Models\Arrival;
 use App\Services\ArrivalRecorder;
+use App\Support\ContactNumber as ContactNumberFormat;
 use App\Support\SecurityLogger;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
@@ -55,6 +56,17 @@ class SaveArrivalRequest extends FormRequest
     }
 
     /**
+     * A new arrival's contact number is stored formatted, like the other
+     * contact numbers (0917 123 4567, or + and digits for a foreign one).
+     */
+    protected function prepareForValidation(): void
+    {
+        if ($this->_routeArrival() === null && $this->filled('visitorContact')) {
+            $this->merge(['visitorContact' => ContactNumberFormat::normalizeAllowingInternational($this->input('visitorContact'))]);
+        }
+    }
+
+    /**
      * @return array<string, array<int, mixed>>
      */
     public function rules(): array
@@ -72,6 +84,9 @@ class SaveArrivalRequest extends FormRequest
         } else {
             // A material correction of a tourist's QR submission needs a reason (D6).
             $arrRules['reason'] = [$objArrival->isQrCheckin() ? 'required' : 'nullable', 'string', 'max:1000'];
+            // A correction never changes the contact number (ArrivalRecorder::applyCorrection()),
+            // so an older record's stored value is not re-checked against today's format.
+            $arrRules['visitorContact'] = ['nullable', 'string', 'max:255'];
         }
 
         return $arrRules;

@@ -43,6 +43,26 @@ class OperationLog extends Model
         'replace', 'purge', 'publish', 'unpublish',
     ];
 
+    /**
+     * The actions each role's Audit Logs page shows, keyed by the UserRole
+     * value — the single source of truth for the table, the summary cards,
+     * the action filter, and the CSV export.
+     * PTO: every action. LGU: the municipality's record and workflow
+     * actions (no exports or system purges). Establishment: changes to its
+     * own records only.
+     */
+    public const ACTIONS_FOR_ROLE = [
+        'pto_administrator' => self::ACTIONS,
+        'lgu' => [
+            'create', 'update', 'delete', 'submit', 'return', 'validate', 'reject', 'consolidate',
+            'approve', 'reopen', 'lock', 'unlock', 'replace', 'publish', 'unpublish',
+        ],
+        'establishment' => [
+            'create', 'update', 'delete', 'submit', 'return', 'validate', 'reject', 'approve',
+            'reopen', 'replace', 'publish', 'unpublish',
+        ],
+    ];
+
     protected function casts(): array
     {
         return [
@@ -104,5 +124,27 @@ class OperationLog extends Model
             $objViewer->usr_role === UserRole::Establishment && $blnHasListing => $objQuery->where('lst_id', $objViewer->lst_id),
             default => $objQuery->whereRaw('1 = 0'),
         };
+    }
+
+    /**
+     * The actions the viewer's role is shown (ACTIONS_FOR_ROLE), in ACTIONS
+     * order.
+     *
+     * @return list<string>
+     */
+    public static function actionsFor(User $objViewer): array
+    {
+        $arrAllowed = self::ACTIONS_FOR_ROLE[$objViewer->usr_role?->value] ?? [];
+
+        return array_values(array_intersect(self::ACTIONS, $arrAllowed));
+    }
+
+    /**
+     * Only the actions relevant to the viewer's role. Used together with
+     * scopeVisibleTo(), which decides whose rows; this decides which kinds.
+     */
+    public function scopeRelevantTo(Builder $objQuery, User $objViewer): Builder
+    {
+        return $objQuery->whereIn('opl_action', self::actionsFor($objViewer));
     }
 }

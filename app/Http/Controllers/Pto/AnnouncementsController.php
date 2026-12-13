@@ -34,6 +34,9 @@ class AnnouncementsController extends PtoController
         return $this->renderPto($objRequest, 'pto.announcements.index', 'announcements', 'Announcements', [
             'announcements' => $objAnnouncements,
             'types' => self::TYPES,
+            // Summary comment: the live items the landing page actually lists, so
+            // the status line can say when a live item is past the list's limit.
+            'landingIds' => Announcement::landingList()->pluck('ann_id')->all(),
         ]);
     }
 
