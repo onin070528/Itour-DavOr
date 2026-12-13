@@ -1,0 +1,39 @@
+worker_processes auto;
+pid /run/nginx.pid;
+error_log /dev/stderr warn;
+
+events { worker_connections 1024; }
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    access_log /dev/stdout;
+    sendfile on;
+    server_tokens off;
+    client_max_body_size 12M;
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    server {
+        listen ${PORT};
+        root /var/www/html/public;
+        index index.php;
+
+        # Render terminates TLS; tell Laravel the original scheme.
+        set $forwarded_https off;
+        if ($http_x_forwarded_proto = "https") { set $forwarded_https on; }
+
+        location / {
+            try_files $uri $uri/ /index.php?$query_string;
+        }
+
+        location ~ \.php$ {
+            include fastcgi_params;
+            fastcgi_pass 127.0.0.1:9000;
+            fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+            fastcgi_param HTTPS $forwarded_https;
+        }
+
+        location ~ /\.(?!well-known) { deny all; }
+    }
+}
