@@ -16,6 +16,7 @@
 namespace App\Support;
 
 use App\Enums\MonthlyReportStatus;
+use App\Models\HistoricalArrival;
 use App\Models\Listing;
 use App\Models\MonthlyArrivalReport;
 use App\Models\Municipality;
@@ -128,6 +129,89 @@ class TourismAnalytics
             ],
         ];
     }
+
+    /**
+     * Official historical totals (tbl_historical_arrivals) for the selected
+     * year, used by the PTO dashboard in place of the live verified figures
+     * when that year has no verified monthly reports of its own. Null — so
+     * the live figures stay in charge — when a municipality, establishment,
+     * or classification filter is set (historical data is province-wide
+     * only), when the year has no historical rows, or when it already has
+     * verified live reports.
+     *
+     * @param  array<string, mixed>  $arrFilters
+     * @return array{total: int, local: int, foreign: int, comparison: array<string, mixed>, trend: array<string, array<int, array{label: string, value: int}>>}|null
+     */
+    public static function historicalSnapshot(array $arrFilters): ?array
+    {
+        $blnHasNarrowingFilter = ($arrFilters['municipalityId'] ?? null) || ($arrFilters['listingId'] ?? null) || ($arrFilters['classification'] ?? null);
+
+        if ($blnHasNarrowingFilter) {
+            return null;
+        }
+
+        $objYearRows = HistoricalArrival::query()->where('har_year', $arrFilters['year'])->orderBy('har_month')->get();
+
+        $blnHasLiveReports = MonthlyArrivalReport::query()
+            ->where('mar_status', MonthlyReportStatus::Verified)
+            ->whereYear('mar_period_month', $arrFilters['year'])
+            ->exists();
+
+        if ($objYearRows->isEmpty() || $blnHasLiveReports) {
+            return null;
+        }
+
+        $intMonth = $arrFilters['month'] ?? null;
+        $objSelected = $intMonth ? $objYearRows->where('har_month', $intMonth) : $objYearRows;
+
+        $intTotal = (int) $objSelected->sum('har_total_arrivals');
+        $intLocal = (int) $objSelected->sum('har_philippine_residents') + (int) $objSelected->sum('har_overseas_filipinos');
+        $intForeign = (int) $objSelected->sum('har_foreign_nationals');
+
+        // Previous comparable period, from the same historical table.
+        if ($intMonth) {
+            $dtmPrevious = CarbonImmutable::create($arrFilters['year'], $intMonth, 1)->subMonthNoOverflow();
+            $objPrevious = HistoricalArrival::query()->where('har_year', $dtmPrevious->year)->where('har_month', $dtmPrevious->month)->get();
+            $strPeriodLabel = 'vs last month';
+        } else {
+            $objPrevious = HistoricalArrival::query()->where('har_year', $arrFilters['year'] - 1)->get();
+            $strPeriodLabel = 'vs last year';
+        }
+
+        $arrComparison = ['label' => 'No comparison available', 'percentageChange' => null, 'periodLabel' => $strPeriodLabel];
+
+        if ($objPrevious->isNotEmpty()) {
+            $intPrevious = (int) $objPrevious->sum('har_total_arrivals');
+            $fltChange = $intPrevious > 0 ? round((($intTotal - $intPrevious) / $intPrevious) * 100, 1) : null;
+
+            $arrComparison['percentageChange'] = $fltChange;
+            $arrComparison['label'] = match (true) {
+                $fltChange === null => 'No comparison available',
+                abs($fltChange) < 1 => 'Stable',
+                $fltChange > 0 => 'Increased',
+                default => 'Decreased',
+            };
+        }
+
+        $arrMonthSeries = collect(range(1, 12))->map(fn (int $m) => [
+            'label' => CarbonImmutable::create($arrFilters['year'], $m, 1)->format('M'),
+            'value' => (int) ($objYearRows->firstWhere('har_month', $m)?->har_total_arrivals ?? 0),
+        ])->all();
+
+        $arrYearSeries = HistoricalArrival::query()->orderBy('har_year')->get()
+            ->groupBy('har_year')
+            ->map(fn (Collection $objRows, int $intYear) => ['label' => (string) $intYear, 'value' => (int) $objRows->sum('har_total_arrivals')])
+            ->values()
+            ->all();
+
+        return [
+            'total' => $intTotal,
+            'local' => $intLocal,
+            'foreign' => $intForeign,
+            'comparison' => $arrComparison,
+            'trend' => ['month' => $arrMonthSeries, 'year' => $arrYearSeries],
+        ];
+    } // end historicalSnapshot
 
     /**
      * The KPI card delta text and tone for a periodComparison() result,

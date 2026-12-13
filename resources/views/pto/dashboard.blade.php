@@ -81,6 +81,11 @@
     </form>
 
     {{-- KPI Summary --}}
+    @if ($isHistoricalView)
+        <p class="mt-6 rounded-sm border border-primary-200 bg-primary-50 px-3 py-2 text-xs text-primary-800">
+            Showing the official province-wide totals for {{ $filters['year'] }} (Form A report). Municipality, establishment and per-report figures are not available for this year.
+        </p>
+    @endif
     <div data-tour="dashboard-overview" class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         @foreach ($kpis as $card)
             <x-dashboard.kpi-card :label="$card['label']" :value="$card['value']" :delta="$card['delta']" :tone="$card['tone']" :href="$card['href'] ?? null" />

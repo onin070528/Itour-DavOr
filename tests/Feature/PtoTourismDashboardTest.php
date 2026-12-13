@@ -15,7 +15,9 @@ use App\Models\MonthlyArrivalReport;
 use App\Models\MunicipalReport;
 use App\Models\User;
 use App\Support\TourismAnalytics;
+use Database\Seeders\DemoMonthlyReportSeeder;
 use Database\Seeders\HistoricalArrivalSeeder;
+use Illuminate\Support\Str;
 
 // makeEstablishmentListing(), makeEstablishmentUser() come from
 // tests/Feature/Rbac/EstablishmentScopingTest.php; makeMunicipality(),
@@ -201,4 +203,49 @@ test('historical years appear in the PTO Year filter and the card follows the se
         ->assertOk()
         ->assertSee('2024 Historical Guest Arrivals')
         ->assertDontSee('2025 Historical Guest Arrivals');
+});
+
+test('a historical year shows the official totals in the headline KPIs, trend, and classification', function () {
+    $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+    (new HistoricalArrivalSeeder)->run();
+
+    $response = test()->actingAs($pto)->get(route('pto.dashboard', ['year' => 2025]))->assertOk();
+
+    $response->assertSee('478,538')
+        ->assertSee('476,587')
+        ->assertSee('1,951')
+        ->assertSee('Showing the official province-wide totals for 2025')
+        ->assertDontSee('Trend unavailable');
+});
+
+test('narrowing filters keep the live figures instead of the historical totals', function () {
+    $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+    (new HistoricalArrivalSeeder)->run();
+
+    $filters = ['year' => 2025, 'month' => null, 'municipalityId' => null, 'listingId' => null, 'classification' => 'foreign'];
+
+    expect(TourismAnalytics::historicalSnapshot($filters))->toBeNull();
+    expect(TourismAnalytics::historicalSnapshot([...$filters, 'classification' => null]))->not->toBeNull();
+
+    test()->actingAs($pto)->get(route('pto.dashboard', ['year' => 2025, 'classification' => 'foreign']))
+        ->assertOk()
+        ->assertDontSee('Showing the official province-wide totals');
+});
+
+test('the demo monthly report seeder creates verified 2026 reports once and never in production', function () {
+    $listing = makeEstablishmentListing('City of Mati', 'DEMO1', 'Demo Resort');
+    $listing->forceFill(['lst_uuid' => $listing->lst_uuid ?? (string) Str::uuid()])->save();
+
+    (new DemoMonthlyReportSeeder)->run();
+    $count = MonthlyArrivalReport::query()->where('mar_status', MonthlyReportStatus::Verified)->count();
+
+    expect($count)->toBe(11);
+
+    (new DemoMonthlyReportSeeder)->run();
+    expect(MonthlyArrivalReport::query()->count())->toBe(11);
+
+    MonthlyArrivalReport::query()->delete();
+    app()['env'] = 'production';
+    (new DemoMonthlyReportSeeder)->run();
+    expect(MonthlyArrivalReport::query()->count())->toBe(0);
 });

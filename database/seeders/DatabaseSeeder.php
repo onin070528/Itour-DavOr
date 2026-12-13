@@ -53,6 +53,7 @@ class DatabaseSeeder extends Seeder
             HistoricalArrivalSeeder::class,
             RbacScopeBackfillSeeder::class,
             RbacDemoAccountSeeder::class,
+            DemoMonthlyReportSeeder::class,
             SentimentLexiconSeeder::class,
             FeedbackIssueLexiconSeeder::class,
         ])));

@@ -58,6 +58,22 @@ class DashboardController extends PtoController
         // purpose: one establishment would leave every destination blank.
         $arrDestinationFilters = [...$arrFilters, 'listingId' => null];
 
+        // A historical year (no verified live reports) shows the official
+        // province-wide totals in the headline KPIs, trend, and classification.
+        $arrSnapshot = TourismAnalytics::historicalSnapshot($arrFilters);
+        $arrKpis = TourismAnalytics::kpis($arrFilters, $arrComparison);
+        $arrTrend = TourismAnalytics::arrivalTrend($arrFilters);
+        $arrClassification = TourismAnalytics::classificationBreakdown($arrFilters);
+
+        if ($arrSnapshot) {
+            [$strDelta, $strTone] = TourismAnalytics::comparisonDelta($arrSnapshot['comparison']);
+            $arrKpis[0] = ['label' => 'Total Tourist Arrivals', 'value' => number_format($arrSnapshot['total']), 'delta' => $strDelta, 'tone' => $strTone];
+            $arrKpis[1]['value'] = number_format($arrSnapshot['local']);
+            $arrKpis[2]['value'] = number_format($arrSnapshot['foreign']);
+            $arrTrend = $arrSnapshot['trend'];
+            $arrClassification = ['local' => $arrSnapshot['local'], 'foreign' => $arrSnapshot['foreign'], 'male' => 0, 'female' => 0];
+        }
+
         // Historical years join the Year filter, and the historical cards follow it.
         $arrHistoricalYears = $this->historicalArrivals();
         $arrYearOptions = array_unique([...TourismAnalytics::yearOptions(), ...array_column($arrHistoricalYears, 'year')]);
@@ -70,12 +86,13 @@ class DashboardController extends PtoController
             'municipalities' => $objMunicipalities,
             'establishments' => $objEstablishments,
             'historicalArrivals' => $this->historicalCardsFor($arrHistoricalYears, $arrFilters['year']),
-            'kpis' => TourismAnalytics::kpis($arrFilters, $arrComparison),
-            'arrivalTrend' => TourismAnalytics::arrivalTrend($arrFilters),
+            'kpis' => $arrKpis,
+            'isHistoricalView' => $arrSnapshot !== null,
+            'arrivalTrend' => $arrTrend,
             'municipalityComparison' => TourismAnalytics::municipalityComparison($arrFilters),
             'reportingStatus' => $objReportingStatus,
             'notYetReportedCount' => $intNotYetReportedCount,
-            'classification' => TourismAnalytics::classificationBreakdown($arrFilters),
+            'classification' => $arrClassification,
             'recentActivity' => TourismAnalytics::recentActivity($arrFilters['municipalityId']),
             'topDestinations' => $this->destinationRankingRows($arrDestinationFilters, $objAnalytics->scopedQuery($objRequest->user()), $objAnalytics),
         ]);
