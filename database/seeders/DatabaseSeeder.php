@@ -50,6 +50,7 @@ class DatabaseSeeder extends Seeder
             $blnIsFirstCategorySetup ? CategorySeeder::class : null,
             ArrivalSeeder::class,
             MunicipalReportSeeder::class,
+            HistoricalArrivalSeeder::class,
             RbacScopeBackfillSeeder::class,
             RbacDemoAccountSeeder::class,
             SentimentLexiconSeeder::class,

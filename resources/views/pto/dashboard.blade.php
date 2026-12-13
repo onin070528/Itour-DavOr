@@ -156,6 +156,41 @@
         </div>
     </div>
 
+    @foreach ($historicalArrivals as $historicalYear)
+        {{-- Historical province-wide totals from an official report; separate from the live verified figures above. --}}
+        @php
+            $historicalMax = max(1, collect($historicalYear['months'])->max('total'));
+        @endphp
+        <div class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="font-display text-base font-bold text-sand-900">{{ $historicalYear['year'] }} Historical Guest Arrivals</h2>
+                    <p class="text-xs text-sand-500">Province-wide monthly totals from the official Form A report. Reference data, not included in the verified figures above.</p>
+                </div>
+                <div class="flex gap-5 text-xs">
+                    <span class="text-sand-500">Total <b class="block font-display text-base text-sand-900">{{ number_format($historicalYear['total']) }}</b></span>
+                    <span class="text-sand-500">Philippine residents <b class="block font-display text-base text-sand-900">{{ number_format($historicalYear['residents']) }}</b></span>
+                    <span class="text-sand-500">Foreign <b class="block font-display text-base text-sand-900">{{ number_format($historicalYear['foreign']) }}</b></span>
+                </div>
+            </div>
+
+            <div class="mt-4 flex h-40 items-end gap-2" role="img" aria-label="Bar chart of {{ $historicalYear['year'] }} guest arrivals per month">
+                @foreach (range(1, 12) as $monthNumber)
+                    @php $monthTotal = $historicalYear['months'][$monthNumber]['total'] ?? 0; @endphp
+                    <div class="flex h-full flex-1 flex-col items-center justify-end gap-1" title="{{ date('F', mktime(0, 0, 0, $monthNumber, 1)) }}: {{ number_format($monthTotal) }}">
+                        <span class="text-[10px] text-sand-500">{{ number_format($monthTotal) }}</span>
+                        <div class="w-full rounded-t-sm bg-primary-500" style="height: {{ round(($monthTotal / $historicalMax) * 100) }}%"></div>
+                    </div>
+                @endforeach
+            </div>
+            <div class="mt-1 flex gap-2 text-[10px] text-sand-500">
+                @foreach (range(1, 12) as $monthNumber)
+                    <span class="flex-1 text-center">{{ date('M', mktime(0, 0, 0, $monthNumber, 1)) }}</span>
+                @endforeach
+            </div>
+        </div>
+    @endforeach
+
     <div class="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
         {{-- LGU Visitation Statistics --}}
         <div class="rounded-md border border-sand-200 bg-sand-0 p-5 lg:col-span-2">

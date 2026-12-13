@@ -16,6 +16,7 @@
 namespace App\Http\Controllers\Pto;
 
 use App\Http\Controllers\Concerns\ShowsDestinationRanking;
+use App\Models\HistoricalArrival;
 use App\Models\Listing;
 use App\Models\Municipality;
 use App\Services\ActionRequiredService;
@@ -63,6 +64,7 @@ class DashboardController extends PtoController
             'yearOptions' => TourismAnalytics::yearOptions(),
             'municipalities' => $objMunicipalities,
             'establishments' => $objEstablishments,
+            'historicalArrivals' => $this->historicalArrivals(),
             'kpis' => TourismAnalytics::kpis($arrFilters, $arrComparison),
             'arrivalTrend' => TourismAnalytics::arrivalTrend($arrFilters),
             'municipalityComparison' => TourismAnalytics::municipalityComparison($arrFilters),
@@ -72,5 +74,33 @@ class DashboardController extends PtoController
             'recentActivity' => TourismAnalytics::recentActivity($arrFilters['municipalityId']),
             'topDestinations' => $this->destinationRankingRows($arrDestinationFilters, $objAnalytics->scopedQuery($objRequest->user()), $objAnalytics),
         ]);
+    }
+
+    /**
+     * Every year of historical province-wide monthly totals, newest first, or
+     * an empty list when none has been loaded. Shown beside, never merged
+     * into, the live verified-arrival figures.
+     *
+     * @return array<int, array{year: int, months: array<int, array<string, int>>, total: int, residents: int, foreign: int}>
+     */
+    private function historicalArrivals(): array
+    {
+        $arrYears = [];
+
+        foreach (HistoricalArrival::query()->orderByDesc('har_year')->orderBy('har_month')->get()->groupBy('har_year') as $intYear => $objRows) {
+            array_push($arrYears, [
+                'year' => (int) $intYear,
+                'months' => $objRows->mapWithKeys(fn (HistoricalArrival $objRow) => [(int) $objRow->har_month => [
+                    'residents' => (int) $objRow->har_philippine_residents,
+                    'foreign' => (int) $objRow->har_foreign_nationals,
+                    'total' => (int) $objRow->har_total_arrivals,
+                ]])->all(),
+                'total' => (int) $objRows->sum('har_total_arrivals'),
+                'residents' => (int) $objRows->sum('har_philippine_residents'),
+                'foreign' => (int) $objRows->sum('har_foreign_nationals'),
+            ]);
+        } // end foreach year
+
+        return $arrYears;
     }
 }

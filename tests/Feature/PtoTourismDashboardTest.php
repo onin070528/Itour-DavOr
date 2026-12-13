@@ -15,6 +15,7 @@ use App\Models\MonthlyArrivalReport;
 use App\Models\MunicipalReport;
 use App\Models\User;
 use App\Support\TourismAnalytics;
+use Database\Seeders\HistoricalArrivalSeeder;
 
 // makeEstablishmentListing(), makeEstablishmentUser() come from
 // tests/Feature/Rbac/EstablishmentScopingTest.php; makeMunicipality(),
@@ -168,4 +169,21 @@ test('non-PTO roles cannot access the dashboard', function () {
     $user = makeEstablishmentUser($listing);
 
     test()->actingAs($user)->get(route('pto.dashboard'))->assertForbidden();
+});
+
+test('the PTO dashboard shows the historical province-wide totals when they are loaded', function () {
+    $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+
+    test()->actingAs($pto)->get(route('pto.dashboard'))
+        ->assertOk()
+        ->assertDontSee('Historical Guest Arrivals');
+
+    (new HistoricalArrivalSeeder)->run();
+
+    test()->actingAs($pto)->get(route('pto.dashboard'))
+        ->assertOk()
+        ->assertSee('2025 Historical Guest Arrivals')
+        ->assertSee('478,538')
+        ->assertSee('2024 Historical Guest Arrivals')
+        ->assertSee('507,630');
 });
