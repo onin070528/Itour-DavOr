@@ -62,6 +62,7 @@ use App\Http\Controllers\Pto\TravelTipsController as PtoTravelTipsController;
 use App\Http\Controllers\Pto\UsersController as PtoUsersController;
 use App\Http\Controllers\QrCodeController;
 use App\Http\Controllers\ReportVerificationController;
+use App\Http\Controllers\TermsController;
 use App\Http\Controllers\TouristFeedbackController;
 use App\Http\Controllers\WeatherController;
 use Illuminate\Support\Facades\Route;
@@ -88,6 +89,7 @@ Route::get('/offline-directory.json', [OfflineDirectoryController::class, 'show'
     ->name('offlineDirectory');
 Route::get('/verify-report', [ReportVerificationController::class, 'show'])->name('reports.verify');
 Route::get('/privacy', [PrivacyController::class, 'show'])->name('privacy');
+Route::get('/terms', [TermsController::class, 'show'])->name('terms');
 
 // Public tourist feedback (Objective 4): no account; Turnstile, CSRF,
 // honeypot, duplicate protection, and the 'tourist-feedback' rate limit.

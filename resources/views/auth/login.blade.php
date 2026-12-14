@@ -189,6 +189,7 @@
                 <nav class="login-card__footer" aria-label="More links">
                     <a href="{{ url('/') }}" class="login-link login-only-narrow"><span aria-hidden="true">←</span> Public site</a>
                     <a href="{{ route('privacy') }}" class="login-link login-link--muted">Data Privacy Notice</a>
+                    <a href="{{ route('terms') }}" class="login-link login-link--muted">Terms and Conditions</a>
                 </nav>
             </section>
         </main>

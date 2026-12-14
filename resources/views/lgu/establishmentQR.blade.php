@@ -165,6 +165,7 @@
                     <p class="text-xs text-sand-500">
                         Your information is used for tourism statistics of the Provincial Tourism Office of Davao Oriental.
                         See our <a href="{{ route('privacy') }}" target="_blank" rel="noopener" class="font-semibold text-primary-700 hover:text-primary-900">Privacy Notice</a>.
+                        By submitting, you agree to the <a href="{{ route('terms') }}" target="_blank" rel="noopener" class="font-semibold text-primary-700 hover:text-primary-900">Terms and Conditions</a>.
                     </p>
 
                     {{-- Sticky submit bar: the total stays in view while scrolling --}}

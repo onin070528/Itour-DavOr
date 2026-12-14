@@ -87,6 +87,7 @@
             <p>
                 An official platform of the Provincial Government of Davao Oriental, Republic of the Philippines.
                 &middot; <a href="{{ route('privacy') }}" class="font-semibold text-sand-600 hover:text-primary-700">Privacy Notice</a>
+                &middot; <a href="{{ route('terms') }}" class="font-semibold text-sand-600 hover:text-primary-700">Terms and Conditions</a>
             </p>
         </div>
     </div>
