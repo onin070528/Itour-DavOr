@@ -13,6 +13,7 @@ namespace App\Models;
 
 use App\Models\Concerns\ChecksStoredFiles;
 use App\Services\ActivityService;
+use App\Services\ImageFileStore;
 use App\Services\ThingsToDoShowcase;
 use App\Support\PhotoCredit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -138,7 +139,14 @@ class Activity extends Model
      */
     public function imageUrl(): ?string
     {
-        return $this->hasImageFile() ? asset('storage/'.$this->act_image) : null;
+        if (! $this->hasImageFile()) {
+            return null;
+        }
+
+        // A photo on the off-container host is already a URL.
+        return ImageFileStore::isRemote($this->act_image)
+            ? $this->act_image
+            : asset('storage/'.$this->act_image);
     }
 
     /**

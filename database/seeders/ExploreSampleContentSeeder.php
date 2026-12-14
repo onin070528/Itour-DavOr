@@ -38,7 +38,7 @@ class ExploreSampleContentSeeder extends Seeder
     {
         $blnDemoAllowed = filter_var(env('ALLOW_DEMO_SEEDING', false), FILTER_VALIDATE_BOOLEAN);
 
-        if (app()->environment('production') && ! $blnDemoAllowed) {
+        if (app()->environment('production') && !$blnDemoAllowed) {
             throw new RuntimeException('ExploreSampleContentSeeder must not run in production unless ALLOW_DEMO_SEEDING=true.');
         }
 
@@ -64,9 +64,9 @@ class ExploreSampleContentSeeder extends Seeder
 
         foreach ($arrEvents as [$strSlug, $strTitle, $strMunicipality, $strVenue, $fltLat, $fltLng, $intStartDays, $intEndDays]) {
             $intMunicipalityId = Municipality::query()->where('mun_name', $strMunicipality)->value('mun_id');
-            $blnCanAdd = $intMunicipalityId !== null && ! TourismEvent::query()->where('evt_slug', $strSlug)->exists();
+            $blnCanAdd = $intMunicipalityId !== null && !TourismEvent::query()->where('evt_slug', $strSlug)->exists();
 
-            if (! $blnCanAdd) {
+            if (!$blnCanAdd) {
                 continue;
             }
 

@@ -21,7 +21,6 @@ use App\Support\OperationLogger;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -37,6 +36,7 @@ class EstablishmentImageUploader
     public function __construct(
         private readonly EstablishmentImageProcessor $objProcessor = new EstablishmentImageProcessor,
         private readonly EstablishmentImageReviewer $objReviewer = new EstablishmentImageReviewer,
+        private readonly ImageFileStore $objStore = new ImageFileStore,
     ) {}
 
     /**
@@ -121,7 +121,7 @@ class EstablishmentImageUploader
             // thrown before the transaction) rejected this batch — clean
             // up any files already written and surface the exact message.
             foreach ($arrPreparedImages as $arrPrepared) {
-                Storage::disk(self::DISK)->delete([$arrPrepared['path'], $arrPrepared['thumbnailPath']]);
+                $this->objStore->delete(self::DISK, [$arrPrepared['path'], $arrPrepared['thumbnailPath']]);
             }
 
             throw $objValidationException;
@@ -129,7 +129,7 @@ class EstablishmentImageUploader
             Log::error('Failed to save establishment image upload.', ['exception' => $objException, 'listing_id' => $objListing->lst_id]);
 
             foreach ($arrPreparedImages as $arrPrepared) {
-                Storage::disk(self::DISK)->delete([$arrPrepared['path'], $arrPrepared['thumbnailPath']]);
+                $this->objStore->delete(self::DISK, [$arrPrepared['path'], $arrPrepared['thumbnailPath']]);
             }
 
             throw ValidationException::withMessages([
@@ -177,7 +177,7 @@ class EstablishmentImageUploader
         try {
             $objNewImage = $this->_createReplacementRow($objUploader, $objOldImage, $objSourceRole, $strCredit, $arrPrepared);
         } catch (\Throwable $objException) {
-            Storage::disk(self::DISK)->delete([$arrPrepared['path'], $arrPrepared['thumbnailPath']]);
+            $this->objStore->delete(self::DISK, [$arrPrepared['path'], $arrPrepared['thumbnailPath']]);
 
             throw $objException;
         }
@@ -250,20 +250,21 @@ class EstablishmentImageUploader
         $strThumbnailPath = "establishment-images/{$objListing->lst_id}/{$strRandomName}_thumb.{$strExtension}";
 
         // Both files or neither: a failed thumbnail write removes the full copy.
-        try {
-            $blnIsFullStored = Storage::disk(self::DISK)->put($strPath, $strProcessedFull);
-            $blnIsThumbnailStored = $blnIsFullStored && Storage::disk(self::DISK)->put($strThumbnailPath, $strProcessedThumbnail);
+        // The store decides where they actually go (disk or photo host) and
+        // returns the reference to keep — see App\Services\ImageFileStore.
+        $strStoredPath = null;
+        $strStoredThumbnailPath = null;
 
-            if (! $blnIsThumbnailStored) {
-                throw new \RuntimeException('An establishment image file could not be stored.');
-            }
+        try {
+            $strStoredPath = $this->objStore->put(self::DISK, $strPath, $strProcessedFull);
+            $strStoredThumbnailPath = $this->objStore->put(self::DISK, $strThumbnailPath, $strProcessedThumbnail);
         } catch (\Throwable $objException) {
-            Storage::disk(self::DISK)->delete([$strPath, $strThumbnailPath]);
+            $this->objStore->delete(self::DISK, [$strStoredPath, $strStoredThumbnailPath]);
 
             throw $objException;
         }
 
-        return ['path' => $strPath, 'thumbnailPath' => $strThumbnailPath, 'hash' => $strHash];
+        return ['path' => $strStoredPath, 'thumbnailPath' => $strStoredThumbnailPath, 'hash' => $strHash];
     }
 
     /**

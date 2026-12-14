@@ -25,7 +25,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -68,7 +67,10 @@ class TourismEventService
     /** Every form action, as posted in the form's after_save field. */
     public const NEXT_STEPS = [self::NEXT_STEP_DRAFT, self::NEXT_STEP_SUBMIT, self::NEXT_STEP_PUBLISH];
 
-    public function __construct(private readonly EstablishmentImageProcessor $objProcessor) {}
+    public function __construct(
+        private readonly EstablishmentImageProcessor $objProcessor,
+        private readonly ImageFileStore $objStore = new ImageFileStore,
+    ) {}
 
     /**
      * One form request that saves the event, then runs the chosen workflow
@@ -435,9 +437,7 @@ class TourismEventService
         $strContents = $this->objProcessor->processFull($objImage, self::MAX_IMAGE_WIDTH);
         $strPath = TourismEvent::IMAGE_FOLDER.'/'.Str::random(40).'.'.$this->_extensionFor($objImage);
 
-        Storage::disk(self::DISK)->put($strPath, $strContents);
-
-        return $strPath;
+        return $this->objStore->put(self::DISK, $strPath, $strContents);
     }
 
     /**
@@ -446,17 +446,16 @@ class TourismEventService
      */
     public function deleteImage(string $strPath): void
     {
-        $blnIsEventImage = str_starts_with($strPath, TourismEvent::IMAGE_FOLDER.'/') && ! str_contains($strPath, '..');
+        // A photo on the off-container host carries no folder path to
+        // check; the store knows it cannot be deleted there and skips it.
+        $blnIsOwnPhoto = ImageFileStore::isRemote($strPath)
+            || (str_starts_with($strPath, TourismEvent::IMAGE_FOLDER.'/') && ! str_contains($strPath, '..'));
 
-        if (! $blnIsEventImage) {
+        if (! $blnIsOwnPhoto) {
             return;
         }
 
-        try {
-            Storage::disk(self::DISK)->delete($strPath);
-        } catch (Throwable $errDelete) {
-            report($errDelete);
-        }
+        $this->objStore->delete(self::DISK, $strPath);
     }
 
     /**

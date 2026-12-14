@@ -13,9 +13,9 @@ namespace App\Console\Commands;
 
 use App\Enums\ImageStatus;
 use App\Models\EstablishmentImage;
+use App\Services\ImageFileStore;
 use App\Support\OperationLogger;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Storage;
 
 class PurgeArchivedEstablishmentImages extends Command
 {
@@ -42,7 +42,10 @@ class PurgeArchivedEstablishmentImages extends Command
         foreach ($objImagesToPurge as $objImage) {
             $arrBefore = $objImage->getOriginal();
 
-            Storage::disk('local')->delete(array_filter([$objImage->img_path, $objImage->img_thumbnail_path]));
+            // The store deletes disk files; a photo on the off-container
+            // host cannot be deleted with an API key alone, so only its
+            // reference is cleared below and the application stops serving it.
+            app(ImageFileStore::class)->delete('local', [$objImage->img_path, $objImage->img_thumbnail_path]);
 
             $objImage->update([
                 'img_path' => null,

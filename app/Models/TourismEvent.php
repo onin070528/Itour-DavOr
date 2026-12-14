@@ -13,6 +13,7 @@ namespace App\Models;
 
 use App\Enums\UserRole;
 use App\Models\Concerns\ChecksStoredFiles;
+use App\Services\ImageFileStore;
 use App\Services\TourismEventService;
 use App\Support\PhotoCredit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -253,7 +254,14 @@ class TourismEvent extends Model
      */
     public function imageUrl(): ?string
     {
-        return $this->hasImageFile() ? asset('storage/'.$this->evt_image) : null;
+        if (! $this->hasImageFile()) {
+            return null;
+        }
+
+        // A photo on the off-container host is already a URL.
+        return ImageFileStore::isRemote($this->evt_image)
+            ? $this->evt_image
+            : asset('storage/'.$this->evt_image);
     }
 
     /**

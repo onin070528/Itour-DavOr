@@ -12,6 +12,7 @@
 
 namespace App\Models\Concerns;
 
+use App\Services\ImageFileStore;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -34,6 +35,13 @@ trait ChecksStoredFiles
     {
         if ($strPath === null || $strPath === '') {
             return false;
+        }
+
+        // A photo on the off-container host counts as present without a
+        // network call: checking it here would make every page that shows a
+        // photo wait on the host. See App\Services\ImageFileStore.
+        if (ImageFileStore::isRemote($strPath)) {
+            return true;
         }
 
         $strKey = $strDisk.'|'.$strPath;

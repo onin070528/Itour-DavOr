@@ -117,3 +117,18 @@ Three stored status values are defined in code but are not part of the current w
 Why it matters: a future reader may take these values for live states and build new logic on them.
 
 Suggested fix: none for now. Removing a value would need a data check on every environment and approval, because old rows may still hold it.
+
+## 14. Photos are hosted on ImgBB as a temporary measure (2026-12-14)
+
+The deployment's container disk is wiped on every redeploy, so establishment, event and activity photos written to it disappear. Until persistent object storage is chosen, a deployment can send uploaded photos to ImgBB instead: set `IMAGE_UPLOADS_TO_IMGBB=true` and `IMGBB_API_KEY` in the environment. Off by default, so local development keeps writing to the ordinary disks.
+
+Only the storage step changed. Validation, re-encoding, resizing, hashing, duplicate checks, the approval workflow and the operation log are untouched, and `App\Services\ImageFileStore` is the single place that decides between a disk and the host. The existing `varchar(255)` path columns (`img_path`, `img_thumbnail_path`, `evt_image`, `act_image`) hold either a disk path as before or an `https://` URL, so no table or data migration was needed and rows written earlier keep working.
+
+What is owed:
+
+- **Hosted photos cannot be deleted.** ImgBB's free API has no delete call an API key alone can make. Removing a photo, replacing one, and `images:purge-archived` all clear the reference and stop the application serving it, but the file stays on ImgBB.
+- **Establishment photos are proxied.** They must stay behind `App\Policies\ImagePolicy`, so `EstablishmentImageFileController` fetches the bytes from the host and streams them rather than linking to the public ImgBB URL. The bytes are cached for a day (`services.imgbb.cache_seconds`), so the host is called once per photo rather than once per page view; the first call still costs a second or two. Event and activity photos are public anyway and are linked directly.
+- **A missing hosted photo shows a broken image, not the placeholder.** `ChecksStoredFiles` treats a hosted reference as present without a network call, because checking it would make every page that shows a photo wait on the host.
+- **Third-party dependency.** The photos sit on an account iTOUR does not control, and an ImgBB URL is public to anyone holding it.
+
+Suggested fix: move to object storage (S3-compatible) and replace `ImageFileStore`'s host branch with a disk. Nothing else should need to change.
