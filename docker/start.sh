@@ -20,9 +20,12 @@ if [ "${RUN_SEEDERS:-false}" = "true" ]; then
     php artisan db:seed --force
 
     # Seeders that are not part of DatabaseSeeder; only for a demo deployment.
+    # ExploreSampleContentSeeder is deliberately NOT run here: its SAMPLE
+    # travel tips and events are placeholder cards for local testing only
+    # and must never appear on a deployed Explore page. Run it by hand when
+    # it is wanted, and clear it again with explore:remove-sample-content.
     if [ "${ALLOW_DEMO_SEEDING:-false}" = "true" ]; then
         php artisan db:seed --class=ActivitySeeder --force
-        php artisan db:seed --class=ExploreSampleContentSeeder --force
     fi
 fi
 

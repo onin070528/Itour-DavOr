@@ -24,13 +24,25 @@ use App\Models\Listing;
 class TourismCatalog
 {
     /**
-     * Slugs of the two RBAC demo/test fixtures that RbacDemoAccountSeeder
-     * creates (the Mati one is named "MVN Sands Beach Resort"). Not real
-     * establishments; see demoListingSlugs().
+     * Slugs of the demo/test fixture listings. The first two are the RBAC
+     * fixtures RbacDemoAccountSeeder creates (the Mati one is named "MVN
+     * Sands Beach Resort"); the rest are the reporting fixtures
+     * DemoMonthlyReportSeeder adds for the municipalities that have no
+     * listing of their own, so every LGU has something to report. None of
+     * them is a real establishment; see demoListingSlugs().
      *
      * @var array<int, string>
      */
-    public const DEMO_FIXTURE_SLUGS = ['itour-demo-establishment-mati', 'itour-demo-establishment-baganga'];
+    public const DEMO_FIXTURE_SLUGS = [
+        'itour-demo-establishment-mati',
+        'itour-demo-establishment-baganga',
+        'itour-demo-establishment-banaybanay',
+        'itour-demo-establishment-boston',
+        'itour-demo-establishment-caraga',
+        'itour-demo-establishment-lupon',
+        'itour-demo-establishment-manay',
+        'itour-demo-establishment-tarragona',
+    ];
 
     /**
      * The single list of demo listings, by slug: every establishment in

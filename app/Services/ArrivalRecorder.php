@@ -16,6 +16,8 @@ use App\Enums\ArrivalStatus;
 use App\Models\Arrival;
 use App\Models\Listing;
 use App\Models\User;
+use App\Rules\ContactNumber;
+use App\Support\ArrivalOrigins;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,13 +34,23 @@ use Illuminate\Validation\Validator;
  *  - residence.<category>.male|female|total (optional): DTA-1 place of
  *    residence by sex (see App\Enums\ArrivalResidence). A blank part is
  *    "not provided" (NULL), never zero.
+ *  - origins[] (optional, the Group Breakdown): specific origin rows —
+ *    bucket (residence group), name (province or country), male, female,
+ *    total, totalOnly. When sent, the residence groups are summed from
+ *    these rows (App\Support\ArrivalOrigins) instead of being read from
+ *    `residence`, and the rows are kept in arr_origin_details. Requests
+ *    without origins (an older page, or a check-in queued offline before
+ *    this change) are saved exactly as before.
  *
  * Age groups are not collected: an obsolete adults / children / seniors
  * key in an old request is ignored (it is not in getRules(), so
  * validated() drops it) and never stored.
  *
- * Known parts may be partial but can never add up to more than the
- * reported total; when they equal it the breakdown is complete. The old
+ * Known parts may be partial; when they equal the reported total the
+ * breakdown is complete. With the older `residence` grid they can never
+ * add up to more than the total. A Group Breakdown (`origins`) that does is
+ * saved as entered — never capped — and the form only warns: the row is
+ * then flagged by Arrival::hasCountDiscrepancy() as before. The old
  * flat Male/Female and Local/Foreign totals (arr_party_*), which monthly
  * reports aggregate, are derived here from the residence grid so both
  * stay consistent.
@@ -65,9 +77,13 @@ class ArrivalRecorder
         $blnHasLocalGuests = (int) $objRequest->input('local', 0) > 0;
         $blnHasForeignGuests = (int) $objRequest->input('foreign', 0) > 0;
 
+        $blnHasOrigins = $objRequest->has('origins');
+
         $arrRules = [
             'visitorName' => ['nullable', 'string', 'max:255'],
-            'visitorContact' => ['nullable', 'string', 'max:255'],
+            // A Philippine number (at most 11 digits) or, for a foreign tourist, + and at most 15 digits.
+            'visitorContact' => ['nullable', 'string', new ContactNumber(true)],
+            // No longer on either form; still accepted from an older page or a check-in queued offline.
             'remarks' => ['nullable', 'string', 'max:1000'],
             'visitType' => ['required', Rule::in(self::VISIT_TYPES)],
             'totalVisitors' => ['required', 'integer', 'min:1', $strCountRule],
@@ -85,7 +101,23 @@ class ArrivalRecorder
                 'max:100',
                 Rule::prohibitedIf($this->_residenceTotal($objRequest->input('residence'), ArrivalResidence::ForeignCountry) < 1),
             ],
+            // Group Breakdown rows; names and duplicates are checked in checkHeadcount().
+            'origins' => ['nullable', 'array', 'max:'.ArrivalOrigins::MAX_ROWS],
+            'origins.*' => ['array:bucket,name,male,female,total,totalOnly'],
+            'origins.*.bucket' => ['required', Rule::enum(ArrivalResidence::class)],
+            'origins.*.name' => ['nullable', 'string', 'max:100'],
+            'origins.*.male' => ['nullable', 'integer', 'min:0', $strCountRule],
+            'origins.*.female' => ['nullable', 'integer', 'min:0', $strCountRule],
+            'origins.*.total' => ['nullable', 'integer', 'min:0', $strCountRule],
+            'origins.*.totalOnly' => ['nullable', 'boolean'],
         ];
+
+        // The rows replace the old grid and names: never both in one request.
+        if ($blnHasOrigins) {
+            array_push($arrRules['residence'], 'prohibited');
+            array_push($arrRules['originProvince'], 'prohibited');
+            array_push($arrRules['foreignCountry'], 'prohibited');
+        }
 
         // Summary comment: every provided count is a whole number from 0 to MAX_COUNT.
         foreach (ArrivalResidence::cases() as $objCategory) {
@@ -116,10 +148,11 @@ class ArrivalRecorder
 
     /**
      * Counting rules, as an after-validation hook: a residence group's
-     * Male + Female can't exceed its own Total, and the residence breakdown
-     * can't add up to more than the reported total. A partial breakdown
-     * is fine — the rest is "not specified", never zero. Skipped when field
-     * validation already failed.
+     * Male + Female can't exceed its own Total, and an older `residence`
+     * grid can't add up to more than the reported total. A Group Breakdown
+     * (`origins`) larger than the total is accepted as entered: the forms
+     * show a warning only. A partial breakdown is fine — the rest is "not
+     * specified", never zero. Skipped when field validation already failed.
      */
     public function checkHeadcount(Validator $objValidator, Request $objRequest): void
     {
@@ -130,6 +163,17 @@ class ArrivalRecorder
         $intTotal = (int) $objRequest->input('totalVisitors');
         $arrResidence = (array) $objRequest->input('residence', []);
         $intResidenceSum = 0;
+        $blnHasOrigins = $objRequest->has('origins');
+
+        if ($blnHasOrigins) {
+            $arrOrigins = array_values((array) $objRequest->input('origins', []));
+
+            foreach (ArrivalOrigins::problems($arrOrigins) as $strField => $strMessage) {
+                $objValidator->errors()->add($strField, $strMessage);
+            } // end foreach origin problem
+
+            $arrResidence = ArrivalOrigins::residenceFromRows(ArrivalOrigins::normalize($arrOrigins));
+        }
 
         foreach (ArrivalResidence::cases() as $objCategory) {
             $arrPart = (array) ($arrResidence[$objCategory->value] ?? []);
@@ -143,7 +187,7 @@ class ArrivalRecorder
             $intResidenceSum += $this->_residenceTotal($arrResidence, $objCategory);
         } // end foreach residence category
 
-        if ($intResidenceSum > $intTotal) {
+        if (! $blnHasOrigins && $intResidenceSum > $intTotal) {
             $objValidator->errors()->add('residence', "The place-of-residence counts add up to {$intResidenceSum}, more than the reported total of {$intTotal}.");
         }
     }
@@ -192,6 +236,15 @@ class ArrivalRecorder
     {
         $arrColumns = ['arr_party_size' => (int) $arrData['totalVisitors']];
         $arrResidence = (array) ($arrData['residence'] ?? []);
+        $arrOriginRows = null;
+
+        // Group Breakdown: the residence groups are the sums of its rows.
+        if (array_key_exists('origins', $arrData)) {
+            $arrOriginRows = ArrivalOrigins::normalize(array_values((array) $arrData['origins']));
+            $arrResidence = ArrivalOrigins::residenceFromRows($arrOriginRows);
+            $arrData['originProvince'] = ArrivalOrigins::largestName($arrOriginRows, ArrivalResidence::OtherProvince);
+            $arrData['foreignCountry'] = ArrivalOrigins::largestName($arrOriginRows, ArrivalResidence::ForeignCountry);
+        }
         $intMale = null;
         $intFemale = null;
         $intPhilippines = null;
@@ -227,6 +280,7 @@ class ArrivalRecorder
         $arrColumns['arr_local_origin_scope'] = $strProvince !== '' ? ArrivalOriginScope::OutsideProvince : null;
         $arrColumns['arr_local_origin_place'] = $strProvince !== '' ? $strProvince : null;
         $arrColumns['arr_foreign_country'] = $strCountry !== '' ? $strCountry : null;
+        $arrColumns['arr_origin_details'] = $arrOriginRows !== null && $arrOriginRows !== [] ? $arrOriginRows : null;
 
         return $arrColumns;
     } // end headcountColumns

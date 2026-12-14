@@ -88,4 +88,32 @@ return [
         'secret_key' => env('TURNSTILE_SECRET_KEY'),
     ],
 
+    // Temporary off-container photo storage (App\Services\ImgbbImageHost).
+    // The deployment's container disk is wiped on every redeploy, so photos
+    // stored on it disappear; while that is the case, uploaded photos are
+    // sent to ImgBB and the database keeps the returned URL instead of a
+    // path. Off unless IMAGE_UPLOADS_TO_IMGBB=true AND a key is set, so
+    // local development keeps writing to the ordinary disks.
+    //
+    // Replace this with real object storage when one is chosen: only
+    // App\Services\ImageFileStore has to change.
+    'imgbb' => [
+        'enabled' => env('IMAGE_UPLOADS_TO_IMGBB', false),
+        'key' => env('IMGBB_API_KEY'),
+        'endpoint' => 'https://api.imgbb.com/1/upload',
+        'timeout_seconds' => 25,
+        // The image CDN can be slow to connect from some networks (measured
+        // at over 5 seconds), and a photo that fails to load is worse than
+        // one that takes a moment, so this is deliberately generous.
+        'connect_timeout_seconds' => 10,
+        // How long a photo fetched back from the host is cached, so the
+        // gated establishment-photo route does not call the host again on
+        // every page view. Photos are immutable (a replacement is a new
+        // upload with a new URL), so this can be long.
+        'cache_seconds' => 86400,
+        // Photos above this are streamed without being cached, so one large
+        // file cannot fill the cache store.
+        'max_cached_bytes' => 2097152,
+    ],
+
 ];

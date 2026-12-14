@@ -7,7 +7,7 @@ import { createOriHistory } from './ori_history';
 import { initExploreOriClearance } from './explore_ori_clearance';
 import { initWeatherChip } from './weather_chip';
 import { initAdvisoryBanner } from './advisory_banner';
-import { ensureMapbox } from './mapbox_loader';
+import { ensureMapbox, whenNearViewport } from './mapbox_loader';
 import { MAP_STYLES, MapStyleToggleControl } from './map_styles';
 import { initMunicipalityFares } from './municipality_fares';
 import { initProvinceMapFares } from './province_map_fares';
@@ -23,7 +23,11 @@ import { initEventDetailsModal } from './event_details_modal';
 // page. Does nothing under the Vite dev server. onNeedReload is deliberately empty: without it, a worker taking
 // over (a rollback, for example) would reload a page someone is typing in.
 // onRegisteredSW starts the offline directory copy (offline_snapshot.js).
-registerSW({ immediate: true, onNeedReload: () => {}, onRegisteredSW: () => startOfflineSnapshot() });
+// immediate: false registers only after the page has finished loading, so the
+// worker's files and the directory copy never compete with the page itself on
+// a slow phone connection. An installed worker still serves the offline
+// check-in pages from the start of every visit.
+registerSW({ immediate: false, onNeedReload: () => {}, onRegisteredSW: () => startOfflineSnapshot() });
 
 document.addEventListener('DOMContentLoaded', () => {
     initConnectionStatus();
@@ -820,7 +824,7 @@ async function initExploreMap() {
  * shows the "Map can't be displayed" message when Mapbox is unavailable or
  * fails. The address and any nearby list always work without it.
  */
-async function initListingDetailMap() {
+function initListingDetailMap() {
     const mapContainer = document.getElementById('listing-map');
     const dataEl = document.getElementById('listing-map-data');
 
@@ -828,6 +832,13 @@ async function initListingDetailMap() {
         return;
     }
 
+    // The map is in the Location section, below the first screen: Mapbox is
+    // loaded only when the visitor scrolls near it.
+    whenNearViewport(mapContainer, () => renderListingDetailMap(mapContainer, dataEl));
+}
+
+/** Builds the listing detail map once initListingDetailMap() has let it start. */
+async function renderListingDetailMap(mapContainer, dataEl) {
     const { reference, places } = JSON.parse(dataEl.textContent);
     const mapboxToken = mapContainer.dataset.mapboxToken;
     // The server says what this listing is; older cached pages fall back to the previous wording.
@@ -928,7 +939,7 @@ function initExploreNearMe() {
  * event has coordinates; shows the "Map can't be displayed" message when
  * Mapbox is unavailable or fails. Mapbox order is [lng, lat].
  */
-async function initEventMap() {
+function initEventMap() {
     const mapContainer = document.getElementById('event-map');
     const dataEl = document.getElementById('event-map-data');
 
@@ -936,7 +947,8 @@ async function initEventMap() {
         return;
     }
 
-    await renderVenueMap(mapContainer, JSON.parse(dataEl.textContent), '[event-map]');
+    // Loads Mapbox only when the map is on or near the screen (at once when it already is).
+    whenNearViewport(mapContainer, () => renderVenueMap(mapContainer, JSON.parse(dataEl.textContent), '[event-map]'));
 }
 
 /**

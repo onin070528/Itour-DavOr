@@ -21,6 +21,7 @@ import { initScopeMap } from './scope_map';
 import { initSubmitOnce, markSubmitted } from './submit_once';
 import { fetchWithTimeout } from './fetch_timeout';
 import { initEventFormPreview, initMapSectionToggles, initPreviewPanels, initTravelTipPreview } from './form_preview_panel';
+import { initHotlineNumbers } from './hotline_numbers';
 
 document.addEventListener('DOMContentLoaded', () => {
     initSidebarSubmenus();
@@ -53,6 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initMapSectionToggles();
     initEventFormPreview();
     initTravelTipPreview();
+    initHotlineNumbers();
 });
 
 /**

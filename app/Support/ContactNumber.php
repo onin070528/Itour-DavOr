@@ -3,7 +3,7 @@
 /**
  * iTOUR — Davao Oriental Tourism Information System
  *
- * Purpose: Normalizes and formats hotline and establishment contact numbers (up to 11 digits).
+ * Purpose: Normalizes and formats hotline, establishment and arrival contact numbers (up to 11 digits; the arrival forms also accept an international number, + and up to 15 digits).
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
@@ -24,10 +24,42 @@ class ContactNumber
 {
     public const MAX_DIGITS = 11;
 
+    /** Most digits of an international number (ITU-T E.164), used only where allowed. */
+    public const MAX_INTERNATIONAL_DIGITS = 15;
+
     /**
      * Characters a contact number may contain before formatting.
      */
     public const ALLOWED_PATTERN = '/^[0-9\s()\-]*$/';
+
+    /**
+     * An international number: a leading + then the same characters.
+     */
+    public const INTERNATIONAL_PATTERN = '/^\+[0-9\s()\-]*$/';
+
+    /**
+     * Whether the value is written as an international number (starts with +).
+     */
+    public static function isInternational(mixed $mixValue): bool
+    {
+        return is_string($mixValue) && str_starts_with(trim($mixValue), '+');
+    } // end isInternational
+
+    /**
+     * Like normalize(), but an international number (+ and digits) is
+     * stored as "+" followed by its digits. Used by the arrival forms, where
+     * foreign tourists give their own country's number.
+     */
+    public static function normalizeAllowingInternational(mixed $mixValue): mixed
+    {
+        if (! self::isInternational($mixValue)) {
+            return self::normalize($mixValue);
+        }
+
+        $strValue = trim((string) $mixValue);
+
+        return preg_match(self::INTERNATIONAL_PATTERN, $strValue) ? '+'.self::digits($strValue) : $mixValue;
+    } // end normalizeAllowingInternational
 
     public static function digits(?string $strValue): string
     {

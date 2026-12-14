@@ -30,6 +30,11 @@
         if ($value === null || $value === '') {
             return 'Not specified';
         }
+        // Group Breakdown origins (arr_origin_details), stored as JSON: "Cebu 2, Japan 1".
+        $origins = is_string($value) && str_starts_with($value, '[') ? json_decode($value, true) : $value;
+        if (is_array($origins) && array_is_list($origins) && isset($origins[0]['bucket'])) {
+            return collect($origins)->map(fn ($origin) => ($origin['name'] ?? \App\Enums\ArrivalResidence::tryFrom((string) $origin['bucket'])?->label()).' '.($origin['total'] ?? '?'))->implode(', ');
+        }
         if (is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}/', $value) === 1) {
             return \Illuminate\Support\Carbon::parse($value)->format('M j, Y');
         }
@@ -169,7 +174,9 @@
                 </p>
                 <p class="mt-1 text-xs text-sand-600">Male {{ $countText($record->arr_party_male) }}, Female {{ $countText($record->arr_party_female) }}; {{ $breakdown['sexUnspecified'] }} not specified by sex.</p>
             @endif
-            @if ($record->arr_local_origin_place || $record->arr_foreign_country)
+            {{-- Group Breakdown origins (newer records); older ones show the single names below. --}}
+            <x-dashboard.arrival-origins :arrival="$record" :municipality-name="$establishmentMunicipality" />
+            @if ($record->arr_origin_details === null && ($record->arr_local_origin_place || $record->arr_foreign_country))
                 <p class="mt-2 text-xs text-sand-600">
                     @if ($record->arr_local_origin_place)
                         Home {{ $record->arr_local_origin_scope === \App\Enums\ArrivalOriginScope::WithinProvince ? 'municipality' : 'province' }}: {{ $record->arr_local_origin_place }}.

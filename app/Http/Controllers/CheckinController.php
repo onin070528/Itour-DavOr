@@ -62,8 +62,6 @@ class CheckinController extends Controller
 
         return view('lgu.establishmentQR', [
             'establishmentName' => $objListing->lst_name,
-            'provinces' => config('ph_provinces'),
-            'countries' => config('countries'),
             'municipalityName' => $objListing->municipalityRecord?->mun_name ?? $objListing->lst_municipality,
             'residenceCategories' => ArrivalResidence::cases(),
             'checkinAction' => route('checkin.store', $establishment),

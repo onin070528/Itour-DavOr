@@ -100,6 +100,7 @@
                         <th class="px-4 py-3">Date</th>
                         <th class="px-4 py-3">Visit Type</th>
                         <th class="px-4 py-3">Party Size</th>
+                        <th class="px-4 py-3">Origins</th>
                         <th class="px-4 py-3">Logged Via</th>
                     </tr>
                 </thead>
@@ -109,6 +110,7 @@
                             <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_date->format('M j, Y') }}</td>
                             <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_visit_type ?? '—' }}</td>
                             <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_party_size }}</td>
+                            <td class="px-4 py-3 text-sand-700"><x-dashboard.arrival-origins :arrival="$arrival" compact /></td>
                             <td class="px-4 py-3 text-sand-700">{{ $arrival->arr_source?->label() ?? '—' }}</td>
                         </tr>
                     @endforeach

@@ -167,16 +167,24 @@ test('LGU "Save and resubmit" saves the corrections of a returned event and send
     Notification::assertSentTo($objPto, TourismEventSubmittedForReview::class);
 });
 
-test('PTO "Save and publish" on an event sent for review publishes it and notifies that municipality LGU', function () {
+test('an event sent for review is not published from the edit form: the save is kept, and Publish on the event page publishes it and notifies that municipality LGU', function () {
     Notification::fake();
     $objLgu = formActionsLgu();
     $objOtherLgu = formActionsLgu('Cateel');
     $objPto = formActionsPto();
     $objEvent = formActionsEvent(TourismEvent::STATUS_FOR_PTO_REVIEW, $objLgu);
 
-    test()->actingAs($objPto)->put(route('pto.events.update', $objEvent), formActionsPayload('publish', ['mun_id' => $objEvent->mun_id]))
-        ->assertRedirect(route('pto.events.show', $objEvent));
+    // A forged "Save and publish" on the form saves the edit but does not publish.
+    test()->actingAs($objPto)->put(route('pto.events.update', $objEvent), formActionsPayload('publish', ['evt_title' => 'Reviewed Title', 'mun_id' => $objEvent->mun_id]))
+        ->assertRedirect(route('pto.events.show', $objEvent))
+        ->assertSessionHas('toast_tone', 'danger');
+    expect($objEvent->refresh()->evt_status)->toBe(TourismEvent::STATUS_FOR_PTO_REVIEW)
+        ->and($objEvent->evt_title)->toBe('Reviewed Title');
+    expect(session('toast'))->toContain('Publishing this event is a separate step');
+    Notification::assertNothingSent();
 
+    // Publishing stays its own action on the event page.
+    test()->actingAs($objPto)->patch(route('pto.events.publish', $objEvent))->assertRedirect();
     expect($objEvent->refresh()->evt_status)->toBe(TourismEvent::STATUS_PUBLISHED);
     Notification::assertSentTo($objLgu, TourismEventPublished::class);
     Notification::assertNotSentTo($objOtherLgu, TourismEventPublished::class);
@@ -263,7 +271,8 @@ test('each role and status shows only its valid save buttons, with exactly one p
         ->get($objEvent ? route($strRoute, $objEvent) : route($strRoute))
         ->assertOk()
         ->getContent();
-    $fnPrimaryCount = fn (string $strHtml) => preg_match_all('/<button[^>]*name="after_save"[^>]*class="[^"]*btn-primary/', $strHtml) / 2;
+    // The save buttons are rendered once, at the end of the form.
+    $fnPrimaryCount = fn (string $strHtml) => preg_match_all('/<button[^>]*name="after_save"[^>]*class="[^"]*btn-primary/', $strHtml);
 
     $strPtoNew = $fnPage($objPto, 'pto.events.create');
     expect($strPtoNew)->toContain('Save and publish')->toContain('Save as draft')->not->toContain('Save and submit for review')
@@ -277,7 +286,8 @@ test('each role and status shows only its valid save buttons, with exactly one p
     expect($strLguReturned)->toContain('Save and resubmit')->toContain('Save as draft')->toContain('Please add the venue.')->not->toContain('Save and publish');
 
     $strPtoReview = $fnPage($objPto, 'pto.events.edit', formActionsEvent(TourismEvent::STATUS_FOR_PTO_REVIEW, $objLgu));
-    expect($strPtoReview)->toContain('Save and publish')->toContain('Save changes');
+    expect($strPtoReview)->toContain('Save changes')->not->toContain('Save and publish')
+        ->and($fnPrimaryCount($strPtoReview))->toEqual(1);
 
     $strPtoPublished = $fnPage($objPto, 'pto.events.edit', formActionsEvent(TourismEvent::STATUS_PUBLISHED, $objPto));
     expect($strPtoPublished)->toContain('Save changes')->not->toContain('Save and publish')

@@ -40,5 +40,10 @@
              tests that need it enable it with a fake key and Http::fake(). -->
         <env name="CHATBOT_AI_ENABLED" value="false"/>
         <env name="GEMINI_CHATBOT_API_KEY" value=""/>
+        <!-- Photos are written to the fake disks in tests, never to the real
+             photo host, whatever the local .env says; the tests that cover
+             the host switch it on themselves with a fake key and Http::fake(). -->
+        <env name="IMAGE_UPLOADS_TO_IMGBB" value="false"/>
+        <env name="IMGBB_API_KEY" value=""/>
     </php>
 </phpunit>

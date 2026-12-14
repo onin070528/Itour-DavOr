@@ -12,6 +12,9 @@
 namespace App\Models;
 
 use App\Enums\UserRole;
+use App\Models\Concerns\ChecksStoredFiles;
+use App\Services\ImageFileStore;
+use App\Services\TourismEventService;
 use App\Support\PhotoCredit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
@@ -29,6 +32,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['evt_title', 'evt_description', 'evt_venue', 'evt_lat', 'evt_lng', 'evt_start_date', 'evt_end_date', 'evt_contact_info', 'evt_photo_status', 'evt_photo_credit', 'evt_photo_credit_short', 'evt_photo_source_url', 'evt_image_focus_x', 'evt_image_focus_y'])]
 class TourismEvent extends Model
 {
+    use ChecksStoredFiles;
+
     public const CREATED_AT = 'evt_created_at';
 
     public const UPDATED_AT = 'evt_updated_at';
@@ -243,9 +248,29 @@ class TourismEvent extends Model
         ];
     }
 
+    /**
+     * The photo's public URL, or null when there is no photo or its file is
+     * missing from storage (pages then show their placeholder).
+     */
     public function imageUrl(): ?string
     {
-        return $this->evt_image !== null ? asset('storage/'.$this->evt_image) : null;
+        if (! $this->hasImageFile()) {
+            return null;
+        }
+
+        // A photo on the off-container host is already a URL.
+        return ImageFileStore::isRemote($this->evt_image)
+            ? $this->evt_image
+            : asset('storage/'.$this->evt_image);
+    }
+
+    /**
+     * Whether the saved photo's file is still in storage. False when there
+     * is no photo; evt_image is never cleared because a file is missing.
+     */
+    public function hasImageFile(): bool
+    {
+        return $this->storedFileExists(TourismEventService::DISK, $this->evt_image);
     }
 
     /**

@@ -26,6 +26,9 @@ const MAX_BYTES = 1048576;
 const REFRESH_AFTER_MS = 15 * 60 * 1000;
 const TIMEOUT_MS = 15000;
 
+/** Longest wait for an idle moment before the first refresh starts anyway. */
+const IDLE_TIMEOUT_MS = 5000;
+
 let strSnapshotUrl = null;
 let isStarted = false;
 
@@ -52,8 +55,22 @@ export function initOfflineSnapshot() {
  */
 export function startOfflineSnapshot() {
     strSnapshotUrl = document.body?.dataset.offlineSnapshotUrl ?? null;
-    isStarted = true;
-    synchronize();
+    runWhenIdle(() => {
+        isStarted = true;
+        synchronize();
+    });
+}
+
+/**
+ * Runs fnTask when the browser is next idle (at most IDLE_TIMEOUT_MS later),
+ * so the directory download waits until the page's own work is done.
+ */
+function runWhenIdle(fnTask) {
+    if ('requestIdleCallback' in window) {
+        window.requestIdleCallback(fnTask, { timeout: IDLE_TIMEOUT_MS });
+    } else {
+        setTimeout(fnTask, 1);
+    }
 }
 
 /** One tab at a time, so a slow older response cannot undo a newer one. */

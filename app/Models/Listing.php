@@ -447,7 +447,9 @@ class Listing extends Model
     {
         $objCover = $this->publishedGalleryImages()->firstWhere('img_is_cover', true);
 
-        if ($objCover !== null) {
+        // Summary comment: a cover whose file is missing is skipped, so the
+        // page falls back to the original image or the placeholder.
+        if ($objCover !== null && $objCover->hasStoredFile('full')) {
             return route('establishmentImages.file', [$objCover, 'full']);
         }
 
@@ -462,8 +464,9 @@ class Listing extends Model
     public function publicCoverThumbnailUrl(): ?string
     {
         $objCover = $this->publishedGalleryImages()->firstWhere('img_is_cover', true);
+        $blnHasFiles = $objCover !== null && $objCover->hasStoredFile('full') && $objCover->hasStoredFile('thumbnail');
 
-        return $objCover !== null ? route('establishmentImages.file', [$objCover, 'thumbnail']) : null;
+        return $blnHasFiles ? route('establishmentImages.file', [$objCover, 'thumbnail']) : null;
     }
 
     public function arrivals(): HasMany

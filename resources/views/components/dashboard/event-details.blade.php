@@ -55,9 +55,14 @@
 
     <section class="dashboard-panel">
         <h2 class="dashboard-panel-title">Photo</h2>
-        @if ($event->evt_image)
+        @if ($event->hasImageFile())
             {{-- The whole photo (a portrait poster is not cropped). --}}
             <img src="{{ $event->imageUrl() }}" alt="Photo of {{ $event->evt_title }}" class="mt-3 max-h-96 w-auto max-w-full rounded-sm border border-sand-200 bg-sand-50 object-contain">
+        @elseif ($event->evt_image)
+            <p class="mt-2 flex items-start gap-1.5 rounded-sm border border-warning/40 bg-warning-bg px-3 py-2 text-xs font-medium text-warning-strong" role="status">
+                <i class="ti ti-photo-off mt-0.5" aria-hidden="true"></i>
+                <span>The saved photo file can no longer be found in storage, so public pages show the placeholder. Upload the photo again from Edit, or remove it there.</span>
+            </p>
         @else
             <p class="mt-2 text-sm text-sand-500">No photo yet. The public page shows a placeholder.</p>
         @endif

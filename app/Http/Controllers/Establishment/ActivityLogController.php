@@ -24,7 +24,8 @@ class ActivityLogController extends EstablishmentController
     {
         abort_unless($objRequest->user()->can('viewAny', SecurityLog::class), 403);
         $objRequest->validate(['tab' => ['nullable', Rule::in(['security', 'operation'])]]);
-        $strTab = $objRequest->query('tab', 'security');
+        // Record changes come first; "My Login History" stays one tab away.
+        $strTab = $objRequest->query('tab', 'operation');
         $arrFilters = AuditLogQuery::validatedFilters($objRequest);
         $objUser = $objRequest->user();
 

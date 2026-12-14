@@ -45,6 +45,33 @@ class SecurityLog extends Model
         'role_changed', 'access_denied',
     ];
 
+    /**
+     * Routine sign-in events: hidden from the PTO's Audit Logs unless the
+     * "Include routine sign-ins" toggle is on, and never shown to an LGU.
+     */
+    public const ROUTINE_EVENT_TYPES = ['login_success', 'logout', 'otp_sent', 'otp_verified'];
+
+    /**
+     * The event types each role's Audit Logs page shows, keyed by the
+     * UserRole value — the single source of truth for the table, the
+     * summary cards, the event filter, and the CSV export.
+     * PTO: security and account events (routine sign-ins only on request).
+     * LGU: access denials and the establishment accounts it manages.
+     * Establishment: every event of its own account ("My Login History").
+     */
+    public const EVENT_TYPES_FOR_ROLE = [
+        'pto_administrator' => [
+            'login_failed', 'password_changed', 'password_reset_requested', 'password_reset_completed',
+            'otp_failed', 'account_created', 'account_approved', 'account_suspended', 'account_reactivated',
+            'role_changed', 'access_denied',
+        ],
+        'lgu' => [
+            'access_denied', 'account_created', 'account_approved', 'account_suspended', 'account_reactivated',
+            'role_changed',
+        ],
+        'establishment' => self::EVENT_TYPES,
+    ];
+
     protected function casts(): array
     {
         return [
@@ -119,5 +146,33 @@ class SecurityLog extends Model
             UserRole::Establishment => $objQuery->where('usr_id', $objViewer->usr_id),
             default => $objQuery->whereRaw('1 = 0'),
         };
+    }
+
+    /**
+     * The event types the viewer's role is shown (EVENT_TYPES_FOR_ROLE), in
+     * EVENT_TYPES order. Routine sign-ins are added only for the PTO and
+     * only when asked; any other role ignores $blnIncludeRoutine.
+     *
+     * @return list<string>
+     */
+    public static function eventTypesFor(User $objViewer, bool $blnIncludeRoutine = false): array
+    {
+        $arrAllowed = self::EVENT_TYPES_FOR_ROLE[$objViewer->usr_role?->value] ?? [];
+        $blnAddRoutine = $blnIncludeRoutine && $objViewer->usr_role === UserRole::PtoAdministrator;
+
+        if ($blnAddRoutine) {
+            $arrAllowed = [...$arrAllowed, ...self::ROUTINE_EVENT_TYPES];
+        }
+
+        return array_values(array_intersect(self::EVENT_TYPES, $arrAllowed));
+    }
+
+    /**
+     * Only the event types relevant to the viewer's role. Used together with
+     * scopeVisibleTo(), which decides whose rows; this decides which kinds.
+     */
+    public function scopeRelevantTo(Builder $objQuery, User $objViewer, bool $blnIncludeRoutine = false): Builder
+    {
+        return $objQuery->whereIn('sec_event_type', self::eventTypesFor($objViewer, $blnIncludeRoutine));
     }
 }

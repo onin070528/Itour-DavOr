@@ -25,6 +25,7 @@ Related documents: `docs/pwa_offline.md` (service worker and Nginx rules), `docs
 | `TRANSLATION_PROVIDER` and its key | `openai` or `gemini` with its own key | Feedback translation (Objective 4). Without a key, non-English feedback is marked failed and can be retried later. |
 | `CHATBOT_AI_ENABLED` | `false`, unless the blocker in `docs/ori_chatbot_ai.md` is resolved | The Gemini terms do not allow use on a site likely to be used by people under 18. |
 | `SEED_DEMO_PASSWORD` | Not set | Demo accounts are for local and staging use only (`docs/DEV_ACCOUNTS.md`). |
+| `IMAGE_UPLOADS_TO_IMGBB` / `IMGBB_API_KEY` | `true` and a key **only while the server has no persistent disk** | A container disk that is wiped on redeploy loses every uploaded photo. With both set, photos go to ImgBB instead and the database keeps the returned URL. Temporary — see item 14 of `docs/technical-debt.md`. Leave `false` on a server with real storage. |
 
 ## 2. Confirm debug mode is off on the live server
 

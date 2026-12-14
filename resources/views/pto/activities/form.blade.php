@@ -73,7 +73,12 @@
 
         <section class="flex flex-col gap-4 rounded-md border border-sand-200 bg-sand-0 p-5 shadow-sm">
             <h2 class="text-base font-bold text-sand-900">Photo</h2>
-            @if ($activity->act_image)
+            @if ($activity->act_image && ! $activity->hasImageFile())
+                <p class="mt-2 flex items-start gap-1.5 rounded-sm border border-warning/40 bg-warning-bg px-3 py-2 text-xs font-medium text-warning-strong" role="status">
+                    <i class="ti ti-photo-off mt-0.5" aria-hidden="true"></i>
+                    <span>The saved photo file can no longer be found in storage, so public pages show the placeholder. Upload the photo again.</span>
+                </p>
+            @elseif ($activity->act_image)
                 <img src="{{ $activity->imageUrl() }}" alt="Current photo of {{ $activity->act_name }}" width="320" height="213" class="h-40 w-60 rounded-sm border border-sand-200 object-cover">
             @endif
             <div>

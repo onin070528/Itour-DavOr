@@ -26,7 +26,8 @@ class DatabaseSeeder extends Seeder
      *    and the curated destinations of ListingSeeder.
      *  - Demo data (refused in production by Concerns\RefusesProduction):
      *    UserSeeder, ListingSeeder's establishments, ArrivalSeeder,
-     *    MunicipalReportSeeder, RbacDemoAccountSeeder.
+     *    MunicipalReportSeeder, RbacDemoAccountSeeder,
+     *    DemoMonthlyReportSeeder, FeedbackSeeder.
      * The demo seeders and ListingSeeder are create-only, so running this
      * again never overwrites listings, accounts, arrivals, or reports edited
      * after seeding. The structural seeders keep reference data (municipality
@@ -49,13 +50,16 @@ class DatabaseSeeder extends Seeder
             ListingSeeder::class,
             $blnIsFirstCategorySetup ? CategorySeeder::class : null,
             ArrivalSeeder::class,
-            MunicipalReportSeeder::class,
             HistoricalArrivalSeeder::class,
             RbacScopeBackfillSeeder::class,
             RbacDemoAccountSeeder::class,
             DemoMonthlyReportSeeder::class,
+            // After DemoMonthlyReportSeeder: it consolidates the
+            // establishment reports that seeder creates.
+            MunicipalReportSeeder::class,
             SentimentLexiconSeeder::class,
             FeedbackIssueLexiconSeeder::class,
+            FeedbackSeeder::class,
         ])));
 
         if (! $blnIsFirstCategorySetup) {

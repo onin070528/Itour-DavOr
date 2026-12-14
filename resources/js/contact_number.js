@@ -9,6 +9,9 @@
 
 export const MAX_DIGITS = 11;
 
+/** Most digits of an international number (+ in front), as App\Support\ContactNumber. */
+export const MAX_INTERNATIONAL_DIGITS = 15;
+
 // Only these characters are treated as a contact number; anything else (an
 // older free-text value) is left as it is for the server to reject.
 const ALLOWED = /^[0-9\s()-]*$/;
@@ -37,6 +40,21 @@ export function formatContactNumber(strDigits) {
     if (strDigits.length <= 5) return strDigits;
 
     return group(strDigits, strDigits.length === 8 ? [4, 4] : [3, 4]);
+}
+
+/**
+ * A contact number as typed into an Alpine-bound field (the arrival forms):
+ * a Philippine number keeps at most 11 digits, grouped as above; with
+ * blnAllowInternational, a number starting with + keeps "+" and at most 15
+ * digits. Any other character is dropped.
+ */
+export function formatContactValue(strValue, blnAllowInternational = false) {
+    const strText = String(strValue ?? '');
+    if (blnAllowInternational && strText.trimStart().startsWith('+')) {
+        return `+${strText.replace(/\D/g, '').slice(0, MAX_INTERNATIONAL_DIGITS)}`;
+    }
+
+    return formatContactNumber(strText.replace(/\D/g, '').slice(0, MAX_DIGITS));
 }
 
 const countDigits = (strValue) => (strValue.match(/\d/g) || []).length;

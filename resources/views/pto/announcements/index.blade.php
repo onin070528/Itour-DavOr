@@ -6,11 +6,36 @@
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
 @php
+    use App\Models\Announcement;
+
     $typeTone = fn ($type) => match ($type) {
         'Promotion' => 'success',
         'Advisory' => 'danger',
         'Event' => 'info',
         default => 'neutral',
+    };
+
+    // Summary comment: the public status, by the same rules the public pages
+    // use (Announcement::visibilityStatus() and landingList()).
+    $statusBadge = fn (string $status) => match ($status) {
+        Announcement::VISIBILITY_LIVE => ['label' => 'Live', 'tone' => 'success'],
+        Announcement::VISIBILITY_SCHEDULED => ['label' => 'Scheduled', 'tone' => 'info'],
+        Announcement::VISIBILITY_EXPIRED => ['label' => 'Expired', 'tone' => 'warning'],
+        default => ['label' => 'Draft', 'tone' => 'neutral'],
+    };
+    $statusLine = function (Announcement $announcement, string $status) use ($landingIds) {
+        $strPlace = $announcement->isAdvisory() ? 'the site banner' : 'the landing page';
+
+        return match ($status) {
+            Announcement::VISIBILITY_LIVE => match (true) {
+                $announcement->isAdvisory() => ['text' => 'Showing now in the site banner on every public page (not in the landing page list).', 'warn' => false],
+                in_array($announcement->ann_id, $landingIds, true) => ['text' => 'Showing now on the landing page.', 'warn' => false],
+                default => ['text' => 'Published but not showing: the landing page lists only the '.Announcement::LANDING_LIMIT.' newest live items.', 'warn' => true],
+            },
+            Announcement::VISIBILITY_SCHEDULED => ['text' => 'Published. Appears in '.$strPlace.' from '.$announcement->ann_start_date->format('M j, Y g:i A').'.', 'warn' => false],
+            Announcement::VISIBILITY_EXPIRED => ['text' => 'Published but no longer showing: it ended '.$announcement->lastDay()->format('M j, Y').'.', 'warn' => true],
+            default => ['text' => 'Not public. Publish it to show it in '.$strPlace.'.', 'warn' => false],
+        };
     };
 @endphp
 
@@ -29,7 +54,12 @@
 
     <div class="mt-6 flex flex-col gap-3">
         @forelse ($announcements as $announcement)
-            <div class="rounded-md border border-sand-200 bg-sand-0 p-4">
+            @php
+                $status = $announcement->visibilityStatus();
+                $badge = $statusBadge($status);
+                $line = $statusLine($announcement, $status);
+            @endphp
+            <div class="rounded-md border border-sand-200 bg-sand-0 p-4" data-announcement-status="{{ $status }}">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
                         <div class="flex items-center gap-2">
@@ -40,7 +70,7 @@
                                     <x-dashboard.status-badge tone="warning">Affects water activities</x-dashboard.status-badge>
                                 @endif
                             @endif
-                            <x-dashboard.status-badge :tone="$announcement->ann_is_published ? 'success' : 'neutral'">{{ $announcement->ann_is_published ? 'Published' : 'Draft' }}</x-dashboard.status-badge>
+                            <x-dashboard.status-badge :tone="$badge['tone']">{{ $badge['label'] }}</x-dashboard.status-badge>
                         </div>
                         <p class="mt-1.5 font-display text-sm font-bold text-sand-900">{{ $announcement->ann_title }}</p>
                         <p class="mt-1 line-clamp-2 text-sm text-sand-600">{{ $announcement->ann_body }}</p>
@@ -48,6 +78,7 @@
                             <p class="mt-1 text-xs text-sand-700">Banner: {{ $announcement->ann_short_text }}</p>
                         @endif
                         <p class="mt-1.5 text-xs text-sand-500">{{ $announcement->windowLabel() }}</p>
+                        <p @class(['mt-1 text-xs', 'font-semibold text-warning-strong' => $line['warn'], 'text-sand-600' => ! $line['warn']])>{{ $line['text'] }}</p>
                     </div>
                     <div class="flex shrink-0 items-center gap-2">
                         <button

@@ -1,101 +1,194 @@
 {{--
     iTOUR — Davao Oriental Tourism Information System
 
-    Purpose: The optional place-of-residence breakdown shared by the two
-    arrival forms — the establishment's Record Arrival / Edit form and the
-    public QR Check-in form: the "Optional details" note, then the
-    collapsible "Where the visitors live, by sex" section (Male / Female /
-    Total per DOT DTA-1 residence group; a group's Total is counted from
-    Male + Female when left blank; a blank box is "not specified", never
-    zero), Home Province / Country of Residence, and their datalists. Bound
-    to the Alpine arrivalForm() component (resources/js/establishment.js).
+    Purpose: The "Group Breakdown (Helps Local Tourism)" section shared by
+    the two arrival forms — the establishment's Record Arrival / Edit form
+    and the public QR Check-in form. The visitor picks where the group is
+    from (the four DOT DTA-1 residence groups; Other Province and Foreign
+    Country open a searchable province / country list), then gives Male and
+    Female per origin (the row total is automatic) or, when the split is
+    unknown, a total only. A live line shows how many visitors are assigned;
+    the rest, and any unknown genders, are recorded as Not Specified.
+    Nothing here is required. Bound to the Alpine arrivalForm() component
+    (resources/js/establishment.js, maths in resources/js/group_breakdown.js).
     Needs $residenceCategories (App\Enums\ArrivalResidence cases) and
-    $municipalityName. $hideOptionalNote (Record Arrival) leaves out the note.
+    $municipalityName; the form config carries residenceLabels and
+    originOptions.
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-{{-- Optional details: collapsible; a blank box is "not specified", never zero. --}}
-@unless ($hideOptionalNote ?? false)
-    <div class="rounded-md border border-dashed border-sand-300 bg-sand-50 px-4 py-3 text-xs text-sand-700">
-        <p class="font-semibold text-sand-900">Optional details</p>
-        <p class="mt-0.5">Add these only if you know them. Leave a box blank when you don't know — a blank box is recorded as <span class="font-semibold">not specified</span>, never as zero. Type 0 only when you know there were none.</p>
-    </div>
-@endunless
-
-{{-- Place of residence by sex (optional; the DOT tourist arrival report's columns) --}}
+@php
+    $bucketHints = [
+        'this_mun' => 'Visitors who live here',
+        'other_mun' => 'Another town in the province',
+        'other_prov' => 'Choose the province',
+        'foreign' => 'Choose the country',
+    ];
+@endphp
 <section class="rounded-md border border-sand-200 bg-sand-0 shadow-sm" aria-labelledby="residence-heading">
     <h2 id="residence-heading" class="font-display text-sm font-bold text-sand-900">
         <button type="button" @click="toggleSection('residence')" :aria-expanded="isOpen('residence').toString()" aria-controls="residence-panel" class="flex w-full items-center justify-between gap-3 p-5 text-left">
             <span>
-                <span class="block">Where the visitors live, by sex <span class="font-normal text-sand-500">(optional)</span></span>
-                <span class="mt-0.5 block text-xs font-normal text-sand-500">Place of residence, with Male and Female if known.</span>
+                <span class="block">Group Breakdown (Helps Local Tourism)</span>
+                <span class="mt-0.5 block text-xs font-normal text-sand-500">Tell us where your group is from — any unassigned visitors or unknown genders are automatically recorded as Not Specified.</span>
             </span>
-            <span class="flex shrink-0 items-center gap-2">
-                <span class="text-xs font-semibold" :class="completenessLine('Residence').tone" x-text="completenessLine('Residence').text"></span>
-                <i class="ti ti-chevron-down text-sand-500 transition-transform" :class="isOpen('residence') && 'rotate-180'" aria-hidden="true"></i>
-            </span>
+            <i class="ti ti-chevron-down shrink-0 text-sand-500 transition-transform" :class="isOpen('residence') && 'rotate-180'" aria-hidden="true"></i>
         </button>
     </h2>
 
-    <div id="residence-panel" x-show="isOpen('residence')" x-cloak class="border-t border-sand-100 px-5 pb-5">
-        <p class="mt-3 text-xs text-sand-500">Fill in only what you know. If you leave a group's Total blank, it is counted from its Male + Female.</p>
-
-        <div class="mt-4 hidden grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)] gap-2 text-[10px] font-semibold tracking-wide text-sand-500 uppercase sm:grid">
-            <span>Residence</span>
-            <span class="text-center">Male</span>
-            <span class="text-center">Female</span>
-            <span class="text-center">Total</span>
+    <div id="residence-panel" x-show="isOpen('residence')" class="border-t border-sand-100 px-4 pb-5 sm:px-5">
+        {{-- Live assignment line: never blocks; an excess is a warning only. --}}
+        <div
+            role="status"
+            aria-live="polite"
+            class="mt-4 rounded-sm px-3 py-2.5 text-sm"
+            :class="{
+                'bg-sand-50 text-sand-800': assignment.tone === 'neutral',
+                'bg-success-bg text-success': assignment.tone === 'success',
+                'border border-warning bg-warning-bg text-sand-900': assignment.tone === 'warning',
+            }"
+        >
+            <p class="font-semibold" x-text="assignment.text"></p>
+            <p x-show="assignment.over" x-cloak class="mt-0.5 text-xs">
+                <i class="ti ti-alert-triangle text-warning" aria-hidden="true"></i>
+                Assigned breakdown exceeds Total Visitors. You can still submit — please double-check the counts or the total.
+            </p>
+            <p x-show="genderUnknown > 0" x-cloak class="mt-0.5 text-xs text-sand-600">
+                <span x-text="genderUnknown"></span> with a known origin but gender Not Specified.
+            </p>
         </div>
 
-        <div class="mt-2 flex flex-col divide-y divide-sand-100">
-            @foreach ($residenceCategories as $category)
-                <div role="group" aria-label="{{ $category->label($municipalityName) }}" class="grid grid-cols-3 items-center gap-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)]">
-                    <p class="col-span-3 text-sm font-semibold text-sand-900 sm:col-span-1">
-                        @if ($category === \App\Enums\ArrivalResidence::ThisMunicipality)
-                            <span class="text-xs font-normal text-sand-500">Philippines ·</span>
-                        @endif
-                        {{ $category->label($municipalityName) }}
+        {{-- One card per origin --}}
+        <ul class="mt-3 flex flex-col gap-3" x-show="origins.length" x-cloak>
+            <template x-for="row in origins" :key="row.id">
+                <li class="rounded-md border border-sand-200 p-3" :aria-label="rowLabel(row)">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-sand-900" x-text="rowLabel(row)"></p>
+                            <p x-show="isNamedBucket(row.bucket)" class="text-xs text-sand-500" x-text="bucketLabel(row.bucket)"></p>
+                        </div>
+                        <div class="flex shrink-0 items-center gap-2">
+                            <span x-show="! row.totalOnly" class="rounded-sm bg-primary-100 px-2 py-1 text-xs font-semibold text-primary-900" aria-live="polite">
+                                Total <span x-text="rowTotal(row) ?? '—'"></span>
+                            </span>
+                            <button type="button" @click="removeRow(row.id)" class="flex h-9 w-9 items-center justify-center rounded-sm text-sand-500 hover:bg-sand-100 hover:text-danger" :aria-label="'Remove ' + rowLabel(row)">
+                                <i class="ti ti-x" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <p x-show="row.legacyName" x-cloak class="mt-2 rounded-sm bg-warning-bg px-2 py-1.5 text-xs text-sand-900">
+                        The earlier record said "<span x-text="row.legacyName"></span>", which is not on the list. Remove this row and add the right place, or keep it as not specified.
                     </p>
-                    @foreach (['male' => 'Male', 'female' => 'Female', 'total' => 'Total'] as $part => $partLabel)
-                        <label class="flex flex-col gap-0.5">
-                            <span class="text-[10px] font-semibold text-sand-500 uppercase sm:sr-only">{{ $partLabel }}<span class="sr-only"> · {{ $category->label($municipalityName) }}</span></span>
-                            <input
-                                type="number"
-                                inputmode="numeric"
-                                min="0"
-                                max="999"
-                                step="1"
-                                x-model="residence['{{ $category->value }}'].{{ $part }}"
-                                @if ($part === 'total') :placeholder="residencePlaceholder('{{ $category->value }}')" @endif
-                                :class="hasCategoryError('{{ $category->value }}') && '{{ $part }}' === 'total' ? 'border-danger' : 'border-sand-300'"
-                                class="h-10 w-full rounded-sm border px-2 text-center text-sm focus:border-primary-500 focus:outline-none"
-                            >
-                        </label>
+                    <p x-show="row.legacyNote" x-cloak class="mt-2 rounded-sm bg-warning-bg px-2 py-1.5 text-xs text-sand-900" x-text="row.legacyNote"></p>
+
+                    <div class="mt-3 grid grid-cols-1 gap-3" :class="row.totalOnly ? '' : 'min-[380px]:grid-cols-2'">
+                        @foreach (['male' => 'Male', 'female' => 'Female', 'total' => 'Total'] as $part => $partLabel)
+                            <div x-show="{{ $part === 'total' ? 'row.totalOnly' : '! row.totalOnly' }}">
+                                <label :for="`origin-row-${row.id}-{{ $part }}`" class="mb-1 block text-xs font-semibold text-sand-700">{{ $partLabel }}<span class="sr-only" x-text="' · ' + rowLabel(row)"></span></label>
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" @click="stepRow(row, '{{ $part }}', -1)" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-sand-300 text-sand-700 hover:border-primary-300 hover:text-primary-700" :aria-label="'Decrease {{ strtolower($partLabel) }} · ' + rowLabel(row)">
+                                        <i class="ti ti-minus" aria-hidden="true"></i>
+                                    </button>
+                                    <input
+                                        :id="`origin-row-${row.id}-{{ $part }}`"
+                                        type="number"
+                                        inputmode="numeric"
+                                        min="0"
+                                        max="999"
+                                        step="1"
+                                        placeholder="0"
+                                        x-model="row.{{ $part }}"
+                                        class="h-10 w-full min-w-0 rounded-sm border border-sand-300 px-2 text-center text-sm focus:border-primary-500 focus:outline-none"
+                                    >
+                                    <button type="button" @click="stepRow(row, '{{ $part }}', 1)" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-sand-300 text-sand-700 hover:border-primary-300 hover:text-primary-700" :aria-label="'Increase {{ strtolower($partLabel) }} · ' + rowLabel(row)">
+                                        <i class="ti ti-plus" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <button type="button" @click="toggleTotalOnly(row)" class="mt-2 min-h-9 text-left text-xs font-semibold text-primary-700 hover:text-primary-900">
+                        <span x-show="! row.totalOnly">Don't know male/female split? Just enter total</span>
+                        <span x-show="row.totalOnly" x-cloak>Know the male/female split? Enter it instead</span>
+                    </button>
+                </li>
+            </template>
+        </ul>
+
+        {{-- Where from: shown until a first origin is added, then on request. --}}
+        <div x-show="origins.length === 0 || picker.open" class="mt-4">
+            <div x-show="! picker.bucket">
+                <p class="text-sm font-semibold text-sand-900">Where is your group visiting from?</p>
+                <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    @foreach ($residenceCategories as $category)
+                        <button
+                            type="button"
+                            @click="chooseBucket('{{ $category->value }}')"
+                            :disabled="isBucketTaken('{{ $category->value }}')"
+                            class="flex min-h-12 items-center justify-between gap-2 rounded-md border-2 border-sand-200 px-3 py-2.5 text-left transition-colors hover:border-primary-300 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <span class="min-w-0 leading-tight">
+                                <span class="block text-sm font-semibold text-sand-900">{{ $category->label($municipalityName) }}</span>
+                                <span class="block text-[11px] text-sand-500" x-text="isBucketTaken('{{ $category->value }}') ? 'Already added' : '{{ $bucketHints[$category->value] }}'"></span>
+                            </span>
+                            <i class="ti {{ in_array($category->value, ['other_prov', 'foreign'], true) ? 'ti-search' : 'ti-plus' }} shrink-0 text-primary-700" aria-hidden="true"></i>
+                        </button>
                     @endforeach
                 </div>
-            @endforeach
+            </div>
+
+            {{-- Searchable province / country list --}}
+            <div x-show="picker.bucket" x-cloak>
+                <div class="flex items-center justify-between gap-2">
+                    <label for="origin-search" class="text-sm font-semibold text-sand-900" x-text="picker.bucket === 'foreign' ? 'Which country?' : 'Which province?'"></label>
+                    <button type="button" @click="picker.bucket = null" class="min-h-9 text-xs font-semibold text-primary-700 hover:text-primary-900">
+                        <i class="ti ti-arrow-left" aria-hidden="true"></i> Back
+                    </button>
+                </div>
+                <input
+                    id="origin-search"
+                    type="search"
+                    x-model="picker.query"
+                    @keydown.enter.prevent="(pickerOptions.pinned[0] ?? pickerOptions.others[0]) && chooseName(pickerOptions.pinned[0] ?? pickerOptions.others[0])"
+                    :placeholder="picker.bucket === 'foreign' ? 'Search countries, e.g. Japan' : 'Search provinces, e.g. Cebu'"
+                    autocomplete="off"
+                    maxlength="100"
+                    class="mt-2 h-11 w-full rounded-sm border border-sand-300 px-3 text-sm focus:border-primary-500 focus:outline-none"
+                >
+                <p x-show="pickerHomeProvinceHint" x-cloak class="mt-2 rounded-sm bg-sand-50 px-3 py-2 text-xs text-sand-700">
+                    Davao Oriental isn't an Other Province. Go back and choose This City/Municipality or Other City/Municipality in Davao Oriental.
+                </p>
+                <div class="mt-2 max-h-64 overflow-y-auto rounded-sm border border-sand-200">
+                    <template x-if="pickerOptions.pinned.length">
+                        <p class="sticky top-0 bg-sand-50 px-3 py-1.5 text-[10px] font-semibold tracking-wide text-sand-500 uppercase" x-text="picker.bucket === 'foreign' ? 'Common visitor countries' : 'Nearby (Davao Region)'"></p>
+                    </template>
+                    <template x-for="name in pickerOptions.pinned" :key="'pinned-' + name">
+                        <button type="button" @click="chooseName(name)" class="block w-full border-b border-sand-100 px-3 py-2.5 text-left text-sm text-sand-900 hover:bg-primary-100/40" x-text="name"></button>
+                    </template>
+                    <template x-if="pickerOptions.pinned.length && pickerOptions.others.length">
+                        <p class="sticky top-0 bg-sand-50 px-3 py-1.5 text-[10px] font-semibold tracking-wide text-sand-500 uppercase" x-text="picker.bucket === 'foreign' ? 'All countries' : 'All provinces'"></p>
+                    </template>
+                    <template x-for="name in pickerOptions.others" :key="'all-' + name">
+                        <button type="button" @click="chooseName(name)" class="block w-full border-b border-sand-100 px-3 py-2.5 text-left text-sm text-sand-900 hover:bg-primary-100/40" x-text="name"></button>
+                    </template>
+                    <p x-show="! pickerOptions.pinned.length && ! pickerOptions.others.length" class="px-3 py-3 text-sm text-sand-500">No match. Check the spelling.</p>
+                </div>
+            </div>
+
+            <button type="button" x-show="origins.length > 0" x-cloak @click="closePicker()" class="mt-3 min-h-9 text-xs font-semibold text-sand-600 hover:text-sand-900">Cancel</button>
         </div>
 
-        <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div x-show="categoryTotal('other_prov') > 0" x-cloak>
-                <label for="origin-province" class="mb-1 block text-xs font-semibold text-sand-700">Home Province <span class="font-normal text-sand-500">(optional)</span></label>
-                <input id="origin-province" type="text" list="province-options" x-model="originProvince" maxlength="100" placeholder="e.g. Davao del Sur" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-            </div>
-            <div x-show="categoryTotal('foreign') > 0" x-cloak>
-                <label for="foreign-country" class="mb-1 block text-xs font-semibold text-sand-700">Country of Residence <span class="font-normal text-sand-500">(optional)</span></label>
-                <input id="foreign-country" type="text" list="country-options" x-model="foreignCountry" maxlength="100" placeholder="e.g. Japan" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-            </div>
-        </div>
+        <button
+            type="button"
+            x-show="origins.length > 0 && ! picker.open"
+            x-cloak
+            @click="openPicker()"
+            class="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-md border-2 border-dashed border-primary-300 px-4 py-2.5 text-sm font-semibold text-primary-700 hover:border-primary-500 hover:bg-primary-100/30"
+        >
+            <i class="ti ti-plus" aria-hidden="true"></i>
+            Add another residence (for mixed groups)
+        </button>
     </div>
 </section>
-
-<datalist id="province-options">
-    @foreach (config('ph_provinces') as $province)
-        <option value="{{ $province }}"></option>
-    @endforeach
-</datalist>
-<datalist id="country-options">
-    @foreach (config('countries') as $country)
-        <option value="{{ $country }}"></option>
-    @endforeach
-</datalist>

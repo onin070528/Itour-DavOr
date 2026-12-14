@@ -52,7 +52,12 @@
                         </td>
                         <td class="px-4 py-3 font-medium text-sand-900">{{ $hotline->hot_agency_name }}</td>
                         <td class="px-4 py-3 text-sand-700">{{ $hotline->hot_agency_type }}</td>
-                        <td class="px-4 py-3 text-sand-700">{{ $hotline->hot_contact_number }}@if ($hotline->hot_is_24_7) <span class="ml-1 rounded-sm bg-sand-100 px-1.5 py-0.5 text-[11px] text-sand-600">24/7</span>@endif</td>
+                        <td class="px-4 py-3 text-sand-700">
+                            {{ $hotline->hot_contact_number }}@if ($hotline->hot_is_24_7) <span class="ml-1 rounded-sm bg-sand-100 px-1.5 py-0.5 text-[11px] text-sand-600">24/7</span>@endif
+                            @foreach ($hotline->extraNumbers as $extraNumber)
+                                <span class="block text-xs text-sand-600">{{ $extraNumber->hln_contact_number }}@if ($extraNumber->hln_label) <span class="text-sand-500">({{ $extraNumber->hln_label }})</span>@endif</span>
+                            @endforeach
+                        </td>
                         <td class="px-4 py-3 text-sand-700">{{ $hotline->hot_scope }}</td>
                         <td class="px-4 py-3"><x-dashboard.status-badge :tone="$hotline->hot_is_active ? 'success' : 'neutral'">{{ $hotline->hot_is_active ? 'Active' : 'Deactivated' }}</x-dashboard.status-badge></td>
                         <td class="px-4 py-3 text-right">
@@ -70,7 +75,9 @@
                                             'hot_agency_type' => $hotline->hot_agency_type,
                                             'hot_contact_number' => $hotline->hot_contact_number,
                                             'hot_scope' => $hotline->hot_scope,
+                                            'hot_is_24_7' => $hotline->hot_is_24_7,
                                         ]) }}"
+                                        data-hotline-numbers="{{ json_encode($hotline->extraNumberList()) }}"
                                         data-edit-action="{{ route('pto.hotlines.update', $hotline) }}"
                                         class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-sand-700 hover:bg-sand-50"
                                     >
@@ -131,14 +138,46 @@
                     <p class="mt-1 text-[11px] text-sand-500">Numbers only, up to 11 digits.</p>
                 </div>
             </div>
+            {{-- Extra numbers: rows are added and filled by resources/js/hotline_numbers.js
+                 (from the Edit button's data-hotline-numbers); the server validates every row. --}}
+            <div data-hotline-numbers-field data-max="{{ \App\Models\Hotline::MAX_EXTRA_NUMBERS }}" class="flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold text-sand-700">Other contact numbers</span>
+                    <button type="button" data-hotline-number-add class="inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:text-primary-900">
+                        <i class="ti ti-plus" aria-hidden="true"></i> Add number
+                    </button>
+                </div>
+                <p class="text-[11px] text-sand-500">Optional. For example a second mobile network or a landline; up to {{ \App\Models\Hotline::MAX_EXTRA_NUMBERS }}. The number above stays the main one.</p>
+                <div data-hotline-number-rows class="flex flex-col gap-2"></div>
+                <template data-hotline-number-template>
+                    <div data-hotline-number-row class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] items-center gap-2">
+                        <input data-number-field="label" type="text" maxlength="60" placeholder="Label, e.g. Smart" aria-label="Number label (optional)" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                        <input data-number-field="number" type="text" inputmode="numeric" autocomplete="tel" maxlength="16" data-contact-number placeholder="e.g. 0998 598 7121" aria-label="Other contact number" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                        <button type="button" data-hotline-number-remove class="rounded-sm p-2 text-sand-500 hover:bg-danger-bg hover:text-danger" aria-label="Remove this number">
+                            <i class="ti ti-trash" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </template>
+            </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="mb-1 block text-xs font-semibold text-sand-700">Scope</label>
-                    <input name="hot_scope" type="text" value="Province-wide" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                    <label for="hotline-scope" class="mb-1 block text-xs font-semibold text-sand-700">Scope</label>
+                    <select id="hotline-scope" name="hot_scope" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm">
+                        @foreach ($scopes as $scope)
+                            <option value="{{ $scope }}">{{ $scope }}</option>
+                        @endforeach
+                        @if ($earlierScopes)
+                            <optgroup label="Saved earlier (kept as is)">
+                                @foreach ($earlierScopes as $scope)
+                                    <option value="{{ $scope }}">{{ $scope }}</option>
+                                @endforeach
+                            </optgroup>
+                        @endif
+                    </select>
                 </div>
                 <label class="mt-6 flex items-center gap-2">
                     <input type="checkbox" name="hot_is_24_7" value="1" class="h-4 w-4 rounded border-sand-300 text-primary-700 focus:ring-primary-500">
-                    <span class="text-sm text-sand-800">Open 24/7</span>
+                    <span class="text-sm text-sand-800">Available 24/7</span>
                 </label>
             </div>
         </form>

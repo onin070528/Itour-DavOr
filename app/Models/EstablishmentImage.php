@@ -13,6 +13,7 @@ namespace App\Models;
 
 use App\Enums\ImageSourceRole;
 use App\Enums\ImageStatus;
+use App\Models\Concerns\ChecksStoredFiles;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,6 +37,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 ])]
 class EstablishmentImage extends Model
 {
+    use ChecksStoredFiles;
+
     public const CREATED_AT = 'img_created_at';
 
     public const UPDATED_AT = 'img_updated_at';
@@ -101,6 +104,19 @@ class EstablishmentImage extends Model
     public function isPublished(): bool
     {
         return $this->img_status === ImageStatus::Published;
+    }
+
+    /**
+     * Whether the file of a variant ('full' or 'thumbnail') is still on the
+     * private disk the establishmentImages.file route serves from. Public
+     * pages skip a photo whose file is missing instead of showing a broken
+     * image; the row itself is never changed.
+     */
+    public function hasStoredFile(string $strVariant = 'full'): bool
+    {
+        $strPath = $strVariant === 'thumbnail' ? $this->img_thumbnail_path : $this->img_path;
+
+        return $this->storedFileExists('local', $strPath);
     }
 
     /**

@@ -11,6 +11,9 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ChecksStoredFiles;
+use App\Services\ActivityService;
+use App\Services\ImageFileStore;
 use App\Services\ThingsToDoShowcase;
 use App\Support\PhotoCredit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -32,6 +35,8 @@ use RuntimeException;
 #[Fillable(['act_name', 'act_slug', 'act_summary', 'act_tip', 'act_photo_credit', 'act_photo_credit_short', 'act_photo_source_url', 'act_photo_status', 'act_water_based', 'act_sort_order'])]
 class Activity extends Model
 {
+    use ChecksStoredFiles;
+
     public const CREATED_AT = 'act_created_at';
 
     public const UPDATED_AT = 'act_updated_at';
@@ -128,9 +133,29 @@ class Activity extends Model
         return $this->tags->pluck('atg_tag')->all();
     }
 
+    /**
+     * The photo's public URL, or null when there is no photo or its file is
+     * missing from storage.
+     */
     public function imageUrl(): ?string
     {
-        return $this->act_image !== null ? asset('storage/'.$this->act_image) : null;
+        if (! $this->hasImageFile()) {
+            return null;
+        }
+
+        // A photo on the off-container host is already a URL.
+        return ImageFileStore::isRemote($this->act_image)
+            ? $this->act_image
+            : asset('storage/'.$this->act_image);
+    }
+
+    /**
+     * Whether the saved photo's file is still in storage. False when there
+     * is no photo; act_image is never cleared because a file is missing.
+     */
+    public function hasImageFile(): bool
+    {
+        return $this->storedFileExists(ActivityService::DISK, $this->act_image);
     }
 
     /**

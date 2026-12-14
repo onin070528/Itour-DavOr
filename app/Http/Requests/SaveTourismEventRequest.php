@@ -60,7 +60,8 @@ class SaveTourismEventRequest extends FormRequest
      * municipality, so no mun_id is accepted from an LGU request. The
      * coordinates are optional, both or neither, inside Davao Oriental. The
      * photo is checked by its real file type, size, and shortest side
-     * (portrait posters are accepted); the credit is required unless the
+     * (portrait posters are accepted); remove_image removes the saved photo
+     * (a new photo in the same request replaces it instead); the credit is required unless the
      * photo is our own (PhotoCredit::rules()).
      * Text is stored as plain text and always shown with Blade escaping.
      *
@@ -81,6 +82,7 @@ class SaveTourismEventRequest extends FormRequest
             'image' => ['nullable', 'file', 'max:'.self::MAX_IMAGE_KB, new RealImageMimeType, new MinimumShortestSide((int) config('tourism_directory.event_image_min_shortest_side_px'))],
             'evt_image_focus_x' => ['nullable', 'integer', 'between:0,100'],
             'evt_image_focus_y' => ['nullable', 'integer', 'between:0,100'],
+            'remove_image' => ['nullable', 'boolean'],
             ...PhotoCredit::rules(),
         ];
 

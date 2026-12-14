@@ -576,22 +576,23 @@ test('Record Arrival shows the registered listing identity and warns about pendi
         ->assertSee('1 QR check-in from today is waiting for verification');
 });
 
-test('Record Arrival puts Total Visitors first and keeps the optional details collapsed', function () {
+test('Record Arrival puts Total Visitors first and opens the Group Breakdown', function () {
     $objUser = verificationStaff(verificationListing());
 
     $objResponse = test()->actingAs($objUser)->get(route('establishment.arrivals.record'))
         ->assertOk()
-        ->assertSeeInOrder(['Total Visitors', 'This is the only number you must enter.', 'Visit Details', 'Where the visitors live, by sex'])
+        ->assertSeeInOrder(['Total Visitors', 'This is the only number you must enter.', 'Visit Details', 'Group Breakdown (Helps Local Tourism)'])
         ->assertDontSee('a blank box is recorded as', false)
+        ->assertDontSee('Optional details')
         ->assertSee('aria-controls="residence-panel"', false)
         // Age groups are no longer asked for.
         ->assertDontSee('aria-controls="age-panel"', false)
         ->assertDontSee('Age groups')
         ->assertDontSee('Adults (18 to 59)');
 
-    // The total gets the focus, and the optional residence section starts closed.
+    // The total gets the focus, and the Group Breakdown starts open (it stays collapsible).
     expect($objResponse->getContent())->toMatch('/id="total-visitors"[^>]*autofocus/')
-        ->toContain(verificationJsConfig('"openSections":{"residence":false}'));
+        ->toContain(verificationJsConfig('"openSections":{"residence":true}'));
 });
 
 test('editing an arrival opens only the optional sections that already hold figures', function () {
@@ -697,11 +698,12 @@ test('the QR form follows Record Arrival: Total Visitors first, the shared resid
 
     $objResponse = test()->get(route('lgu.establishmentQr', ['establishment' => $objListing->lst_uuid]))
         ->assertOk()
-        ->assertSeeInOrder(['Total Visitors', 'This is the only number you must enter.', 'Visit Type', 'Your Details', 'Optional details', 'Where the visitors live, by sex'])
+        ->assertSeeInOrder(['Total Visitors', 'This is the only number you must enter.', 'Visit Type', 'Your Details', 'Group Breakdown (Helps Local Tourism)', 'Where is your group visiting from?'])
+        ->assertDontSee('Optional details')
         ->assertSee('id="total-visitors"', false)
         ->assertSee('id="residence-panel"', false)
-        ->assertSee("x-model=\"residence['other_prov'].female\"", false)
-        ->assertSee('never as zero')
+        ->assertSee('x-model="row.female"', false)
+        ->assertSee('automatically recorded as Not Specified')
         // QR-only parts kept: required name and contact, honeypot, success step.
         ->assertSee('name="visitorName"', false)
         ->assertSee('name="visitorContact"', false)
@@ -712,9 +714,9 @@ test('the QR form follows Record Arrival: Total Visitors first, the shared resid
         ->assertDontSee('data-counter', false)
         ->assertDontSee('id="arrival-date"', false);
 
-    // The same Alpine component as Record Arrival, in public mode, with the residence section closed.
+    // The same Alpine component as Record Arrival, in public mode, with the Group Breakdown open.
     expect($objResponse->getContent())->toContain(verificationJsConfig('"isPublic":true'))
-        ->toContain(verificationJsConfig('"openSections":{"residence":false}'));
+        ->toContain(verificationJsConfig('"openSections":{"residence":true}'));
 });
 
 test('a QR check-in with only a total is Pending, has no breakdown, and counts only once approved', function () {

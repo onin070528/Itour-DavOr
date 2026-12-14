@@ -19,9 +19,8 @@
         <x-pwa-head />
 
         @fonts
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.46.0/tabler-icons.min.css">
 
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
+        @vite(['resources/css/app.css', 'resources/css/tabler_icons.css', 'resources/js/app.js'])
     </head>
     <body class="min-h-screen bg-sand-50 px-4 py-8 text-sand-900 sm:py-12">
         <div class="mx-auto flex max-w-xl flex-col gap-4">

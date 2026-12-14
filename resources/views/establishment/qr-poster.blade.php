@@ -19,9 +19,8 @@
         <title>{{ $establishmentName }} · Check-in QR {{ $layout === 'card' ? 'Table Card' : 'Poster' }} · iTOUR</title>
 
         @fonts
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.46.0/tabler-icons.min.css">
 
-        @vite(['resources/css/app.css'])
+        @vite(['resources/css/app.css', 'resources/css/tabler_icons.css'])
 
         <style>
             /* A4 paper, no browser margins (the sheet has its own padding). */

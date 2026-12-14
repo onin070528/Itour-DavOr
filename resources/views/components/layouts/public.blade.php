@@ -27,12 +27,8 @@
              the landing hero headline only (resources/views/components/
              hero-section.blade.php); every other heading keeps Manrope. --}}
         @fonts
-        {{-- The icon font file is found only after the icon CSS is read, so the
-             connection to its CDN is opened early (fonts are fetched with CORS). --}}
-        <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.46.0/tabler-icons.min.css">
 
-        @vite(['resources/css/app.css', 'resources/css/ori_launcher.css', 'resources/js/app.js', 'resources/js/storage_notice.js'])
+        @vite(['resources/css/app.css', 'resources/css/tabler_icons.css', 'resources/css/ori_launcher.css', 'resources/js/app.js', 'resources/js/storage_notice.js'])
     </head>
     <body class="flex min-h-screen flex-col bg-sand-50 text-sand-900" data-offline-snapshot-url="{{ route('offlineDirectory', [], false) }}">
         <x-advisory-banner />

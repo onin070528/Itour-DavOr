@@ -19,6 +19,7 @@ use App\Support\TourismCatalog;
 use Database\Seeders\ArrivalSeeder;
 use Database\Seeders\CategorySeeder;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\DemoMonthlyReportSeeder;
 use Database\Seeders\ListingSeeder;
 use Database\Seeders\MunicipalitySeeder;
 use Database\Seeders\MunicipalReportSeeder;
@@ -131,7 +132,15 @@ test('re-running UserSeeder never resets a changed password, status, or profile'
 });
 
 test('re-running MunicipalReportSeeder keeps edited reports and never replaces an existing report for the same period', function () {
+    // MunicipalReportSeeder consolidates the establishment reports
+    // DemoMonthlyReportSeeder creates, so the chain is seeded in that order.
+    $this->seed(MunicipalitySeeder::class);
     $this->seed(UserSeeder::class);
+    $this->seed(ListingSeeder::class);
+    // Categories decide which listings record arrivals, so they must exist
+    // before the monthly reports are seeded.
+    $this->seed(CategorySeeder::class);
+    $this->seed(DemoMonthlyReportSeeder::class);
     $this->seed(MunicipalReportSeeder::class);
 
     $objReport = MunicipalReport::query()->where('mrp_municipality', 'City of Mati')->where('mrp_period_start', 'like', '2026-08-01%')->firstOrFail();
@@ -180,10 +189,12 @@ test('re-running the whole DatabaseSeeder leaves every edited record exactly as 
     expect(Listing::query()->whereIn('lst_slug', TourismCatalog::demoListingSlugs())->pluck('lst_status')->unique()->all())->toBe(['Archived']);
 });
 
-test('the central demo listing list names the eight demo establishments and no destination', function () {
+test('the central demo listing list names every demo establishment and no destination', function () {
     expect(TourismCatalog::demoListingSlugs())->toBe([
         'botanika-nature-resort', 'badjao-seafront', 'pasalubong-center', 'dahican-surf-guides',
         'delicacies-hub', 'tourist-transport-terminal', 'itour-demo-establishment-mati', 'itour-demo-establishment-baganga',
+        'itour-demo-establishment-banaybanay', 'itour-demo-establishment-boston', 'itour-demo-establishment-caraga',
+        'itour-demo-establishment-lupon', 'itour-demo-establishment-manay', 'itour-demo-establishment-tarragona',
     ]);
 });
 

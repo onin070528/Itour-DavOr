@@ -478,6 +478,7 @@ test('cropped event cards use the focus point; the event page and the form picke
     $objLgu = eventLgu('City of Mati');
     $objEvent = makeEvent('City of Mati', TourismEvent::STATUS_PUBLISHED, $objLgu, ['evt_title' => 'Focus <b>Festival</b>']);
     $objEvent->forceFill(['evt_image' => 'event-images/poster.jpg', 'evt_image_focus_x' => 20, 'evt_image_focus_y' => 85])->save();
+    Storage::disk('public')->put('event-images/poster.jpg', 'photo-bytes');
 
     test()->get(route('events.index'))->assertOk()
         ->assertSee('style="object-position: 20% 85%"', false)
@@ -492,6 +493,7 @@ test('cropped event cards use the focus point; the event page and the form picke
 
     $objDraft = makeEvent('City of Mati', TourismEvent::STATUS_DRAFT, $objLgu);
     $objDraft->forceFill(['evt_image' => 'event-images/draft.jpg', 'evt_image_focus_x' => 30, 'evt_image_focus_y' => 60])->save();
+    Storage::disk('public')->put('event-images/draft.jpg', 'photo-bytes');
     test()->actingAs($objLgu)->get(route('lgu.events.edit', $objDraft))->assertOk()
         ->assertSee('Choose what stays visible')
         ->assertSee('Reset to center')

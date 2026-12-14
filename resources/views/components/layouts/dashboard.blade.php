@@ -50,13 +50,11 @@
         <x-pwa-head />
 
         @fonts
-        {{-- Opens the icon CDN connection early for the icon font (fetched with CORS). --}}
-        <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.46.0/tabler-icons.min.css">
         @stack('head')
 
         @vite(array_filter([
             'resources/css/app.css',
+            'resources/css/tabler_icons.css',
             'resources/js/app.js',
             in_array($user->usr_role, [\App\Enums\UserRole::PtoAdministrator, \App\Enums\UserRole::Lgu, \App\Enums\UserRole::Establishment], true) ? 'resources/js/dashboard.js' : null,
             $user->usr_role === \App\Enums\UserRole::Establishment ? 'resources/js/establishment.js' : null,

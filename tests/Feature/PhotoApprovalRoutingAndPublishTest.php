@@ -15,6 +15,7 @@ use App\Models\EstablishmentImage;
 use App\Models\Municipality;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 test('an LGU upload for an establishment in its municipality appears in the PTO queue and not the LGU queue', function () {
     $mati = Municipality::query()->firstOrCreate(['mun_code' => 'MATI'], ['mun_name' => 'City of Mati']);
@@ -72,6 +73,9 @@ test('an establishment upload appears in the LGU queue, never the PTO queue', fu
 });
 
 test('PTO approving publishes the image and it shows on /explore and the detail page, with no cache to clear', function () {
+    Storage::fake('local');
+    Storage::disk('local')->put('p.jpg', 'full-bytes');
+    Storage::disk('local')->put('p_thumb.jpg', 'thumb-bytes');
     $listing = establishmentImageListingFixture(['lst_image' => null, 'lst_status' => 'PUBLISHED']);
     $uploader = establishmentImageUserFixture($listing);
     $pto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);

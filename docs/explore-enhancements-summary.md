@@ -273,13 +273,20 @@ Accessibility checks done in Phase 4:
 - It sets no creator, so no real user is linked to the sample data.
 - Running it again does not create duplicates or overwrite edits.
 
+- The deployment entrypoint (`docker/start.sh`) never runs it, so a deployed Explore page cannot show SAMPLE cards.
+
 Run it only on a development or demonstration database:
 
 ```bash
 php artisan db:seed --class=ExploreSampleContentSeeder
 ```
 
-Remove the SAMPLE records (or archive the events) before go-live.
+Remove the SAMPLE records again with the matching command, which deletes
+only records whose title starts with "SAMPLE":
+
+```bash
+php artisan explore:remove-sample-content
+```
 
 ---
 

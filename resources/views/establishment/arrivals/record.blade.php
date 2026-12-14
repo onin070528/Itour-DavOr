@@ -12,27 +12,16 @@
     $isQrEdit = $isEdit && $arrival->isQrCheckin();
     $countValue = fn ($value) => $value === null ? '' : (int) $value;
 
-    $initialResidence = [];
-    foreach ($residenceCategories as $category) {
-        $initialResidence[$category->value] = [
-            'male' => $isEdit ? $countValue($arrival->{$category->column('male')}) : '',
-            'female' => $isEdit ? $countValue($arrival->{$category->column('female')}) : '',
-            'total' => $isEdit ? $countValue($arrival->{$category->column('total')}) : '',
-        ];
-    }
+    // Group Breakdown rows: the saved origins, or for an older record one
+    // row per residence group with figures (App\Support\ArrivalOrigins).
+    $initialOrigins = \App\Support\ArrivalOrigins::formRows($arrival);
 
     // An older record (before the DTA-1 columns) only knows Local/Foreign:
-    // its foreign count maps straight to Foreign Country; its local count
-    // can't be placed in a DTA-1 category, so staff are told about it.
-    $isLegacyRecord = $isEdit && collect($initialResidence)->every(fn ($part) => $part['total'] === '');
-    if ($isLegacyRecord && $arrival->arr_party_foreign !== null) {
-        $initialResidence['foreign']['total'] = (int) $arrival->arr_party_foreign;
-    }
+    // its foreign count becomes a Foreign Country row; its local count
+    // can't be placed in a DTA-1 group, so staff are told about it.
+    $isLegacyRecord = $isEdit && $arrival->arr_origin_details === null
+        && collect($arrival->residenceBreakdown())->every(fn ($part) => $part['total'] === null);
     $legacyLocalCount = $isLegacyRecord ? (int) $arrival->arr_party_local : 0;
-
-    // The residence section starts closed, except when editing a record
-    // that already has figures in it (so nothing recorded is hidden).
-    $hasResidenceValues = collect($initialResidence)->flatten()->contains(fn ($value) => $value !== '') || $legacyLocalCount > 0;
 
     $formConfig = [
         'actionUrl' => $formAction,
@@ -42,18 +31,16 @@
         'defaultDate' => now()->toDateString(),
         // Recording for a past reporting month keeps that month after each save.
         'resetDate' => ! $isEdit && ($period ?? null) ? $period->toDateString() : null,
-        'openSections' => ['residence' => $hasResidenceValues],
+        'openSections' => ['residence' => true],
         'residenceLabels' => collect($residenceCategories)->mapWithKeys(fn ($category) => [$category->value => $category->label($municipalityName)])->all(),
+        'originOptions' => ['provinces' => \App\Support\ArrivalOrigins::provinceOptions(), 'countries' => \App\Support\ArrivalOrigins::countryOptions()],
         'initial' => [
             'date' => $isEdit ? $arrival->arr_date->toDateString() : (($period ?? null)?->toDateString() ?? now()->toDateString()),
             'leadVisitorName' => $isEdit ? (string) $arrival->arr_visitor_name : '',
             'visitorContact' => $isEdit ? (string) $arrival->arr_visitor_contact : '',
-            'remarks' => $isEdit ? (string) $arrival->arr_remarks : '',
             'visitType' => $isEdit && $arrival->arr_visit_type ? $arrival->arr_visit_type : 'Daytour',
             'total' => $isEdit ? $countValue($arrival->arr_party_size) : '',
-            'residence' => $initialResidence,
-            'originProvince' => $isEdit && $arrival->arr_local_origin_scope === \App\Enums\ArrivalOriginScope::OutsideProvince ? (string) $arrival->arr_local_origin_place : '',
-            'foreignCountry' => $isEdit ? (string) $arrival->arr_foreign_country : '',
+            'origins' => $initialOrigins,
         ],
     ];
 @endphp
@@ -104,7 +91,7 @@
 
         @if ($legacyLocalCount > 0)
             <div class="mb-4 rounded-md border border-warning bg-warning-bg px-4 py-3 text-sm text-sand-900">
-                This older record listed {{ $legacyLocalCount }} Philippine {{ str('resident')->plural($legacyLocalCount) }} without a place-of-residence group. Enter them under the right group in "Where the visitors live" below, or they will be saved as Not Specified.
+                This older record listed {{ $legacyLocalCount }} Philippine {{ str('resident')->plural($legacyLocalCount) }} without a place-of-residence group. Add them under the right origin in "Group Breakdown" below, or they will be saved as Not Specified.
             </div>
         @endif
 
@@ -181,17 +168,13 @@
                         </div>
                         <div>
                             <label for="visitor-contact" class="mb-1 block text-xs font-semibold text-sand-700">Contact Number <span class="font-normal text-sand-500">(optional)</span></label>
-                            <input id="visitor-contact" type="text" x-model="visitorContact" placeholder="e.g. 0917 123 4567" maxlength="255" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
+                            <input id="visitor-contact" type="tel" inputmode="tel" x-model="visitorContact" @input="formatContact()" placeholder="e.g. 0917 123 4567" maxlength="20" autocomplete="off" aria-describedby="visitor-contact-help" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
+                            <p id="visitor-contact-help" class="mt-1 text-xs text-sand-500">Up to 11 digits, or + and up to 15 digits for a foreign number.</p>
                         </div>
-                    </div>
-
-                    <div class="mt-4">
-                        <label for="arrival-remarks" class="mb-1 block text-xs font-semibold text-sand-700">Remarks <span class="font-normal text-sand-500">(optional)</span></label>
-                        <textarea id="arrival-remarks" x-model="remarks" rows="2" maxlength="1000" placeholder="Anything worth noting about this group" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"></textarea>
                     </div>
                 </section>
 
-                @include('establishment.arrivals.partials.residence-fields', ['hideOptionalNote' => true])
+                @include('establishment.arrivals.partials.residence-fields')
 
                 @if ($isEdit)
                     <section class="rounded-md border border-sand-200 bg-sand-0 p-5 shadow-sm">
@@ -229,12 +212,8 @@
                             <dd class="font-semibold text-sand-900" x-text="visitType"></dd>
                         </div>
                         <div class="flex items-center justify-between gap-3">
-                            <dt class="text-sand-500">Philippine residents (known)</dt>
-                            <dd class="font-semibold text-sand-900" x-text="knownPhilippines ?? 'Not specified'"></dd>
-                        </div>
-                        <div class="flex items-center justify-between gap-3">
-                            <dt class="text-sand-500">Foreign residents (known)</dt>
-                            <dd class="font-semibold text-sand-900" x-text="knownForeign ?? 'Not specified'"></dd>
+                            <dt class="text-sand-500">Assigned to an origin</dt>
+                            <dd class="text-right font-semibold" :class="assignment.over ? 'text-warning' : 'text-sand-900'" x-text="totalNumber ? `${assignment.assigned} of ${totalNumber}` : '—'"></dd>
                         </div>
                         <div class="flex items-center justify-between gap-3">
                             <dt class="text-sand-500">Male / Female (known)</dt>
@@ -242,15 +221,24 @@
                         </div>
                     </dl>
 
+                    {{-- Origin breakdown, mirrored live from the Group Breakdown. --}}
                     <div class="flex flex-col gap-1.5 border-t border-sand-200 pt-3 text-xs">
-                        <p class="font-semibold text-sand-700">Optional details</p>
-                        <p class="text-sand-500">"Not specified" is fine: the total still counts.</p>
-                        <template x-for="line in completeness" :key="line.label">
-                            <p class="flex items-center justify-between gap-3">
-                                <span class="text-sand-500" x-text="line.label"></span>
-                                <span class="font-semibold" :class="line.tone" x-text="line.text"></span>
+                        <p class="font-semibold text-sand-700">Where the group is from</p>
+                        <template x-for="row in origins" :key="'summary-' + row.id">
+                            <p class="flex items-start justify-between gap-3">
+                                <span class="min-w-0 text-sand-700" x-text="rowLabel(row)"></span>
+                                <span class="shrink-0 text-right font-semibold text-sand-900" x-text="rowSummary(row)"></span>
                             </p>
                         </template>
+                        <p x-show="genderUnknown > 0" x-cloak class="flex items-center justify-between gap-3">
+                            <span class="text-sand-500">Gender not specified</span>
+                            <span class="font-semibold text-sand-700" x-text="genderUnknown"></span>
+                        </p>
+                        <p x-show="totalNumber" class="flex items-center justify-between gap-3">
+                            <span class="text-sand-500">Origin not specified</span>
+                            <span class="font-semibold" :class="assignment.over ? 'text-warning' : 'text-sand-700'" x-text="assignment.over ? 'Over the total' : assignment.notSpecified"></span>
+                        </p>
+                        <p class="text-sand-500">"Not specified" is fine: the total still counts.</p>
                     </div>
 
                     <ul x-show="visibleProblems.length" x-cloak class="flex flex-col gap-1 rounded-sm bg-danger-bg px-3 py-2 text-xs text-danger" role="alert">

@@ -21,7 +21,7 @@ class HotlinesController extends Controller
      */
     public function index(): View
     {
-        $objHotlines = Hotline::query()->active()->get()->groupBy('hot_agency_type');
+        $objHotlines = Hotline::query()->active()->with('extraNumbers')->get()->groupBy('hot_agency_type');
 
         return view('hotlines', [
             'hotlines' => $objHotlines,
