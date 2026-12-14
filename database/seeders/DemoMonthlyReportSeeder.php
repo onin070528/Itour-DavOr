@@ -11,6 +11,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\ArrivalResidence;
 use App\Enums\MonthlyReportStatus;
 use App\Enums\ReportSubmissionSource;
 use App\Enums\UserRole;
@@ -39,7 +40,9 @@ class DemoMonthlyReportSeeder extends Seeder
      *
      * Create-only and never in production (unless ALLOW_DEMO_SEEDING): a
      * report that already exists for a listing and month is left untouched,
-     * so real submissions are never overwritten.
+     * so real submissions are never overwritten. Demo reports seeded before
+     * the DOT Form DTA-1 place-of-residence figures existed get those
+     * figures filled in afterwards by _fillMissingResidenceFigures().
      */
     public function run(): void
     {
@@ -62,6 +65,8 @@ class DemoMonthlyReportSeeder extends Seeder
                 $this->_createReport($objListing, $intMonth, $objSubmitter, $objVerifier);
             } // end for month
         } // end foreach listing
+
+        $this->_fillMissingResidenceFigures();
     }
 
     /**
@@ -97,11 +102,142 @@ class DemoMonthlyReportSeeder extends Seeder
             'mar_party_local' => $intLocal,
             'mar_party_foreign' => $intForeign,
             'mar_total_visitors' => $intTotal,
+            ...$this->_residenceFigures($objListing->lst_id, $intTotal, $intMale, $intLocal, $intForeign),
             'mar_submitted_by' => $objSubmitter?->usr_id,
             'mar_submitted_at' => now(),
             'mar_verified_by' => $objVerifier?->usr_id,
             'mar_verified_at' => now(),
             'mar_remarks' => 'Demo data',
         ]);
+    }
+
+    /**
+     * The DOT Form DTA-1 place-of-residence figures for one demo report,
+     * derived from the figures the report already carries, so the two
+     * always agree:
+     *  - Foreign Country Residence is the report's foreign total.
+     *  - The Philippine total is split between This City/Municipality,
+     *    Other City/Municipality and Other Province by a share set that
+     *    depends on the listing id, so municipalities do not all look the
+     *    same.
+     *  - Male is distributed over the four groups in proportion to their
+     *    totals and Female is the remainder, so each group's Male + Female
+     *    is its Total, and the four groups add up to the report's Male,
+     *    Female and Total exactly (no "Not specified" rest, no row that
+     *    OfficialReportBuilder::validateColumnSums() would flag).
+     *
+     * @return array<string, int> Column name => figure, for the twelve
+     *                            mar_res_* columns.
+     */
+    private function _residenceFigures(int $intListingId, int $intTotal, int $intMale, int $intLocal, int $intForeign): array
+    {
+        $arrShareSets = [
+            [0.30, 0.26, 0.44],
+            [0.38, 0.22, 0.40],
+            [0.34, 0.30, 0.36],
+        ];
+        $arrShares = $arrShareSets[$intListingId % count($arrShareSets)];
+        [$intThisMun, $intOtherMun, $intOtherProv] = $this->_splitByWeights($intLocal, $arrShares);
+
+        $arrGroupTotals = [
+            ArrivalResidence::ThisMunicipality->value => $intThisMun,
+            ArrivalResidence::OtherMunicipality->value => $intOtherMun,
+            ArrivalResidence::OtherProvince->value => $intOtherProv,
+            ArrivalResidence::ForeignCountry->value => $intForeign,
+        ];
+        $arrGroupMales = $this->_splitByWeights($intMale, array_values($arrGroupTotals));
+        $arrFigures = [];
+        $intGroupIndex = 0;
+
+        foreach ($arrGroupTotals as $strGroup => $intGroupTotal) {
+            // A group can never hold more men than visitors; any excess
+            // moves on to the next group, which then has the room for it.
+            $intGroupMale = min($arrGroupMales[$intGroupIndex], $intGroupTotal);
+            $intCarry = $arrGroupMales[$intGroupIndex] - $intGroupMale;
+            $intGroupIndex++;
+
+            if ($intCarry > 0 && isset($arrGroupMales[$intGroupIndex])) {
+                $arrGroupMales[$intGroupIndex] += $intCarry;
+            }
+
+            $arrFigures["mar_res_{$strGroup}_male"] = $intGroupMale;
+            $arrFigures["mar_res_{$strGroup}_female"] = $intGroupTotal - $intGroupMale;
+            $arrFigures["mar_res_{$strGroup}_total"] = $intGroupTotal;
+        } // end foreach group
+
+        return $arrFigures;
+    }
+
+    /**
+     * Splits a whole number by the given weights with the largest-remainder
+     * method, so the parts are whole numbers that add up to the amount
+     * exactly. An amount of zero, or weights that are all zero, gives
+     * zeros.
+     *
+     * @param  array<int, float|int>  $arrWeights
+     * @return array<int, int> One part per weight, in the same order.
+     */
+    private function _splitByWeights(int $intAmount, array $arrWeights): array
+    {
+        $fltWeightSum = array_sum($arrWeights);
+        $arrParts = array_fill(0, count($arrWeights), 0);
+
+        if ($intAmount <= 0 || $fltWeightSum <= 0) {
+            return $arrParts;
+        }
+
+        $arrRemainders = [];
+
+        foreach ($arrWeights as $intIndex => $fltWeight) {
+            $fltExact = $intAmount * ($fltWeight / $fltWeightSum);
+            $arrParts[$intIndex] = (int) floor($fltExact);
+            $arrRemainders[$intIndex] = $fltExact - $arrParts[$intIndex];
+        } // end foreach weight
+
+        arsort($arrRemainders);
+        $intRest = $intAmount - array_sum($arrParts);
+
+        foreach (array_keys($arrRemainders) as $intIndex) {
+            if ($intRest <= 0) {
+                break;
+            }
+
+            $arrParts[$intIndex]++;
+            $intRest--;
+        } // end foreach remainder
+
+        return $arrParts;
+    }
+
+    /**
+     * Fills the place-of-residence figures on demo reports that were seeded
+     * before those columns were part of this seeder.
+     *
+     * Additive only, and deliberately narrow: a report is touched only when
+     * it is one of this seeder's own rows (mar_remarks = 'Demo data') AND
+     * every one of its twelve mar_res_* columns is still NULL. No existing
+     * figure is ever overwritten, and a real submission — which never
+     * carries that remark — is never touched.
+     */
+    private function _fillMissingResidenceFigures(): void
+    {
+        $objReports = MonthlyArrivalReport::query()
+            ->where('mar_remarks', 'Demo data')
+            ->whereNotNull('mar_total_visitors')
+            ->get()
+            ->reject(fn (MonthlyArrivalReport $objReport) => $objReport->hasResidenceBreakdown());
+
+        foreach ($objReports as $objReport) {
+            $intTotal = (int) $objReport->mar_total_visitors;
+            $intForeign = min((int) $objReport->mar_party_foreign, $intTotal);
+            $intLocal = min((int) $objReport->mar_party_local, $intTotal - $intForeign);
+            $intMale = min((int) $objReport->mar_party_male, $intTotal);
+
+            $objReport->forceFill($this->_residenceFigures($objReport->lst_id, $intTotal, $intMale, $intLocal, $intForeign))->save();
+        } // end foreach report
+
+        if ($objReports->isNotEmpty()) {
+            $this->command?->info("DemoMonthlyReportSeeder: place-of-residence figures filled in on {$objReports->count()} demo reports.");
+        }
     }
 }
