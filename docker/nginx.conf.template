@@ -27,6 +27,18 @@ http {
             try_files $uri $uri/ /index.php?$query_string;
         }
 
+        # The browser must always check for a new service worker (docs/pwa_offline.md).
+        location = /sw.js {
+            add_header Cache-Control "no-cache";
+            try_files $uri =404;
+        }
+
+        location = /manifest.webmanifest {
+            types { }
+            default_type application/manifest+json;
+            try_files $uri =404;
+        }
+
         location ~ \.php$ {
             include fastcgi_params;
             fastcgi_pass 127.0.0.1:9000;

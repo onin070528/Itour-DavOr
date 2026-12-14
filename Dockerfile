@@ -33,6 +33,8 @@ WORKDIR /var/www/html
 COPY . .
 COPY --from=vendor /app/vendor ./vendor
 COPY --from=assets /app/public/build ./public/build
+# The service worker is generated into public/ (not public/build) and is not in Git.
+COPY --from=assets /app/public/sw.js /app/public/workbox-*.js ./public/
 COPY --from=vendor /usr/bin/composer /usr/bin/composer
 
 COPY docker/nginx.conf.template /etc/nginx/nginx.conf.template
