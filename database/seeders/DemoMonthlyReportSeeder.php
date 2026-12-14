@@ -3,8 +3,9 @@
 /**
  * iTOUR — Davao Oriental Tourism Information System
  *
- * Purpose: Seeds demo Verified monthly arrival reports for 2026 so the PTO
- * Tourism Monitoring Dashboard has live figures to show on a demo deployment.
+ * Purpose: Seeds demo Verified monthly arrival reports for 2026 — and a
+ * reporting establishment for any municipality that has none — so the PTO
+ * Tourism Monitoring Dashboard has live figures on a demo deployment.
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
@@ -13,13 +14,17 @@ namespace Database\Seeders;
 
 use App\Enums\ArrivalResidence;
 use App\Enums\MonthlyReportStatus;
+use App\Enums\ReportingMethod;
 use App\Enums\ReportSubmissionSource;
 use App\Enums\UserRole;
+use App\Models\Category;
 use App\Models\Listing;
 use App\Models\MonthlyArrivalReport;
+use App\Models\Municipality;
 use App\Models\User;
 use Database\Seeders\Concerns\RefusesProduction;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 class DemoMonthlyReportSeeder extends Seeder
 {
@@ -49,6 +54,8 @@ class DemoMonthlyReportSeeder extends Seeder
         if ($this->isRefusedInProduction('demo monthly reports')) {
             return;
         }
+
+        $this->_ensureReportingListings();
 
         // A fresh DatabaseSeeder run assigns check-in uuids only at the very end,
         // and QR eligibility needs one, so fill any missing uuid first.
@@ -109,6 +116,54 @@ class DemoMonthlyReportSeeder extends Seeder
             'mar_verified_at' => now(),
             'mar_remarks' => 'Demo data',
         ]);
+    }
+
+    /**
+     * Gives every municipality that has no reporting listing of its own one
+     * demo establishment, so each of the province's 11 LGUs has something
+     * to report and the municipal and provincial screens are not blank for
+     * half the province.
+     *
+     * The fixtures follow the two RbacDemoAccountSeeder already creates:
+     * named "iTOUR Demo Establishment (<Municipality>)", listed in
+     * TourismCatalog::DEMO_FIXTURE_SLUGS, and left in Draft, so they are
+     * never publicly visible and no invented business appears in the public
+     * directory. They report on paper through their LGU (no account).
+     *
+     * Create-only: a municipality that already has a QR-enabled listing is
+     * skipped, and an existing fixture is never updated.
+     */
+    private function _ensureReportingListings(): void
+    {
+        $intAccommodationCategoryId = Category::query()->where('cat_name', 'Accommodation')->value('cat_id');
+        $objListingsByMunicipality = Listing::query()->whereNotNull('mun_id')->get()->groupBy('mun_id');
+
+        foreach (Municipality::query()->orderBy('mun_name')->get() as $objMunicipality) {
+            $blnHasReportingListing = $objListingsByMunicipality
+                ->get($objMunicipality->mun_id, collect())
+                ->contains(fn (Listing $objListing) => $objListing->isQrEnabled());
+
+            if ($blnHasReportingListing) {
+                continue;
+            }
+
+            Listing::query()->firstOrCreate(
+                ['lst_slug' => 'itour-demo-establishment-'.Str::slug($objMunicipality->mun_name)],
+                [
+                    'lst_name' => "iTOUR Demo Establishment ({$objMunicipality->mun_name})",
+                    'lst_category' => 'accommodation',
+                    'lst_municipality' => $objMunicipality->mun_name,
+                    'cat_id' => $intAccommodationCategoryId,
+                    'lst_type' => 'Resort',
+                    'mun_id' => $objMunicipality->mun_id,
+                    'lst_barangay' => 'Poblacion',
+                    'lst_description' => 'Demo reporting fixture — not a real establishment. Gives this municipality a monthly arrival report so the LGU and provincial reporting screens have data.',
+                    'lst_status' => 'DRAFT',
+                    // No linked account, so its reports are encoded by its LGU.
+                    'lst_reporting_mode' => ReportingMethod::ManualPaper,
+                ]
+            );
+        } // end foreach municipality
     }
 
     /**

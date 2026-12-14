@@ -50,11 +50,13 @@ class DatabaseSeeder extends Seeder
             ListingSeeder::class,
             $blnIsFirstCategorySetup ? CategorySeeder::class : null,
             ArrivalSeeder::class,
-            MunicipalReportSeeder::class,
             HistoricalArrivalSeeder::class,
             RbacScopeBackfillSeeder::class,
             RbacDemoAccountSeeder::class,
             DemoMonthlyReportSeeder::class,
+            // After DemoMonthlyReportSeeder: it consolidates the
+            // establishment reports that seeder creates.
+            MunicipalReportSeeder::class,
             SentimentLexiconSeeder::class,
             FeedbackIssueLexiconSeeder::class,
             FeedbackSeeder::class,
