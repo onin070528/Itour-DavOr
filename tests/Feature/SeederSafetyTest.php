@@ -19,6 +19,7 @@ use App\Support\TourismCatalog;
 use Database\Seeders\ArrivalSeeder;
 use Database\Seeders\CategorySeeder;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\DemoAccountLinkSeeder;
 use Database\Seeders\DemoMonthlyReportSeeder;
 use Database\Seeders\ListingSeeder;
 use Database\Seeders\MunicipalitySeeder;
@@ -195,6 +196,7 @@ test('the central demo listing list names every demo establishment and no destin
         'delicacies-hub', 'tourist-transport-terminal', 'itour-demo-establishment-mati', 'itour-demo-establishment-baganga',
         'itour-demo-establishment-banaybanay', 'itour-demo-establishment-boston', 'itour-demo-establishment-caraga',
         'itour-demo-establishment-lupon', 'itour-demo-establishment-manay', 'itour-demo-establishment-tarragona',
+        'itour-demo-aliwagwag-eco-lodge',
     ]);
 });
 
@@ -207,7 +209,7 @@ test('in production the demo seeders write nothing', function (string $strSeeder
     seederSafetyRunInProduction($strSeederClass);
 
     expect(seederSafetySnapshot())->toBe($arrBefore);
-})->with([UserSeeder::class, MunicipalReportSeeder::class, ArrivalSeeder::class, RbacDemoAccountSeeder::class]);
+})->with([UserSeeder::class, MunicipalReportSeeder::class, ArrivalSeeder::class, RbacDemoAccountSeeder::class, DemoAccountLinkSeeder::class]);
 
 test('in production ListingSeeder seeds only the curated destinations', function () {
     seederSafetyRunInProduction(ListingSeeder::class);

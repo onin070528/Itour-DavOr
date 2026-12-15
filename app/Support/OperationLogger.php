@@ -24,6 +24,12 @@ use Throwable;
 class OperationLogger
 {
     /**
+     * The role recorded for a system or script action (no account);
+     * opl_user_role is required, and the Audit Logs page shows it as-is.
+     */
+    public const SYSTEM_ROLE = 'system';
+
+    /**
      * @param  array<string, mixed>  $arrNewValues  Safe, already-masked field values — see diff().
      */
     public static function created(User $objUser, string $strEntityType, int $intEntityId, ?int $intMunicipalityId, ?int $intEstablishmentId, array $arrNewValues): void
@@ -181,6 +187,33 @@ class OperationLogger
     }
 
     /**
+     * A record created by a system or maintenance script (for example a
+     * demo-data seeder), not by a signed-in person. Logged with no user,
+     * like purged(), so the audit trail never claims an account did it.
+     *
+     * @param  array<string, mixed>  $arrNewValues  Safe field values.
+     */
+    public static function systemCreated(string $strEntityType, int $intEntityId, ?int $intMunicipalityId, ?int $intEstablishmentId, array $arrNewValues, ?string $strReason = null): void
+    {
+        self::write('create', null, $strEntityType, $intEntityId, $intMunicipalityId, $intEstablishmentId, null, $arrNewValues ?: null, $strReason);
+    }
+
+    /**
+     * A record changed by a system or maintenance script, not by a
+     * signed-in person — logged with no user (see systemCreated()).
+     *
+     * @param  ?array{old: array<string, mixed>, new: array<string, mixed>}  $arrDiff
+     */
+    public static function systemUpdated(string $strEntityType, int $intEntityId, ?int $intMunicipalityId, ?int $intEstablishmentId, ?array $arrDiff, ?string $strReason = null): void
+    {
+        if ($arrDiff === null) {
+            return;
+        }
+
+        self::write('update', null, $strEntityType, $intEntityId, $intMunicipalityId, $intEstablishmentId, $arrDiff['old'] ?? null, $arrDiff['new'] ?? null, $strReason);
+    }
+
+    /**
      * An LGU resubmitting over an already-Verified (APPROVED) municipal
      * report — the only way such a report can become editable again. Kept
      * distinct from consolidated() so the audit trail reads as "reopened a
@@ -280,7 +313,7 @@ class OperationLogger
      */
     private static function write(
         string $strAction,
-        User $objUser,
+        ?User $objUser,
         string $strEntityType,
         ?int $intEntityId,
         ?int $intMunicipalityId,
@@ -291,8 +324,10 @@ class OperationLogger
     ): void {
         try {
             OperationLog::query()->create([
-                'usr_id' => $objUser->usr_id,
-                'opl_user_role' => $objUser->usr_role?->value,
+                // No user means a system or script action (systemCreated(),
+                // systemUpdated()): no account, role, or request address.
+                'usr_id' => $objUser?->usr_id,
+                'opl_user_role' => $objUser ? $objUser->usr_role?->value : self::SYSTEM_ROLE,
                 'opl_action' => $strAction,
                 'opl_entity_type' => $strEntityType,
                 'opl_entity_id' => $intEntityId,
@@ -301,7 +336,7 @@ class OperationLogger
                 'opl_old_values' => $arrOldValues ?: null,
                 'opl_new_values' => $arrNewValues ?: null,
                 'opl_reason' => $strReason,
-                'opl_ip_address' => Request::ip(),
+                'opl_ip_address' => $objUser ? Request::ip() : null,
             ]);
         } catch (Throwable $objException) {
             // Never let a logging failure break the action it's logging.

@@ -14,13 +14,13 @@
 namespace Database\Seeders;
 
 use App\Enums\MonthlyReportStatus;
-use App\Enums\UserRole;
 use App\Models\MonthlyArrivalReport;
 use App\Models\MunicipalReport;
 use App\Models\User;
 use App\Support\OfficialReportBuilder;
 use Carbon\CarbonImmutable;
 use Database\Seeders\Concerns\RefusesProduction;
+use Database\Seeders\Concerns\ResolvesDemoAccounts;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 
@@ -49,7 +49,7 @@ use Illuminate\Support\Collection;
  */
 class MunicipalReportSeeder extends Seeder
 {
-    use RefusesProduction;
+    use RefusesProduction, ResolvesDemoAccounts;
 
     /** The demo reporting year, matching DemoMonthlyReportSeeder. */
     private const YEAR = 2026;
@@ -82,7 +82,7 @@ class MunicipalReportSeeder extends Seeder
             return;
         }
 
-        $objPto = User::query()->where('usr_role', UserRole::PtoAdministrator)->orderBy('usr_id')->first();
+        $objPto = $this->_activePtoAccount();
         $objVerifiedReports = MonthlyArrivalReport::query()
             ->where('mar_status', MonthlyReportStatus::Verified)
             ->whereYear('mar_period_month', self::YEAR)
@@ -143,11 +143,7 @@ class MunicipalReportSeeder extends Seeder
         $dtmMonth = CarbonImmutable::create(self::YEAR, $intMonth, 1);
         $intTotal = (int) $objGroup->sum('mar_total_visitors');
         $strMunicipality = (string) $objGroup->first()->listing?->lst_municipality;
-        $objSubmitter = User::query()
-            ->where('usr_role', UserRole::Lgu)
-            ->where('mun_id', $intMunicipalityId)
-            ->orderBy('usr_id')
-            ->first() ?? $objPto;
+        $objSubmitter = $this->_activeLguAccount($intMunicipalityId) ?? $objPto;
 
         if ($objSubmitter === null) {
             return null;
@@ -160,10 +156,15 @@ class MunicipalReportSeeder extends Seeder
             ->first();
 
         if ($objExisting !== null) {
-            if ($blnWasUnconsolidated) {
+            $blnTotalChanges = $blnWasUnconsolidated && (int) $objExisting->mrp_total_arrivals !== $intTotal;
+
+            if ($blnTotalChanges) {
                 // The row, its status and its remarks stay; only the total is
                 // brought in step with the establishment reports below it.
-                $objExisting->forceFill(['mrp_total_arrivals' => $intTotal])->save();
+                // A frozen official document showing the old total is
+                // cleared, so _refreshFrozenSnapshot() rebuilds it once the
+                // new establishment reports are attached.
+                $objExisting->forceFill(['mrp_total_arrivals' => $intTotal, 'mrp_frozen_snapshot' => null])->save();
             }
 
             return $objExisting;

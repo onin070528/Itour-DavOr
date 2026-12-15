@@ -26,7 +26,7 @@ class DatabaseSeeder extends Seeder
      *    and the curated destinations of ListingSeeder.
      *  - Demo data (refused in production by Concerns\RefusesProduction):
      *    UserSeeder, ListingSeeder's establishments, ArrivalSeeder,
-     *    MunicipalReportSeeder, RbacDemoAccountSeeder,
+     *    MunicipalReportSeeder, RbacDemoAccountSeeder, DemoAccountLinkSeeder,
      *    DemoMonthlyReportSeeder, FeedbackSeeder.
      * The demo seeders and ListingSeeder are create-only, so running this
      * again never overwrites listings, accounts, arrivals, or reports edited
@@ -53,6 +53,9 @@ class DatabaseSeeder extends Seeder
             HistoricalArrivalSeeder::class,
             RbacScopeBackfillSeeder::class,
             RbacDemoAccountSeeder::class,
+            // After the accounts exist and are linked, before the demo
+            // reports: links demo data to the active accounts.
+            DemoAccountLinkSeeder::class,
             DemoMonthlyReportSeeder::class,
             // After DemoMonthlyReportSeeder: it consolidates the
             // establishment reports that seeder creates.

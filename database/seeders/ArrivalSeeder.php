@@ -13,16 +13,18 @@ namespace Database\Seeders;
 use App\Models\Listing;
 use App\Support\EstablishmentMockData;
 use Database\Seeders\Concerns\RefusesProduction;
+use Database\Seeders\Concerns\ResolvesDemoAccounts;
 use Illuminate\Database\Seeder;
 
 class ArrivalSeeder extends Seeder
 {
-    use RefusesProduction;
+    use RefusesProduction, ResolvesDemoAccounts;
 
     /**
      * Moves Botanika Nature Resort's demo front-desk arrivals — the only
      * establishment App\Support\EstablishmentMockData::seedArrivals() has
-     * rows for — into the real `tbl_arrivals` table (source: staff), verbatim.
+     * rows for — into the real `tbl_arrivals` table (source: staff), verbatim,
+     * recorded by the resort's own front-desk account when it has one.
      *
      * Create-only and never in production: once the listing has any
      * front-desk (staff) arrival, nothing is deleted, replaced, or added.
@@ -45,6 +47,8 @@ class ArrivalSeeder extends Seeder
             return;
         }
 
+        $intRecordedBy = $this->_establishmentAccount($objListing->lst_id)?->usr_id;
+
         $objListing->arrivals()->forceCreateMany(
             collect(EstablishmentMockData::seedArrivals($objListing->lst_name))->map(fn (array $arrRow) => [
                 'arr_source' => 'staff',
@@ -55,6 +59,7 @@ class ArrivalSeeder extends Seeder
                 'arr_remarks' => $arrRow['remarks'],
                 'arr_status' => $arrRow['status'],
                 'arr_party_size' => 1,
+                'recorded_by' => $intRecordedBy,
             ])->all()
         );
     }

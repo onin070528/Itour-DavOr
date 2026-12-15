@@ -16,19 +16,19 @@ use App\Enums\ArrivalResidence;
 use App\Enums\MonthlyReportStatus;
 use App\Enums\ReportingMethod;
 use App\Enums\ReportSubmissionSource;
-use App\Enums\UserRole;
 use App\Models\Category;
 use App\Models\Listing;
 use App\Models\MonthlyArrivalReport;
 use App\Models\Municipality;
 use App\Models\User;
 use Database\Seeders\Concerns\RefusesProduction;
+use Database\Seeders\Concerns\ResolvesDemoAccounts;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
 class DemoMonthlyReportSeeder extends Seeder
 {
-    use RefusesProduction;
+    use RefusesProduction, ResolvesDemoAccounts;
 
     private const YEAR = 2026;
 
@@ -61,15 +61,23 @@ class DemoMonthlyReportSeeder extends Seeder
         // and QR eligibility needs one, so fill any missing uuid first.
         Listing::backfillMissingUuids();
 
-        $objPto = User::query()->where('usr_role', UserRole::PtoAdministrator)->orderBy('usr_id')->first();
+        $objPto = $this->_activePtoAccount();
         $objListings = Listing::query()->whereNotNull('mun_id')->get()->filter(fn (Listing $objListing) => $objListing->isQrEnabled());
 
+        // Summary comment: each report is linked to the accounts that would
+        // really handle it. A listing with its own account submits online;
+        // one without is encoded on paper by its municipality's LGU. The
+        // municipality's LGU verifies either way. Active accounts are
+        // preferred, so demo data never lands on a retired account.
         foreach ($objListings as $objListing) {
-            $objSubmitter = User::query()->where('lst_id', $objListing->lst_id)->first() ?? $objPto;
-            $objVerifier = User::query()->where('usr_role', UserRole::Lgu)->where('mun_id', $objListing->mun_id)->first() ?? $objPto;
+            $objEstablishment = $this->_establishmentAccount($objListing->lst_id);
+            $objLgu = $this->_activeLguAccount($objListing->mun_id);
+            $objSubmitter = $objEstablishment ?? $objLgu ?? $objPto;
+            $objSource = $objEstablishment ? ReportSubmissionSource::Digital : ReportSubmissionSource::ManualPaper;
+            $objVerifier = $objLgu ?? $objPto;
 
             for ($intMonth = 1; $intMonth <= self::LAST_MONTH; $intMonth++) {
-                $this->_createReport($objListing, $intMonth, $objSubmitter, $objVerifier);
+                $this->_createReport($objListing, $intMonth, $objSubmitter, $objVerifier, $objSource);
             } // end for month
         } // end foreach listing
 
@@ -79,7 +87,7 @@ class DemoMonthlyReportSeeder extends Seeder
     /**
      * Creates the Verified report for one listing and month unless it exists.
      */
-    private function _createReport(Listing $objListing, int $intMonth, ?User $objSubmitter, ?User $objVerifier): void
+    private function _createReport(Listing $objListing, int $intMonth, ?User $objSubmitter, ?User $objVerifier, ReportSubmissionSource $objSource): void
     {
         $dtmPeriod = sprintf('%d-%02d-01', self::YEAR, $intMonth);
 
@@ -102,7 +110,7 @@ class DemoMonthlyReportSeeder extends Seeder
             'lst_id' => $objListing->lst_id,
             'mun_id' => $objListing->mun_id,
             'mar_period_month' => $dtmPeriod,
-            'mar_submission_source' => ReportSubmissionSource::Digital,
+            'mar_submission_source' => $objSource,
             'mar_status' => MonthlyReportStatus::Verified,
             'mar_party_male' => $intMale,
             'mar_party_female' => $intTotal - $intMale,

@@ -42,6 +42,7 @@ class TourismCatalog
         'itour-demo-establishment-lupon',
         'itour-demo-establishment-manay',
         'itour-demo-establishment-tarragona',
+        'itour-demo-aliwagwag-eco-lodge',
     ];
 
     /**
