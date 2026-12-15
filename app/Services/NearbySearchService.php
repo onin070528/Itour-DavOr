@@ -100,6 +100,8 @@ class NearbySearchService
         // subquery is aliased as tbl_listings so rows hydrate as Listing models.
         return Listing::query()
             ->fromSub($objCandidates, 'tbl_listings')
+            // Selecting columns first: with a subquery in FROM, Laravel cannot build the default "<from>.*" column.
+            ->select('tbl_listings.*')
             ->withRatingSummary()
             ->where('distance_km', '<=', $fltSearchRadiusKm)
             ->orderBy('distance_km')
