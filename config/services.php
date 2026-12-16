@@ -30,6 +30,11 @@ return [
         'key' => env('RESEND_API_KEY'),
     ],
 
+    // Email over Brevo's HTTPS API (MAIL_MAILER=brevo, App\Mail\BrevoApiTransport).
+    'brevo' => [
+        'key' => env('BREVO_API_KEY'),
+    ],
+
     'ses' => [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),

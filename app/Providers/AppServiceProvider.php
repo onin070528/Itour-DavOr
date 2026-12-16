@@ -10,6 +10,7 @@
 
 namespace App\Providers;
 
+use App\Mail\BrevoApiTransport;
 use App\Models\EstablishmentImage;
 use App\Models\Municipality;
 use App\Models\User;
@@ -24,6 +25,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -66,6 +68,15 @@ class AppServiceProvider extends ServiceProvider
             URL::forceRootUrl($strAppUrl);
             URL::forceScheme('https');
         }
+
+        // MAIL_MAILER=brevo sends email over Brevo's HTTPS API, for hosts
+        // that block SMTP ports (Render's free plan).
+        Mail::extend('brevo', function (array $arrConfig) {
+            return new BrevoApiTransport(
+                (string) config('services.brevo.key'),
+                (int) ($arrConfig['timeout'] ?? 15),
+            );
+        });
 
         // Login brute-force throttling — keyed by email+IP so a flood of
         // attempts against one account from many IPs is still limited, and

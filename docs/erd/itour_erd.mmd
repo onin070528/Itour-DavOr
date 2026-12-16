@@ -1,0 +1,492 @@
+erDiagram
+  tbl_activities {
+    bigint act_id PK
+    varchar act_name
+    varchar act_slug UK
+    varchar act_summary
+    varchar act_tip "nullable"
+    varchar act_image "nullable"
+    varchar act_photo_credit "nullable"
+    varchar act_photo_credit_short "nullable"
+    varchar act_photo_source_url "nullable"
+    varchar act_photo_status
+    boolean act_is_signature
+    boolean act_water_based
+    integer act_sort_order
+    boolean act_is_published
+    bigint act_created_by FK "nullable"
+    bigint act_updated_by FK "nullable"
+    timestamp act_created_at "nullable"
+    timestamp act_updated_at "nullable"
+  }
+  tbl_activity_tags {
+    bigint atg_id PK
+    bigint act_id FK,UK
+    varchar atg_tag UK
+  }
+  tbl_announcements {
+    bigint ann_id PK
+    varchar ann_title
+    text ann_body
+    varchar ann_type
+    timestamp ann_start_date "nullable"
+    timestamp ann_end_date "nullable"
+    boolean ann_is_published
+    bigint ann_created_by FK "nullable"
+    bigint ann_updated_by FK "nullable"
+    timestamp ann_created_at "nullable"
+    timestamp ann_updated_at "nullable"
+    varchar ann_level
+    boolean ann_affects_water
+    varchar ann_short_text "nullable"
+  }
+  tbl_arrivals {
+    bigint arr_id PK
+    bigint lst_id FK
+    varchar arr_source
+    date arr_date
+    varchar arr_visitor_name "nullable"
+    varchar arr_visitor_contact "nullable"
+    varchar arr_gender "nullable"
+    varchar arr_classification "nullable"
+    text arr_remarks "nullable"
+    integer arr_party_male "nullable"
+    integer arr_party_female "nullable"
+    integer arr_party_local "nullable"
+    integer arr_party_foreign "nullable"
+    integer arr_party_size
+    varchar arr_status
+    timestamp arr_created_at "nullable"
+    timestamp arr_updated_at "nullable"
+    varchar arr_visit_type "nullable"
+    bigint mar_id FK "nullable"
+    varchar arr_local_origin_scope "nullable"
+    varchar arr_local_origin_place "nullable"
+    varchar arr_foreign_country "nullable"
+    bigint recorded_by FK "nullable"
+    integer arr_res_this_mun_male "nullable"
+    integer arr_res_this_mun_female "nullable"
+    integer arr_res_this_mun_total "nullable"
+    integer arr_res_other_mun_male "nullable"
+    integer arr_res_other_mun_female "nullable"
+    integer arr_res_other_mun_total "nullable"
+    integer arr_res_other_prov_male "nullable"
+    integer arr_res_other_prov_female "nullable"
+    integer arr_res_other_prov_total "nullable"
+    integer arr_res_foreign_male "nullable"
+    integer arr_res_foreign_female "nullable"
+    integer arr_res_foreign_total "nullable"
+    bigint arr_verified_by FK "nullable"
+    timestamp arr_verified_at "nullable"
+    text arr_review_remarks "nullable"
+    varchar arr_submission_key UK "nullable"
+    json arr_origin_details "nullable, pending migration"
+  }
+  tbl_categories {
+    bigint cat_id PK
+    varchar cat_name UK
+    smallint cat_sort_order
+    boolean cat_is_active
+    boolean cat_is_qr_enabled
+    timestamp cat_created_at "nullable"
+    timestamp cat_updated_at "nullable"
+  }
+  tbl_establishment_images {
+    bigint img_id PK
+    bigint lst_id FK
+    varchar img_path "nullable"
+    varchar img_thumbnail_path "nullable"
+    varchar img_alt_text "nullable"
+    varchar img_credit "nullable"
+    varchar img_source_role
+    varchar img_status
+    boolean img_is_cover
+    smallint img_sort_order
+    char img_hash
+    varchar img_review_note "nullable"
+    bigint img_uploaded_by FK
+    bigint img_reviewed_by FK "nullable"
+    timestamp img_reviewed_at "nullable"
+    bigint img_replaces_id FK "nullable"
+    boolean img_has_ownership_declared
+    timestamp img_archived_at "nullable"
+    timestamp img_created_at "nullable"
+    timestamp img_updated_at "nullable"
+    bigint img_lgu_verified_by FK "nullable"
+    timestamp img_lgu_verified_at "nullable"
+    varchar img_photo_credit_short "nullable"
+    varchar img_photo_source_url "nullable"
+    varchar img_photo_status
+  }
+  tbl_events {
+    bigint evt_id PK
+    varchar evt_title
+    varchar evt_slug UK
+    text evt_description
+    bigint mun_id FK
+    varchar evt_venue "nullable"
+    double evt_lat "nullable"
+    double evt_lng "nullable"
+    date evt_start_date
+    date evt_end_date
+    varchar evt_image "nullable"
+    varchar evt_photo_credit "nullable"
+    varchar evt_photo_credit_short "nullable"
+    varchar evt_photo_source_url "nullable"
+    varchar evt_photo_status
+    varchar evt_contact_info "nullable"
+    varchar evt_status
+    text evt_review_remarks "nullable"
+    bigint evt_created_by FK "nullable"
+    bigint evt_updated_by FK "nullable"
+    timestamp evt_created_at "nullable"
+    timestamp evt_updated_at "nullable"
+    smallint evt_image_focus_x "nullable"
+    smallint evt_image_focus_y "nullable"
+  }
+  tbl_feedback {
+    bigint fbk_id PK
+    bigint lst_id FK
+    varchar fbk_name "nullable"
+    smallint fbk_rating
+    text fbk_text
+    varchar fbk_language
+    varchar fbk_sentiment
+    numeric fbk_polarity
+    timestamp fbk_created_at "nullable"
+    timestamp fbk_updated_at "nullable"
+    varchar fbk_email "nullable"
+    date fbk_visit_date "nullable"
+    varchar fbk_visit_purpose "nullable"
+    varchar fbk_visitor_origin "nullable"
+    json fbk_aspect_ratings "nullable"
+    boolean fbk_would_recommend "nullable"
+  }
+  tbl_feedback_issue_lexicons {
+    bigint fil_id PK
+    varchar fil_keyword UK
+    varchar fil_issue_category
+    smallint fil_weight
+    timestamp fil_created_at "nullable"
+    timestamp fil_updated_at "nullable"
+  }
+  tbl_feedback_issues {
+    bigint fbi_id PK
+    bigint fbk_id FK,UK
+    varchar fbi_issue_category UK
+    varchar fbi_matched_keyword "nullable"
+    timestamp fbi_created_at "nullable"
+  }
+  tbl_feedbacks {
+    bigint fbk_id PK
+    bigint lst_id FK
+    varchar fbk_tourist_name "nullable"
+    text fbk_original_text
+    text fbk_translated_text "nullable"
+    varchar fbk_detected_language "nullable"
+    date fbk_visit_date "nullable"
+    timestamp fbk_consent_at
+    char fbk_content_hash
+    varchar fbk_status
+    smallint fbk_positive_count "nullable"
+    smallint fbk_negative_count "nullable"
+    smallint fbk_total_word_count "nullable"
+    numeric fbk_sentiment_score "nullable"
+    varchar fbk_sentiment "nullable"
+    json fbk_matched_terms "nullable"
+    varchar fbk_failure_reason "nullable"
+    timestamp fbk_analyzed_at "nullable"
+    timestamp fbk_created_at "nullable"
+    timestamp fbk_updated_at "nullable"
+    smallint fbk_rating "nullable"
+    json fbk_aspect_ratings "nullable"
+    boolean fbk_would_recommend "nullable"
+  }
+  tbl_historical_arrivals {
+    bigint har_id PK
+    smallint har_year UK
+    smallint har_month UK
+    integer har_philippine_residents
+    integer har_foreign_nationals
+    integer har_overseas_filipinos
+    integer har_total_arrivals
+    varchar har_source
+    timestamp har_created_at "nullable"
+  }
+  tbl_hotlines {
+    bigint hot_id PK
+    varchar hot_agency_name
+    varchar hot_agency_type
+    varchar hot_contact_number
+    varchar hot_scope
+    boolean hot_is_24_7
+    boolean hot_is_active
+    smallint hot_sort_order
+    bigint hot_created_by FK "nullable"
+    bigint hot_updated_by FK "nullable"
+    timestamp hot_created_at "nullable"
+    timestamp hot_updated_at "nullable"
+  }
+  tbl_listing_images {
+    bigint lsi_id PK
+    bigint lst_id FK
+    varchar lsi_path
+    varchar lsi_caption "nullable"
+    boolean lsi_is_primary
+    integer lsi_sort_order
+    timestamp lsi_created_at "nullable"
+    timestamp lsi_updated_at "nullable"
+  }
+  tbl_listings {
+    bigint lst_id PK
+    varchar lst_slug UK
+    varchar lst_name
+    varchar lst_category
+    varchar lst_municipality
+    varchar lst_barangay
+    text lst_description "nullable"
+    numeric lst_rating "nullable"
+    json lst_tags "nullable"
+    varchar lst_image "nullable"
+    varchar lst_contact_office "nullable"
+    varchar lst_contact_phone "nullable"
+    varchar lst_hours "nullable"
+    varchar lst_email "nullable"
+    varchar lst_website "nullable"
+    varchar lst_status
+    timestamp lst_created_at "nullable"
+    timestamp lst_updated_at "nullable"
+    double lst_lat "nullable"
+    double lst_lng "nullable"
+    bigint mun_id FK "nullable"
+    varchar lst_owner_name "nullable"
+    bigint cat_id FK "nullable"
+    varchar lst_type "nullable"
+    varchar lst_license_number "nullable"
+    varchar lst_accreditation_status "nullable"
+    varchar lst_category_note "nullable"
+    varchar lst_reporting_mode "nullable"
+    uuid lst_uuid UK "nullable"
+    boolean lst_is_qr_enabled
+    text lst_review_remarks "nullable"
+    json lst_pending_changes "nullable"
+    text lst_visitor_information "nullable"
+    varchar lst_entrance_fee "nullable"
+    varchar lst_managing_level "nullable"
+    bigint lst_created_by FK "nullable"
+    bigint lst_updated_by FK "nullable"
+    varchar lst_pending_stage "nullable"
+    varchar lst_photo_credit "nullable"
+    varchar lst_photo_credit_short "nullable"
+    varchar lst_photo_source_url "nullable"
+    varchar lst_photo_status
+    text lst_how_to_get_there "nullable"
+    text lst_what_to_bring "nullable"
+    text lst_safety_rules "nullable"
+    varchar lst_best_time "nullable"
+  }
+  tbl_monthly_arrival_reports {
+    bigint mar_id PK
+    bigint lst_id FK,UK
+    bigint mun_id FK "nullable"
+    date mar_period_month UK
+    varchar mar_submission_source
+    varchar mar_status
+    integer mar_party_male
+    integer mar_party_female
+    integer mar_party_local
+    integer mar_party_foreign
+    integer mar_total_visitors
+    bigint mar_submitted_by FK "nullable"
+    timestamp mar_submitted_at "nullable"
+    bigint mar_verified_by FK "nullable"
+    timestamp mar_verified_at "nullable"
+    bigint mrp_id FK "nullable"
+    text mar_remarks "nullable"
+    timestamp mar_created_at "nullable"
+    timestamp mar_updated_at "nullable"
+    integer mar_res_this_mun_male "nullable"
+    integer mar_res_this_mun_female "nullable"
+    integer mar_res_this_mun_total "nullable"
+    integer mar_res_other_mun_male "nullable"
+    integer mar_res_other_mun_female "nullable"
+    integer mar_res_other_mun_total "nullable"
+    integer mar_res_other_prov_male "nullable"
+    integer mar_res_other_prov_female "nullable"
+    integer mar_res_other_prov_total "nullable"
+    integer mar_res_foreign_male "nullable"
+    integer mar_res_foreign_female "nullable"
+    integer mar_res_foreign_total "nullable"
+  }
+  tbl_municipal_reports {
+    bigint mrp_id PK
+    varchar mrp_municipality
+    bigint mrp_submitted_by FK
+    date mrp_period_start
+    date mrp_period_end
+    integer mrp_total_arrivals
+    varchar mrp_status
+    bigint mrp_reviewed_by FK "nullable"
+    timestamp mrp_reviewed_at "nullable"
+    text mrp_remarks "nullable"
+    timestamp mrp_created_at "nullable"
+    timestamp mrp_updated_at "nullable"
+    bigint mun_id FK "nullable"
+    varchar mrp_verification_code UK "nullable"
+    integer mrp_revision_number
+    bigint mrp_supersedes_id FK "nullable"
+    json mrp_frozen_snapshot "nullable"
+  }
+  tbl_municipalities {
+    bigint mun_id PK
+    varchar mun_name
+    varchar mun_code UK
+    varchar mun_province
+    timestamp mun_created_at "nullable"
+    timestamp mun_updated_at "nullable"
+    varchar mun_pcode UK "nullable"
+  }
+  tbl_notification_preferences {
+    bigint npf_id PK
+    bigint usr_id FK,UK
+    varchar npf_key UK
+    boolean npf_enabled
+    timestamp npf_created_at "nullable"
+    timestamp npf_updated_at "nullable"
+  }
+  tbl_operation_logs {
+    bigint opl_id PK
+    bigint usr_id FK "nullable"
+    varchar opl_user_role
+    varchar opl_action
+    varchar opl_entity_type
+    bigint opl_entity_id "nullable"
+    bigint mun_id FK "nullable"
+    bigint lst_id FK "nullable"
+    json opl_old_values "nullable"
+    json opl_new_values "nullable"
+    text opl_reason "nullable"
+    varchar opl_ip_address "nullable"
+    timestamp opl_created_at
+  }
+  tbl_security_logs {
+    bigint sec_id PK
+    varchar sec_event_type
+    bigint usr_id FK "nullable"
+    varchar sec_attempted_email "nullable"
+    bigint sec_target_user_id FK "nullable"
+    bigint mun_id FK "nullable"
+    varchar sec_ip_address "nullable"
+    varchar sec_user_agent "nullable"
+    json sec_details "nullable"
+    timestamp sec_created_at
+  }
+  tbl_sentiment_lexicons {
+    bigint slx_id PK
+    varchar slx_word UK
+    varchar slx_polarity
+    smallint slx_weight
+    timestamp slx_created_at "nullable"
+    timestamp slx_updated_at "nullable"
+  }
+  tbl_site_settings {
+    bigint sts_id PK
+    varchar sts_key UK
+    text sts_value "nullable"
+    timestamp sts_created_at "nullable"
+    timestamp sts_updated_at "nullable"
+    bigint sts_updated_by FK "nullable"
+  }
+  tbl_travel_tips {
+    bigint tip_id PK
+    varchar tip_title
+    varchar tip_icon
+    text tip_content
+    varchar tip_link_route "nullable"
+    integer tip_sort_order
+    boolean tip_is_published
+    bigint tip_created_by FK "nullable"
+    bigint tip_updated_by FK "nullable"
+    timestamp tip_created_at "nullable"
+    timestamp tip_updated_at "nullable"
+  }
+  tbl_users {
+    bigint usr_id PK
+    varchar usr_name
+    varchar usr_email UK
+    timestamp usr_email_verified_at "nullable"
+    varchar usr_password
+    varchar usr_remember_token "nullable"
+    timestamp usr_created_at "nullable"
+    timestamp usr_updated_at "nullable"
+    varchar usr_role "nullable"
+    varchar usr_organization_name "nullable"
+    varchar usr_organization_subtitle "nullable"
+    varchar usr_status
+    timestamp usr_last_login_at "nullable"
+    bigint mun_id FK "nullable"
+    bigint lst_id FK,UK "nullable"
+    bigint usr_created_by FK "nullable"
+    boolean usr_must_change_password
+    timestamp usr_password_changed_at "nullable"
+    varchar usr_phone "nullable"
+  }
+  tbl_hotline_numbers {
+    bigint hln_id PK "pending migration"
+    bigint hot_id FK
+    varchar hln_label "nullable"
+    varchar hln_contact_number
+    smallint hln_sort_order
+    ts hln_created_at "nullable"
+    ts hln_updated_at "nullable"
+  }
+  tbl_feedbacks ||--o{ tbl_feedback_issues : "fbk_id"
+  tbl_users |o--o{ tbl_arrivals : "arr_verified_by"
+  tbl_users |o--o{ tbl_establishment_images : "img_lgu_verified_by"
+  tbl_listings ||--o{ tbl_listing_images : "lst_id"
+  tbl_listings ||--o{ tbl_arrivals : "lst_id"
+  tbl_users ||--o{ tbl_notification_preferences : "usr_id"
+  tbl_users ||--o{ tbl_municipal_reports : "mrp_submitted_by"
+  tbl_users |o--o{ tbl_municipal_reports : "mrp_reviewed_by"
+  tbl_municipalities |o--o{ tbl_users : "mun_id"
+  tbl_listings |o--o| tbl_users : "lst_id"
+  tbl_municipalities |o--o{ tbl_listings : "mun_id"
+  tbl_users |o--o{ tbl_users : "usr_created_by"
+  tbl_users |o--o{ tbl_security_logs : "usr_id"
+  tbl_users |o--o{ tbl_security_logs : "sec_target_user_id"
+  tbl_municipalities |o--o{ tbl_security_logs : "mun_id"
+  tbl_municipalities |o--o{ tbl_operation_logs : "mun_id"
+  tbl_listings |o--o{ tbl_operation_logs : "lst_id"
+  tbl_listings ||--o{ tbl_monthly_arrival_reports : "lst_id"
+  tbl_municipalities |o--o{ tbl_monthly_arrival_reports : "mun_id"
+  tbl_users |o--o{ tbl_monthly_arrival_reports : "mar_verified_by"
+  tbl_municipal_reports |o--o{ tbl_monthly_arrival_reports : "mrp_id"
+  tbl_monthly_arrival_reports |o--o{ tbl_arrivals : "mar_id"
+  tbl_municipalities |o--o{ tbl_municipal_reports : "mun_id"
+  tbl_categories |o--o{ tbl_listings : "cat_id"
+  tbl_users |o--o{ tbl_hotlines : "hot_created_by"
+  tbl_users |o--o{ tbl_hotlines : "hot_updated_by"
+  tbl_users |o--o{ tbl_announcements : "ann_created_by"
+  tbl_users |o--o{ tbl_announcements : "ann_updated_by"
+  tbl_municipal_reports |o--o{ tbl_municipal_reports : "mrp_supersedes_id"
+  tbl_listings ||--o{ tbl_establishment_images : "lst_id"
+  tbl_users ||--o{ tbl_establishment_images : "img_uploaded_by"
+  tbl_users |o--o{ tbl_establishment_images : "img_reviewed_by"
+  tbl_establishment_images |o--o{ tbl_establishment_images : "img_replaces_id"
+  tbl_users |o--o{ tbl_operation_logs : "usr_id"
+  tbl_users |o--o{ tbl_monthly_arrival_reports : "mar_submitted_by"
+  tbl_users |o--o{ tbl_arrivals : "recorded_by"
+  tbl_users |o--o{ tbl_listings : "lst_created_by"
+  tbl_users |o--o{ tbl_listings : "lst_updated_by"
+  tbl_listings ||--o{ tbl_feedback : "lst_id"
+  tbl_listings ||--o{ tbl_feedbacks : "lst_id"
+  tbl_users |o--o{ tbl_site_settings : "sts_updated_by"
+  tbl_users |o--o{ tbl_activities : "act_created_by"
+  tbl_users |o--o{ tbl_activities : "act_updated_by"
+  tbl_activities ||--o{ tbl_activity_tags : "act_id"
+  tbl_municipalities ||--o{ tbl_events : "mun_id"
+  tbl_users |o--o{ tbl_events : "evt_created_by"
+  tbl_users |o--o{ tbl_events : "evt_updated_by"
+  tbl_users |o--o{ tbl_travel_tips : "tip_created_by"
+  tbl_users |o--o{ tbl_travel_tips : "tip_updated_by"
+  tbl_hotlines ||--o{ tbl_hotline_numbers : "hot_id"

@@ -73,6 +73,13 @@ return [
             'transport' => 'resend',
         ],
 
+        // Brevo's HTTPS API (port 443) — for hosts that block SMTP ports,
+        // such as Render's free plan. Key: services.brevo.key.
+        'brevo' => [
+            'transport' => 'brevo',
+            'timeout' => (int) env('BREVO_TIMEOUT_SECONDS', 15),
+        ],
+
         'sendmail' => [
             'transport' => 'sendmail',
             'path' => env('MAIL_SENDMAIL_PATH', '/usr/sbin/sendmail -bs -i'),

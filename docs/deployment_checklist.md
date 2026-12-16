@@ -21,7 +21,8 @@ Related documents: `docs/pwa_offline.md` (service worker and Nginx rules), `docs
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | The real keys for the production hostname | The test keys in `.env.example` only work when `APP_ENV` is `local` or `testing`. Anywhere else, sign-in and feedback refuse them. |
 | `MAPBOX_SECRET_KEY` | A **public** Mapbox token (`pk.`), restricted by URL | See section 3. Despite the variable name, the value must be a public token. |
 | `DB_*` | The Cloud SQL connection | Never point production at a test or development database. |
-| `MAIL_*` | A working mail service | New staff accounts receive a welcome email with their first password (`App\Services\UserAccountProvisioner`). |
+| `MAIL_*` | A working mail service | New staff accounts receive a welcome email with their first password (`App\Services\UserAccountProvisioner`), and "Forgot password?" sends reset links. If `MAIL_MAILER` is missing, mail only goes to the log. |
+| `MAIL_MAILER=brevo` / `BREVO_API_KEY` | On hosts that block SMTP ports (Render's free plan blocks 25, 465 and 587) | Sends mail over Brevo's HTTPS API (`App\Mail\BrevoApiTransport`) instead of SMTP. `MAIL_FROM_ADDRESS` must be a sender verified in Brevo. |
 | `TRANSLATION_PROVIDER` and its key | `openai` or `gemini` with its own key | Feedback translation (Objective 4). Without a key, non-English feedback is marked failed and can be retried later. |
 | `CHATBOT_AI_ENABLED` | `false`, unless the blocker in `docs/ori_chatbot_ai.md` is resolved | The Gemini terms do not allow use on a site likely to be used by people under 18. |
 | `SEED_DEMO_PASSWORD` | Not set | Demo accounts are for local and staging use only (`docs/DEV_ACCOUNTS.md`). |
