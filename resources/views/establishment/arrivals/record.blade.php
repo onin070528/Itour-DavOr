@@ -47,7 +47,7 @@
 
 <x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('establishment.settings')">
     <x-dashboard.page-header
-        :title="$isEdit ? ($isQrEdit ? 'Edit on Behalf · '.$arrival->displayId() : 'Edit Arrival · '.$arrival->displayId()) : 'Record Arrival'"
+        :title="$isEdit ? 'Edit Arrival · '.$arrival->displayId() : 'Add Arrival'"
         :description="$isEdit ? 'Correct this arrival record. Saving does not approve it.' : 'Record a visitor group that arrived at your establishment.'"
     >
         <x-slot:actions>
@@ -85,7 +85,7 @@
 
         @if ($isQrEdit)
             <div class="mb-4 rounded-md border border-primary-300 bg-primary-100/40 px-4 py-3 text-sm text-sand-800">
-                You are correcting a tourist's QR Check-in on their behalf. The tourist's original values stay in the record history, together with your reason. The registration still needs to be approved separately{{ $arrival->arr_status === \App\Enums\ArrivalStatus::Approved ? ' — saving sends it back to Pending Verification' : '' }}.
+                You are correcting a tourist's QR Check-in. The tourist's original values stay in the record history, together with your reason. The registration still needs to be approved separately{{ $arrival->arr_status === \App\Enums\ArrivalStatus::Approved ? ' — saving sends it back to Pending Verification' : '' }}.
             </div>
         @endif
 
@@ -163,11 +163,11 @@
                             <input id="arrival-date" type="date" x-model="date" :max="today" required class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
                         </div>
                         <div>
-                            <label for="lead-visitor-name" class="mb-1 block text-xs font-semibold text-sand-700">Lead Visitor Name <span class="font-normal text-sand-500">(optional)</span></label>
+                            <label for="lead-visitor-name" class="mb-1 block text-xs font-semibold text-sand-700">Lead Visitor Name</label>
                             <input id="lead-visitor-name" type="text" x-model="leadVisitorName" maxlength="255" placeholder="e.g. Juan Dela Cruz" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
                         </div>
                         <div>
-                            <label for="visitor-contact" class="mb-1 block text-xs font-semibold text-sand-700">Contact Number <span class="font-normal text-sand-500">(optional)</span></label>
+                            <label for="visitor-contact" class="mb-1 block text-xs font-semibold text-sand-700">Contact Number</label>
                             <input id="visitor-contact" type="tel" inputmode="tel" x-model="visitorContact" @input="formatContact()" placeholder="e.g. 0917 123 4567" maxlength="20" autocomplete="off" aria-describedby="visitor-contact-help" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
                             <p id="visitor-contact-help" class="mt-1 text-xs text-sand-500">Up to 11 digits, or + and up to 15 digits for a foreign number.</p>
                         </div>
@@ -253,7 +253,7 @@
                         class="flex min-h-12 items-center justify-center gap-2 rounded-md bg-primary-700 px-5 py-3 text-sm font-semibold text-sand-0 shadow-md transition-colors hover:bg-primary-900 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                         <i class="ti" :class="submitting ? 'ti-loader-2 animate-spin' : 'ti-clipboard-check'" aria-hidden="true"></i>
-                        <span x-text="submitting ? 'Saving…' : '{{ $isEdit ? 'Save Changes' : 'Record Arrival' }}'"></span>
+                        <span x-text="submitting ? 'Saving…' : '{{ $isEdit ? 'Save Changes' : 'Add Arrival' }}'"></span>
                     </button>
                 </div>
             </div>

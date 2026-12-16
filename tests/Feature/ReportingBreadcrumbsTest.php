@@ -46,7 +46,6 @@ test('every reporting page of each role shows a breadcrumb', function () {
         'establishment' => [
             route('establishment.arrivals.monthly'),
             route('establishment.arrivals.monthly.show', $arrFixture['report']),
-            route('establishment.arrivals.officialReports'),
         ],
         'lgu' => [
             route('lgu.monthlyReports.index', ['period' => '2026-03']),

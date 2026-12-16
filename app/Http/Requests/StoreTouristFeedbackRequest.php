@@ -5,8 +5,9 @@
  *
  * Purpose: Validates a public tourist feedback submission (Objective 4):
  * an eligible listing chosen by its public slug, the feedback text, the
- * optional name and visit date, the required consent, and the shared
- * Cloudflare Turnstile check.
+ * optional name and visit date, and the shared Cloudflare Turnstile
+ * check. There is no consent checkbox or notice on the form (user
+ * decision 2026-12-17); fbk_consent_at is recorded at submission.
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
@@ -55,7 +56,6 @@ class StoreTouristFeedbackRequest extends FormRequest
             'would_recommend' => ['nullable', 'in:0,1'],
             'tourist_name' => ['nullable', 'string', 'max:'.(int) config('tourist_feedback.tourist_name_max_length')],
             'visit_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
-            'consent' => ['accepted'],
             'website' => ['nullable', 'string', 'max:255'],
             'cf-turnstile-response' => ['required', 'string', new Turnstile($this->ip())],
         ];
@@ -75,7 +75,6 @@ class StoreTouristFeedbackRequest extends FormRequest
             'tourist_name.max' => 'Please keep your name to :max characters or fewer.',
             'visit_date.date_format' => 'Please enter a valid visit date.',
             'visit_date.before_or_equal' => 'The visit date cannot be in the future.',
-            'consent.accepted' => 'Please agree to the consent statement to submit your feedback.',
             'cf-turnstile-response.required' => 'Please complete the verification check.',
         ];
     }

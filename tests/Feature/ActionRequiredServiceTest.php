@@ -177,7 +177,7 @@ function arService(): ActionRequiredService
 
 // --- Establishment ---
 
-test('an establishment counts every Pending check-in, and Returned ones only while their month is open', function () {
+test('an establishment counts Pending and Returned check-ins only while their month is open', function () {
     CarbonImmutable::setTestNow('2026-12-20 09:00:00');
     $objListing = arListing(arMunicipality(), 'Counting Resort');
     $objUser = arEstablishmentUser($objListing);
@@ -188,14 +188,15 @@ test('an establishment counts every Pending check-in, and Returned ones only whi
     arArrival($objListing, ArrivalStatus::Returned, '2026-11-04');
     arArrival($objListing, ArrivalStatus::Recorded, '2026-12-05');
     arArrival($objListing, ArrivalStatus::UnderReview, '2026-12-06');
-    // November's report is sent: its returned check-in can no longer be resent.
+    // November's report is sent: its pending check-in can no longer be
+    // approved (it is simply not counted), and its returned one can't be resent.
     arReport($objListing, MonthlyReportStatus::Submitted, '2026-11');
 
     $objService = arService();
 
-    expect($objService->countFor($objUser, 'arrivals_pending'))->toBe(2)
+    expect($objService->countFor($objUser, 'arrivals_pending'))->toBe(1)
         ->and($objService->countFor($objUser, 'arrivals_returned'))->toBe(1)
-        ->and($objService->navCountsFor($objUser)['arrivals'])->toBe(3);
+        ->and($objService->navCountsFor($objUser)['arrivals'])->toBe(2);
 });
 
 test('R2: a Draft for month M is due from the 12th of M+1 and stays due until it is sent; the current month never is', function () {

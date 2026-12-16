@@ -197,7 +197,7 @@ test('an establishment whose category does not need arrival records loses those 
 
     test()->actingAs($objUser)->get(route('establishment.dashboard'))
         ->assertOk()
-        ->assertDontSee('Record Arrival')
+        ->assertDontSee('Add Arrival')
         ->assertDontSee('Monthly Report');
 
     foreach (['establishment.arrivals.record', 'establishment.arrivals.index', 'establishment.arrivals.monthly'] as $strRoute) {

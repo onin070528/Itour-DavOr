@@ -66,7 +66,9 @@ class DashboardController extends LguController
             ),
             'trendYear' => $arrFilters['year'],
             'arrivalTrend' => TourismAnalytics::arrivalTrend($arrFilters),
-            'topDestinations' => $this->destinationRankingRows($arrFilters, $objFeedback, $objAnalytics),
+            // Destinations do not record arrivals, so the LGU table ranks
+            // the establishments that do ("Establishment Performance").
+            'topEstablishments' => $this->establishmentRankingRows($arrFilters, $objFeedback, $objAnalytics),
             'establishmentCategories' => $objEstablishments
                 ->groupBy('lst_category')
                 ->map(fn ($objGroup, string $strCategory) => ['label' => TourismCatalog::categoryLabel($strCategory), 'count' => $objGroup->count()])

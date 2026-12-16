@@ -94,33 +94,38 @@
     </div>
 
     <div class="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {{-- Top Destinations --}}
+        {{-- Establishment Performance (destinations do not record arrivals) --}}
         <div class="rounded-md border border-sand-200 bg-sand-0 p-5 lg:col-span-2">
             <div class="flex items-center justify-between">
                 <div>
-                    <h2 class="font-display text-base font-bold text-sand-900">Destination Performance</h2>
+                    <h2 class="font-display text-base font-bold text-sand-900">Establishment Performance</h2>
                     <p class="text-xs text-sand-500">Ranked by verified arrivals in {{ $trendYear }}</p>
                 </div>
-                <a href="{{ route('lgu.directory.destinations') }}" class="text-xs font-semibold text-primary-700 hover:text-primary-900">View all</a>
+                <a href="{{ route('lgu.directory.establishments') }}" class="text-xs font-semibold text-primary-700 hover:text-primary-900">View all</a>
             </div>
 
-            @if (count($topDestinations))
+            @if (count($topEstablishments))
                 <div class="mt-3 overflow-x-auto">
                     <table class="w-full min-w-[480px] text-sm">
                         <thead>
                             <tr class="border-b border-sand-200 text-left text-xs font-semibold text-sand-500 uppercase">
                                 <th class="py-2 pr-2">#</th>
-                                <th class="py-2 pr-2">Destination</th>
+                                <th class="py-2 pr-2">Establishment</th>
                                 <th class="py-2 pr-2 text-right">Verified Arrivals</th>
                                 <th class="py-2 pr-2 text-right">Feedback</th>
                                 <th class="py-2 pr-2 text-right">Positive</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-sand-100">
-                            @foreach ($topDestinations as $row)
+                            @foreach ($topEstablishments as $row)
                                 <tr>
                                     <td class="py-2 pr-2 text-sand-500">{{ $row['rank'] ?? '—' }}</td>
-                                    <td class="py-2 pr-2 font-medium text-sand-900">{{ $row['destination'] }}</td>
+                                    <td class="py-2 pr-2">
+                                        <span class="block font-medium text-sand-900">{{ $row['destination'] }}</span>
+                                        @if ($row['category'])
+                                            <span class="block text-xs text-sand-500">{{ $row['category'] }}</span>
+                                        @endif
+                                    </td>
                                     <td class="py-2 pr-2 text-right">
                                         @if ($row['total'] !== null)
                                             <span class="font-semibold text-sand-800">{{ number_format($row['total']) }}</span>
@@ -136,7 +141,7 @@
                     </table>
                 </div>
             @else
-                <p class="mt-3 text-sm text-sand-500">No destinations registered for {{ $municipality }} yet.</p>
+                <p class="mt-3 text-sm text-sand-500">No establishments that record tourist arrivals in {{ $municipality }} yet.</p>
             @endif
         </div>
 
@@ -193,7 +198,7 @@
         <h2 class="font-display text-base font-bold text-sand-900">Quick Actions</h2>
         <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             @foreach ([
-                ['icon' => 'ti-calendar-event', 'label' => 'Establishment Submissions', 'href' => route('lgu.monthlyReports.index')],
+                ['icon' => 'ti-calendar-event', 'label' => 'Monthly Reports', 'href' => route('lgu.monthlyReports.index')],
                 ['icon' => 'ti-mountain', 'label' => 'View Attractions', 'href' => route('lgu.directory.establishments', ['view' => 'attractions'])],
                 ['icon' => 'ti-building-store', 'label' => 'View Establishments', 'href' => route('lgu.directory.establishments')],
                 ['icon' => 'ti-message-2', 'label' => 'View Feedback', 'href' => route('lgu.feedback.index')],

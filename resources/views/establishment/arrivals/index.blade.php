@@ -19,10 +19,26 @@
         <x-slot:actions>
             <a href="{{ route('establishment.arrivals.record') }}" class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">
                 <i class="ti ti-plus" aria-hidden="true"></i>
-                Record Arrival
+                Add Arrival
             </a>
         </x-slot:actions>
     </x-dashboard.page-header>
+
+    {{-- Keeps the list current: resources/js/establishment.js asks the changes
+         route every few seconds and reloads when an arrival is added or changed.
+         While a record or a filter is open it shows this notice instead. --}}
+    <div
+        data-arrival-records-live
+        data-version="{{ $recordsVersion }}"
+        data-changes-url="{{ route('establishment.arrivals.changes') }}"
+        role="status"
+        aria-live="polite"
+        hidden
+        class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-primary-300 bg-primary-100/40 px-3 py-2 text-sm text-sand-900"
+    >
+        <span><i class="ti ti-bell text-primary-700" aria-hidden="true"></i> New or updated arrivals are available.</span>
+        <button type="button" data-arrival-records-reload class="min-h-9 font-semibold text-primary-700 hover:text-primary-900">Show them</button>
+    </div>
 
     <p class="mt-2 text-sm text-sand-600">
         <span class="font-semibold text-sand-900">{{ $establishmentName }}</span>
@@ -38,7 +54,7 @@
     <div class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <x-dashboard.kpi-card label="Total Records" :value="number_format($summary['total'])" delta="Groups recorded, not visitors" />
         <x-dashboard.kpi-card label="Pending Verification" :value="number_format($summary['pending'])" :delta="$summary['pending'] ? 'QR check-ins to review' : 'Nothing to review'" :tone="$summary['pending'] ? 'warning' : 'neutral'" :href="route('establishment.arrivals.index', ['status' => 'Pending'])" />
-        <x-dashboard.kpi-card label="Approved QR Records" :value="number_format($summary['approvedQr'])" delta="Verified QR check-ins" tone="success" />
+        <x-dashboard.kpi-card label="Recorded QR Check-ins" :value="number_format($summary['approvedQr'])" delta="Verified and counted" tone="success" />
         <x-dashboard.kpi-card label="Manual Entries" :value="number_format($summary['manual'])" delta="Recorded by staff" />
     </div>
     <p class="mt-2 text-xs text-sand-500">Verified visitors (Manual Entries + approved QR check-ins): <span class="font-semibold text-sand-800">{{ number_format($summary['countedVisitors']) }}</span>. Pending and returned QR check-ins are not counted.</p>
@@ -106,11 +122,11 @@
             class="mt-3"
             icon="ti-map-search"
             :title="$hasFilters ? 'No records match these filters' : 'No arrivals recorded yet'"
-            :description="$hasFilters ? 'Try a different search or reset the filters.' : 'Use Record Arrival to log your first visitor group, or share your QR code with visitors.'"
+            :description="$hasFilters ? 'Try a different search or reset the filters.' : 'Use Add Arrival to log your first visitor group, or share your QR code with visitors.'"
         >
             <x-slot:action>
                 <a href="{{ $hasFilters ? route('establishment.arrivals.index') : route('establishment.arrivals.record') }}" class="rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">
-                    {{ $hasFilters ? 'Reset Filters' : 'Record Arrival' }}
+                    {{ $hasFilters ? 'Reset Filters' : 'Add Arrival' }}
                 </a>
             </x-slot:action>
         </x-dashboard.empty-state>

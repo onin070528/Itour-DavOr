@@ -17,6 +17,8 @@
 @php
     $origins = $arrival->originDetails();
     $countText = fn ($value) => $value === null ? 'not specified' : number_format($value);
+    // No Male and no Female given: shown as gender not specified, like a total-only row.
+    $isSexUnknown = fn (array $origin) => $origin['gender_unknown'] || ($origin['male'] === null && $origin['female'] === null);
     $rowLabel = function (array $origin) use ($municipalityName, $compact) {
         $bucket = \App\Enums\ArrivalResidence::from($origin['bucket']);
 
@@ -39,7 +41,7 @@
                     {{ $origin['total'] === null ? '(count not specified)' : number_format($origin['total']) }}
                     @if ($origin['total'] !== null)
                         <span class="text-sand-500">
-                            @if ($origin['gender_unknown'])
+                            @if ($isSexUnknown($origin))
                                 (gender not specified)
                             @else
                                 ({{ $origin['male'] ?? '?' }} M / {{ $origin['female'] ?? '?' }} F)
@@ -63,7 +65,7 @@
                         @endif
                     </span>
                     <span class="text-right text-sand-700">
-                        @if ($origin['gender_unknown'])
+                        @if ($isSexUnknown($origin))
                             Gender not specified ·
                         @else
                             Male {{ $countText($origin['male']) }} · Female {{ $countText($origin['female']) }} ·

@@ -3,9 +3,11 @@
  *
  * Purpose: Tests the Group Breakdown calculations of the arrival forms
  * (resources/js/group_breakdown.js): automatic row totals, blank vs zero,
- * the total-only (unknown gender) mode, the live "assigned / Not Specified"
- * line including the non-blocking excess warning, per-group sums, the
- * request payload, the province / country search, and the steppers.
+ * the only place chosen carrying the whole group, the older total-only
+ * mode, the live "assigned / Not Specified" line including the
+ * non-blocking excess warning, the one-tap "are they all male?" offer,
+ * per-group sums, the request payload, the province / country search, and
+ * the steppers.
  * Runs on Node's built-in test runner, no extra packages:
  *     node --test tests/js/group_breakdown.test.js
  * Programmer/s: iTOUR Development Team
@@ -15,7 +17,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    assignmentStatus, bucketSums, filterOptions, genderUnknownCount, originsPayload, rowTotal, sexSums, stepCount,
+    assignmentStatus, bucketSums, effectiveRowTotal, filterOptions, genderUnknownCount, originsPayload, remainderSuggestion,
+    rowTotal, sexSums, stepCount,
 } from '../../resources/js/group_breakdown.js';
 
 const split = (bucket, name, male, female) => ({ bucket, name, male, female, total: '', totalOnly: false });
@@ -35,9 +38,12 @@ test('a total-only row uses its Total and ignores hidden Male / Female values', 
 });
 
 test('the live line covers none, partial, full and excess assignment', () => {
-    assert.equal(assignmentStatus('5', []).text, '0 of 5 assigned (5 will be recorded as Not Specified)');
+    assert.equal(assignmentStatus('', []).text, 'Enter Total Visitors above first');
+    // No place chosen: no line (the heading already explains Not Specified).
+    assert.equal(assignmentStatus('5', []).text, '');
+    assert.equal(assignmentStatus('5', [split('this_mun', null, '', ''), split('foreign', 'Japan', '', '')]).text, '0 of 5 assigned (5 Not Specified)');
 
-    const partial = assignmentStatus('5', [split('this_mun', null, '2', '1')]);
+    const partial = assignmentStatus('5', [split('this_mun', null, '2', '1'), split('foreign', 'Japan', '', '')]);
     assert.equal(partial.text, '3 of 5 assigned (2 Not Specified)');
     assert.equal(partial.notSpecified, 2);
 
@@ -53,11 +59,60 @@ test('the live line covers none, partial, full and excess assignment', () => {
     assert.equal(over.tone, 'warning');
 });
 
-test('the line updates when a row is removed or switched to total only', () => {
+test('the line updates when a row is removed or an older row is total only', () => {
     const rows = [split('other_prov', 'Cebu', '1', '1'), split('foreign', 'Japan', '1', '')];
     assert.equal(assignmentStatus('4', rows).assigned, 3);
-    assert.equal(assignmentStatus('4', rows.slice(1)).assigned, 1);
+    // Left with one place: the whole group is from there.
+    assert.equal(assignmentStatus('4', rows.slice(1)).assigned, 4);
+    // An older total-only row keeps its saved count.
     assert.equal(assignmentStatus('4', [{ ...rows[0], totalOnly: true, total: '3' }]).assigned, 3);
+});
+
+test('one place chosen counts the whole group; Male / Female stay optional and never guessed', () => {
+    const lone = split('other_prov', 'Davao City', '', '');
+    const status = assignmentStatus('10', [lone], (row) => row.name);
+    assert.equal(status.text, 'All 10 visitors are from Davao City ✓');
+    assert.equal(status.tone, 'success');
+    assert.equal(effectiveRowTotal(lone, [lone], '10'), 10);
+    assert.equal(genderUnknownCount([lone], '10'), 10);
+
+    const partly = split('other_prov', 'Davao City', '', '5');
+    assert.equal(genderUnknownCount([partly], '10'), 5);
+    assert.deepEqual(sexSums([partly]), { male: null, female: 5 });
+    assert.deepEqual(bucketSums([partly], '10').other_prov, { male: null, female: 5, total: 10 });
+    assert.deepEqual(originsPayload([partly], 10), [
+        { bucket: 'other_prov', name: 'Davao City', male: null, female: 5, total: 10, totalOnly: false },
+    ]);
+
+    // Male + Female above the total: counted as entered, a warning only.
+    const over = assignmentStatus('3', [split('this_mun', null, '2', '2')]);
+    assert.equal(over.over, true);
+    assert.equal(over.assigned, 4);
+
+    // No Total Visitors yet: the card counts only what it has.
+    assert.equal(effectiveRowTotal(lone, [lone], ''), null);
+});
+
+test('the one-tap offer fills only the blank side, only with the visitors left', () => {
+    const female = split('other_prov', 'Davao City', '', '5');
+    assert.deepEqual(remainderSuggestion('10', [female], female), { part: 'male', label: 'Male', count: 5 });
+
+    const male = split('this_mun', null, '3', '');
+    assert.deepEqual(remainderSuggestion('10', [male], male), { part: 'female', label: 'Female', count: 7 });
+
+    // Mixed groups: the other places' visitors are not "left".
+    const other = split('foreign', 'Japan', '2', '2');
+    assert.deepEqual(remainderSuggestion('10', [female, other], female), { part: 'male', label: 'Male', count: 1 });
+
+    // No offer: both blank, both filled, nothing left, no Total, older total-only row.
+    assert.equal(remainderSuggestion('10', [split('this_mun', null, '', '')], split('this_mun', null, '', '')), null);
+    const both = split('this_mun', null, '4', '5');
+    assert.equal(remainderSuggestion('10', [both], both), null);
+    const full = split('this_mun', null, '', '10');
+    assert.equal(remainderSuggestion('10', [full], full), null);
+    assert.equal(remainderSuggestion('', [female], female), null);
+    const older = totalOnly('foreign', 'Japan', '4');
+    assert.equal(remainderSuggestion('10', [older], older), null);
 });
 
 test('per-group sums match what the server stores (NULL when no row gave a part)', () => {

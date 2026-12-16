@@ -6,8 +6,8 @@ import { queueCheckin } from './offline_checkin_queue';
 import { arrivalConnectionMessage, arrivalErrorMessage } from './arrival_submit_errors';
 import { formatContactValue } from './contact_number';
 import {
-    MAX_COUNT, NAMED_BUCKETS, assignmentStatus, bucketSums, countOf, filterOptions, genderUnknownCount,
-    originsPayload, rowTotal, searchKey, sexSums, stepCount,
+    MAX_COUNT, NAMED_BUCKETS, assignmentStatus, bucketSums, countOf, effectiveRowTotal, filterOptions, genderUnknownCount,
+    originsPayload, remainderSuggestion, rowTotal, searchKey, sexSums, stepCount,
 } from './group_breakdown';
 
 /**
@@ -36,9 +36,75 @@ function withRowIds(rows) {
     return (rows ?? []).map((row) => ({ legacyName: null, legacyNote: null, ...row, id: intNextOriginRowId++ }));
 }
 
+/**
+ * Marks a row an older record saved as total only, so its card keeps the
+ * switch between that total and Male / Female; new rows never get it.
+ */
+function markOlderTotalOnly(row) {
+    return { ...row, olderTotalOnly: Boolean(row.totalOnly) };
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     initQrActions();
+    initArrivalRecordsLive();
 });
+
+/** How often the Arrival Records page checks for new or changed arrivals. */
+const ARRIVAL_RECORDS_CHECK_MS = 10000;
+
+/**
+ * Arrival Records: shows a new arrival (a tourist's QR check-in, or one
+ * recorded on another device) without leaving the page. While the page is
+ * visible it asks the server every few seconds — and right away when the
+ * tab is shown again or restored by the Back button — whether this
+ * establishment's arrivals changed. If so the page reloads, unless a record
+ * is open or a filter is being typed, in which case a notice offers to
+ * show them instead, so nothing the staff are reading disappears.
+ */
+function initArrivalRecordsLive() {
+    const objNotice = document.querySelector('[data-arrival-records-live]');
+    if (!objNotice) return;
+
+    const strChangesUrl = objNotice.dataset.changesUrl;
+    let strVersion = objNotice.dataset.version;
+    let blnChecking = false;
+
+    const isStaffBusy = () => {
+        const blnModalOpen = document.querySelector('[data-modal]:not(.hidden)') !== null;
+        const objActive = document.activeElement;
+        const blnTyping = objActive !== null && ['INPUT', 'SELECT', 'TEXTAREA'].includes(objActive.tagName);
+        return blnModalOpen || blnTyping;
+    };
+
+    const checkForChanges = async () => {
+        if (blnChecking || document.visibilityState !== 'visible') return;
+        blnChecking = true;
+        try {
+            const objResponse = await fetchWithTimeout(strChangesUrl, { headers: { Accept: 'application/json' }, cache: 'no-store' }, ARRIVAL_RECORDS_CHECK_MS);
+            if (!objResponse.ok) return;
+            const { version: strLatest } = await objResponse.json();
+            if (!strLatest || strLatest === strVersion) return;
+
+            if (isStaffBusy()) {
+                strVersion = strLatest;
+                objNotice.hidden = false;
+                return;
+            }
+            window.location.reload();
+        } catch {
+            // Offline or a slow link: try again on the next check.
+        } finally {
+            blnChecking = false;
+        }
+    };
+
+    objNotice.querySelector('[data-arrival-records-reload]')?.addEventListener('click', () => window.location.reload());
+    document.addEventListener('visibilitychange', checkForChanges);
+    window.addEventListener('pageshow', (objEvent) => {
+        if (objEvent.persisted) checkForChanges();
+    });
+    window.setInterval(checkForChanges, ARRIVAL_RECORDS_CHECK_MS);
+}
 
 function initQrActions() {
     // The QR page shows two cards (check-in and feedback); each card's own
@@ -76,12 +142,16 @@ function initQrActions() {
 
 /**
  * Alpine component backing both arrival forms, aligned with DOT Form DTA-1:
- * a required reported total and the optional Group Breakdown — origin rows
- * (This City/Municipality, Other City/Municipality in Davao Oriental, one
- * row per Other Province, one row per Foreign Country), each a Male /
- * Female split with an automatic total, or a total only when the split is
- * unknown. A blank box is "not specified" and is sent as null — never as
- * zero; visitors not assigned to an origin are recorded as Not Specified.
+ * a required reported total (asked once, at the top) and the optional
+ * Group Breakdown — origin rows (This City/Municipality, Other
+ * City/Municipality in Davao Oriental, one row per Other Province, one row
+ * per Foreign Country), each asking only Male and Female. When only one
+ * place is chosen the whole group is from there; with several places each
+ * counts its Male + Female. A blank box is "not specified" and is sent as
+ * null — never as zero, never guessed; visitors not assigned to a place
+ * are recorded as Not Specified. A card with only Male or only Female
+ * filled offers a one-tap "are they all male / female?" that changes
+ * nothing unless tapped. Total-only rows exist only on older records.
  * The arithmetic lives in resources/js/group_breakdown.js; the server
  * (App\Services\ArrivalRecorder, shared by both forms) stays authoritative.
  *
@@ -115,7 +185,7 @@ function arrivalForm(config) {
         openSections: { residence: true, ...config.openSections },
         picker: { open: false, bucket: null, query: '' },
         ...structuredClone(config.initial),
-        origins: withRowIds(structuredClone(config.initial.origins ?? [])),
+        origins: withRowIds(structuredClone(config.initial.origins ?? [])).map(markOlderTotalOnly),
 
         /** A box's value as a whole number, or null when left blank. */
         count(value) {
@@ -164,7 +234,18 @@ function arrivalForm(config) {
         },
 
         rowTotal(row) {
-            return rowTotal(row);
+            return effectiveRowTotal(row, this.origins, this.total);
+        },
+
+        /** The one-tap "are they all male / female?" offer for a card, or null. */
+        suggestion(row) {
+            return remainderSuggestion(this.total, this.origins, row);
+        },
+
+        /** Fills the blank Male or Female box only when the visitor taps the offer. */
+        applySuggestion(row) {
+            const offer = this.suggestion(row);
+            if (offer) row[offer.part] = String(offer.count);
         },
 
         /** A local group can be added once; named groups once per place. */
@@ -213,7 +294,7 @@ function arrivalForm(config) {
             const [row] = withRowIds([{ bucket, name, male: '', female: '', total: '', totalOnly: false }]);
             this.origins.push(row);
             this.closePicker();
-            this.$nextTick(() => document.getElementById(`origin-row-${row.id}-${row.totalOnly ? 'total' : 'male'}`)?.focus());
+            this.$nextTick(() => document.getElementById(`origin-row-${row.id}-male`)?.focus());
         },
 
         /** A removed row's visitors go back to Not Specified. */
@@ -226,7 +307,8 @@ function arrivalForm(config) {
         },
 
         /**
-         * Switches a row between the Male / Female split and a total only.
+         * Switches an older record's total-only row between the Male /
+         * Female split and its saved total (new rows are never total-only).
          * Neither side's values are cleared, so switching back restores
          * them; only the active side is sent.
          */
@@ -241,15 +323,15 @@ function arrivalForm(config) {
         // ----- Live status and summary -----
 
         get assignment() {
-            return assignmentStatus(this.total, this.origins);
+            return assignmentStatus(this.total, this.origins, (row) => this.rowLabel(row));
         },
 
         get genderUnknown() {
-            return genderUnknownCount(this.origins);
+            return genderUnknownCount(this.origins, this.total);
         },
 
         get bucketSums() {
-            return bucketSums(this.origins);
+            return bucketSums(this.origins, this.total);
         },
 
         get sexSummary() {
@@ -260,7 +342,7 @@ function arrivalForm(config) {
 
         /** One line per origin for the Registration Summary. */
         rowSummary(row) {
-            const total = rowTotal(row);
+            const total = this.rowTotal(row);
             if (total === null) return 'Count not specified';
             if (row.totalOnly) return `${total} · gender not specified`;
             const male = this.count(row.male);
@@ -276,10 +358,7 @@ function arrivalForm(config) {
             if (total === null || total < 1) problems.push('Enter Total Visitors: everyone in the group, at least 1.');
             else if (total > MAX_COUNT) problems.push(`The total can't be more than ${MAX_COUNT}.`);
 
-            if (config.isPublic) {
-                if (!this.leadVisitorName.trim()) problems.push('Please enter your full name.');
-                if (!this.visitorContact.trim()) problems.push('Please enter your contact number.');
-            } else if (!this.date) {
+            if (!config.isPublic && !this.date) {
                 problems.push('Enter the visit date.');
             }
             if (config.reasonRequired && !this.reason.trim()) problems.push('Give a reason for correcting the tourist\'s submission.');
@@ -297,13 +376,13 @@ function arrivalForm(config) {
             const body = {
                 visitType: this.visitType,
                 totalVisitors: this.totalNumber,
-                origins: originsPayload(this.origins),
+                origins: originsPayload(this.origins, this.totalNumber),
             };
 
             if (config.isPublic) {
                 // No date: the server records the check-in for today.
-                body.visitorName = this.leadVisitorName.trim();
-                body.visitorContact = this.visitorContact.trim();
+                body.visitorName = this.leadVisitorName.trim() || null;
+                body.visitorContact = this.visitorContact.trim() || null;
                 body.website = this.website;
                 body.submissionKey = this.submissionKey;
             } else {
@@ -333,7 +412,7 @@ function arrivalForm(config) {
 
         reset() {
             Object.assign(this, structuredClone(config.initial));
-            this.origins = withRowIds(structuredClone(config.initial.origins ?? []));
+            this.origins = withRowIds(structuredClone(config.initial.origins ?? [])).map(markOlderTotalOnly);
             this.openSections = { residence: true };
             this.closePicker();
             if (!config.isPublic) this.date = config.resetDate ?? config.defaultDate;
@@ -368,6 +447,8 @@ function arrivalForm(config) {
                         'Content-Type': 'application/json',
                         Accept: 'application/json',
                         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+                        // Tells the server this form is open, so it may send it on to Arrival Records.
+                        ...(config.isPublic ? {} : { 'X-Itour-Record-Form': '1' }),
                     },
                     body: JSON.stringify(this.payload()),
                 }, ARRIVAL_SUBMIT_TIMEOUT_MS);
@@ -379,7 +460,9 @@ function arrivalForm(config) {
                     return;
                 }
 
-                if (config.isEdit && body.redirect) {
+                // Staff: open Arrival Records, where the saved record is listed
+                // first and the result shows as a toast.
+                if (!config.isPublic && body.redirect) {
                     window.location.assign(body.redirect);
                     return;
                 }

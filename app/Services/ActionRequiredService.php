@@ -263,23 +263,32 @@ class ActionRequiredService
     } // end _ptoItems
 
     /**
-     * QR check-ins still Pending. Each can always be approved or returned
-     * (returning stays possible after the month's report is sent).
+     * QR check-ins still Pending that can still be approved: only those in
+     * a month whose report is not sent yet (ArrivalPolicy::approve() — the
+     * existing month lock). One left in a sent month is simply not
+     * counted, so it no longer waits here.
      */
     private function _pendingArrivalCount(Listing $objListing): int
     {
-        return Arrival::query()
-            ->where('lst_id', $objListing->lst_id)
-            ->where('arr_status', ArrivalStatus::Pending->value)
-            ->count();
+        return $this->_openMonthArrivalCount($objListing, ArrivalStatus::Pending);
     } // end _pendingArrivalCount
 
     /**
-     * Returned check-ins the establishment can still resend: only those in
-     * a month whose report is not sent yet (ArrivalPolicy::resubmit() —
-     * the existing month lock, Arrival::isMonthLockedFor()).
+     * Returned check-ins (older rows) the establishment can still resend:
+     * only those in a month whose report is not sent yet
+     * (ArrivalPolicy::resubmit() — the existing month lock,
+     * Arrival::isMonthLockedFor()).
      */
     private function _returnedArrivalCount(Listing $objListing): int
+    {
+        return $this->_openMonthArrivalCount($objListing, ArrivalStatus::Returned);
+    } // end _returnedArrivalCount
+
+    /**
+     * The listing's arrivals with $objStatus whose month's report is not
+     * sent yet (Draft, For Correction, or none).
+     */
+    private function _openMonthArrivalCount(Listing $objListing, ArrivalStatus $objStatus): int
     {
         $arrLockedMonths = MonthlyArrivalReport::query()
             ->where('lst_id', $objListing->lst_id)
@@ -291,11 +300,11 @@ class ActionRequiredService
 
         return Arrival::query()
             ->where('lst_id', $objListing->lst_id)
-            ->where('arr_status', ArrivalStatus::Returned->value)
+            ->where('arr_status', $objStatus->value)
             ->get(['arr_date'])
             ->reject(fn (Arrival $objArrival) => isset($arrLockedMonths[$objArrival->arr_date->format('Y-m')]))
             ->count();
-    } // end _returnedArrivalCount
+    } // end _openMonthArrivalCount
 
     /**
      * Decision R3: the establishment's own photos a reviewer returned,

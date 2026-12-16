@@ -38,14 +38,7 @@
     <x-dashboard.page-header
         title="Monthly Reports"
         :description="'Prepare and send '.$establishmentName.'\'s monthly tourist-arrival reports to your LGU. Last month\'s report is due on the 15th.'"
-    >
-        <x-slot:actions>
-            <a href="{{ route('establishment.arrivals.officialReports') }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
-                <i class="ti ti-file-certificate" aria-hidden="true"></i>
-                Official DOT Reports
-            </a>
-        </x-slot:actions>
-    </x-dashboard.page-header>
+    />
 
     @include('establishment.arrivals.partials.attention')
 

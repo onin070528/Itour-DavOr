@@ -5,8 +5,8 @@
     warnings, the visit, one visitor table (DOT DTA-1 place of residence by
     sex, with the totals by sex and the not-specified part), the guests'
     origin, the original tourist-submitted values next to staff
-    corrections, the change and approval history, and the decisions ArrivalPolicy allows (Approve,
-    Return for Correction with a reason, Resubmit for Verification).
+    corrections, the change and approval history, and the decisions ArrivalPolicy allows (Approve, and
+    Resubmit for Verification on an older returned row).
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
@@ -248,11 +248,8 @@
 
     <x-slot:footer>
         <div class="flex w-full flex-wrap items-center justify-end gap-2">
-            @can('returnForCorrection', $record)
-                <button type="button" data-modal-open="arrival-return-{{ $record->arr_id }}" class="btn-warning min-h-10 px-4 py-2 text-sm">Return for Correction</button>
-            @endcan
             @can('update', $record)
-                <a href="{{ route('establishment.arrivals.edit', $record) }}" class="btn-secondary min-h-10">{{ $record->isQrCheckin() ? 'Edit on Behalf' : 'Edit' }}</a>
+                <a href="{{ route('establishment.arrivals.edit', $record) }}" class="btn-secondary min-h-10">Edit</a>
             @endcan
             @can('resubmit', $record)
                 <form data-submit-once method="POST" action="{{ route('establishment.arrivals.resubmit', $record) }}">
@@ -269,7 +266,7 @@
             @if ($record->isPeriodLocked() && $record->arr_status === \App\Enums\ArrivalStatus::Pending)
                 {{-- A late QR Check-in: never counted, and the submitted report
                      stays as it is. Including it is the LGU's audited correction. --}}
-                <p class="mr-auto text-xs text-sand-600">This month's report is already submitted, so this registration can't be approved here. Return it with a reason, or ask your LGU to correct the {{ $record->arr_date->format('F Y') }} report.</p>
+                <p class="mr-auto text-xs text-sand-600">This month's report is already submitted, so this registration can't be approved here and is not counted. If this group should be counted, ask your LGU to correct the {{ $record->arr_date->format('F Y') }} report.</p>
             @elseif ($record->isPeriodLocked())
                 <p class="mr-auto text-xs text-sand-500">Locked: this month's report is submitted.</p>
             @endif
@@ -277,18 +274,3 @@
         </div>
     </x-slot:footer>
 </x-dashboard.modal>
-
-@can('returnForCorrection', $record)
-    <x-dashboard.modal id="arrival-return-{{ $record->arr_id }}" :title="'Return '.$record->displayId().' for Correction'">
-        <form data-submit-once method="POST" action="{{ route('establishment.arrivals.return', $record) }}" id="arrival-return-form-{{ $record->arr_id }}">
-            @csrf
-            <p class="text-sm text-sand-600">A returned registration is not counted. Say what needs correcting — for example, "Headcount doesn't match the group at the front desk" or "Same group as GR-12".</p>
-            <label for="arrival-return-reason-{{ $record->arr_id }}" class="mt-3 block text-xs font-semibold text-sand-700">Reason <span class="text-danger" aria-hidden="true">*</span></label>
-            <textarea id="arrival-return-reason-{{ $record->arr_id }}" name="reason" rows="3" maxlength="1000" required class="mt-1 w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"></textarea>
-        </form>
-        <x-slot:footer>
-            <button type="button" data-modal-close class="btn-secondary min-h-10">Cancel</button>
-            <button type="submit" form="arrival-return-form-{{ $record->arr_id }}" class="btn-warning bg-warning-bg min-h-10 px-4 py-2 text-sm">Return for Correction</button>
-        </x-slot:footer>
-    </x-dashboard.modal>
-@endcan

@@ -5,10 +5,13 @@
     the two arrival forms — the establishment's Record Arrival / Edit form
     and the public QR Check-in form. The visitor picks where the group is
     from (the four DOT DTA-1 residence groups; Other Province and Foreign
-    Country open a searchable province / country list), then gives Male and
-    Female per origin (the row total is automatic) or, when the split is
-    unknown, a total only. A live line shows how many visitors are assigned;
-    the rest, and any unknown genders, are recorded as Not Specified.
+    Country open a searchable province / country list). Total Visitors is
+    asked once, at the top of the form: one place chosen means the whole
+    group is from there; a card asks only Male and Female (optional). When
+    only one of them is filled, a one-tap offer can fill the other with the
+    visitors left — nothing is guessed unless tapped. One live line shows
+    the result; anything left blank is recorded as Not Specified. Older
+    records may open a total-only card with its saved count.
     Nothing here is required. Bound to the Alpine arrivalForm() component
     (resources/js/establishment.js, maths in resources/js/group_breakdown.js).
     Needs $residenceCategories (App\Enums\ArrivalResidence cases) and
@@ -30,7 +33,7 @@
         <button type="button" @click="toggleSection('residence')" :aria-expanded="isOpen('residence').toString()" aria-controls="residence-panel" class="flex w-full items-center justify-between gap-3 p-5 text-left">
             <span>
                 <span class="block">Group Breakdown (Helps Local Tourism)</span>
-                <span class="mt-0.5 block text-xs font-normal text-sand-500">Tell us where your group is from — any unassigned visitors or unknown genders are automatically recorded as Not Specified.</span>
+                <span class="mt-0.5 block text-xs font-normal text-sand-500">Where is your group from? Anything left blank is automatically recorded as Not Specified.</span>
             </span>
             <i class="ti ti-chevron-down shrink-0 text-sand-500 transition-transform" :class="isOpen('residence') && 'rotate-180'" aria-hidden="true"></i>
         </button>
@@ -39,6 +42,7 @@
     <div id="residence-panel" x-show="isOpen('residence')" class="border-t border-sand-100 px-4 pb-5 sm:px-5">
         {{-- Live assignment line: never blocks; an excess is a warning only. --}}
         <div
+            x-show="assignment.text"
             role="status"
             aria-live="polite"
             class="mt-4 rounded-sm px-3 py-2.5 text-sm"
@@ -53,9 +57,6 @@
                 <i class="ti ti-alert-triangle text-warning" aria-hidden="true"></i>
                 Assigned breakdown exceeds Total Visitors. You can still submit — please double-check the counts or the total.
             </p>
-            <p x-show="genderUnknown > 0" x-cloak class="mt-0.5 text-xs text-sand-600">
-                <span x-text="genderUnknown"></span> with a known origin but gender Not Specified.
-            </p>
         </div>
 
         {{-- One card per origin --}}
@@ -68,9 +69,6 @@
                             <p x-show="isNamedBucket(row.bucket)" class="text-xs text-sand-500" x-text="bucketLabel(row.bucket)"></p>
                         </div>
                         <div class="flex shrink-0 items-center gap-2">
-                            <span x-show="! row.totalOnly" class="rounded-sm bg-primary-100 px-2 py-1 text-xs font-semibold text-primary-900" aria-live="polite">
-                                Total <span x-text="rowTotal(row) ?? '—'"></span>
-                            </span>
                             <button type="button" @click="removeRow(row.id)" class="flex h-9 w-9 items-center justify-center rounded-sm text-sand-500 hover:bg-sand-100 hover:text-danger" :aria-label="'Remove ' + rowLabel(row)">
                                 <i class="ti ti-x" aria-hidden="true"></i>
                             </button>
@@ -83,7 +81,7 @@
                     <p x-show="row.legacyNote" x-cloak class="mt-2 rounded-sm bg-warning-bg px-2 py-1.5 text-xs text-sand-900" x-text="row.legacyNote"></p>
 
                     <div class="mt-3 grid grid-cols-1 gap-3" :class="row.totalOnly ? '' : 'min-[380px]:grid-cols-2'">
-                        @foreach (['male' => 'Male', 'female' => 'Female', 'total' => 'Total'] as $part => $partLabel)
+                        @foreach (['male' => 'Male', 'female' => 'Female', 'total' => 'Visitors from here'] as $part => $partLabel)
                             <div x-show="{{ $part === 'total' ? 'row.totalOnly' : '! row.totalOnly' }}">
                                 <label :for="`origin-row-${row.id}-{{ $part }}`" class="mb-1 block text-xs font-semibold text-sand-700">{{ $partLabel }}<span class="sr-only" x-text="' · ' + rowLabel(row)"></span></label>
                                 <div class="flex items-center gap-1.5">
@@ -109,9 +107,16 @@
                         @endforeach
                     </div>
 
-                    <button type="button" @click="toggleTotalOnly(row)" class="mt-2 min-h-9 text-left text-xs font-semibold text-primary-700 hover:text-primary-900">
-                        <span x-show="! row.totalOnly">Don't know male/female split? Just enter total</span>
-                        <span x-show="row.totalOnly" x-cloak>Know the male/female split? Enter it instead</span>
+                    {{-- One-tap offer: fills the blank side only when tapped. --}}
+                    <p x-show="suggestion(row)" x-cloak class="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-sand-700">
+                        <span x-text="suggestion(row) ? `${suggestion(row).count} left — are they all ${suggestion(row).label.toLowerCase()}?` : ''"></span>
+                        <button type="button" @click="applySuggestion(row)" class="min-h-9 font-semibold text-primary-700 hover:text-primary-900" x-text="suggestion(row) ? `Set ${suggestion(row).label} to ${suggestion(row).count}` : ''"></button>
+                    </p>
+
+                    {{-- Older records only: a card saved with a count but no male/female. --}}
+                    <button type="button" x-show="row.olderTotalOnly" x-cloak @click="toggleTotalOnly(row)" class="mt-2 min-h-9 text-left text-xs font-semibold text-primary-700 hover:text-primary-900">
+                        <span x-show="row.totalOnly">Enter male and female instead</span>
+                        <span x-show="! row.totalOnly">Use the saved count instead</span>
                     </button>
                 </li>
             </template>

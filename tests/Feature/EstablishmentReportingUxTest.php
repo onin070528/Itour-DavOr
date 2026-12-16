@@ -4,8 +4,8 @@
  * iTOUR — Davao Oriental Tourism Information System
  *
  * Purpose: Tests — the establishment reporting screens: what needs attention,
- * the report page's warnings, Record Arrival for a reporting month, and the
- * Official DOT Reports default month. Viewing never changes a report.
+ * the report page's warnings, and Record Arrival for a reporting month.
+ * Viewing never changes a report.
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
@@ -76,16 +76,6 @@ test('Record Arrival starts in the selected past month only while that month is 
         test()->actingAs($objUser)->get(route('establishment.arrivals.record', ['period' => $strPeriod]))
             ->assertOk()->assertViewHas('period', null)->assertDontSee('Recording for');
     }
-});
-
-test('Official DOT Reports opens last month\'s report by default, not the newest one', function () {
-    $objListing = makeEstablishmentListing('Lupon', 'LUPD', 'Default Inn');
-    $objLgu = makeLguUser($objListing->municipalityRecord);
-    makeVerifiedReportFor($objListing, $objLgu, '2026-03-01', 5);
-    makeVerifiedReportFor($objListing, $objLgu, '2026-04-01', 7);
-
-    test()->actingAs(makeEstablishmentUser($objListing))->get(route('establishment.arrivals.officialReports'))
-        ->assertOk()->assertViewHas('period', '2026-03')->assertSee('Open this monthly report');
 });
 
 test('every attention action works: a popup exists for each report, and nothing is offered for a report already sent', function () {

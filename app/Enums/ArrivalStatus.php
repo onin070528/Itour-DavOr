@@ -6,8 +6,12 @@
  * Purpose: Verification status of an Arrival row, stored as-is on
  * tbl_arrivals.arr_status. A Manual Entry is "Recorded" (counted as soon as
  * staff save it); a QR Check-in starts "Pending" and is counted only once
- * establishment staff approve it. "Under Review" is a legacy value kept on
- * old seeded rows only — never written now and never counted.
+ * establishment staff approve it (stored "Approved"). Both counted values
+ * are shown as "Recorded" — recorded means counted; the Method column and
+ * the history still tell a Manual Entry from a verified QR Check-in.
+ * "Returned" exists only on older QR Check-ins (Return for Correction was
+ * removed on 2026-12-16). "Under Review" is a legacy value kept on old
+ * seeded rows only — never written now and never counted.
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
@@ -27,7 +31,7 @@ enum ArrivalStatus: string
         return match ($this) {
             self::Recorded => 'Recorded',
             self::Pending => 'Pending Verification',
-            self::Approved => 'Approved',
+            self::Approved => 'Recorded',
             self::Returned => 'Returned for Correction',
             self::UnderReview => 'Under Review (legacy)',
         };
@@ -64,10 +68,14 @@ enum ArrivalStatus: string
     } // end countedValues
 
     /**
-     * @return array<int, self> The statuses shown in the Arrival Records filter.
+     * The statuses shown in the Arrival Records filter. "Recorded" lists
+     * every counted row (Recorded and Approved), as both are shown as
+     * Recorded.
+     *
+     * @return array<int, self>
      */
     public static function filterOptions(): array
     {
-        return [self::Pending, self::Approved, self::Returned, self::Recorded];
+        return [self::Pending, self::Recorded, self::Returned];
     } // end filterOptions
 }

@@ -334,7 +334,7 @@ class ArrivalRecorder
     } // end recordOnce
 
     /**
-     * Applies a staff correction (Manual Entry edit, or Edit on Behalf of a
+     * Applies a staff correction (Manual Entry edit, or edit of a
      * QR Check-in) to the existing row — never a new row. Only visit and
      * headcount fields change; source, owner, encoder and contact never do.
      * Editing an Approved QR Check-in sends it back to Pending so the
@@ -374,20 +374,9 @@ class ArrivalRecorder
     } // end approve
 
     /**
-     * Pending -> Returned for Correction, with the required reason. A
-     * returned registration is not counted.
-     */
-    public function returnForCorrection(Arrival $objArrival, string $strReason): bool
-    {
-        return $this->_transition($objArrival, ArrivalStatus::Pending, [
-            'arr_status' => ArrivalStatus::Returned->value,
-            'arr_review_remarks' => $strReason,
-        ]);
-    } // end returnForCorrection
-
-    /**
-     * Returned -> Pending, once staff have corrected the registration and
-     * want to verify it again. The return reason stays for the record.
+     * Returned -> Pending, for an older QR Check-in returned before Return
+     * for Correction was removed, once staff want to verify it again. The
+     * return reason stays for the record.
      */
     public function resubmit(Arrival $objArrival): bool
     {

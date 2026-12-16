@@ -30,6 +30,7 @@ use App\Models\User;
 use App\Support\OfficialReportBuilder;
 use App\Support\OperationLogger;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Excel as ExcelWriter;
@@ -367,23 +368,27 @@ test('editing an approved QR Check-in sends it back to Pending for re-verificati
         ->and($objFresh->arr_verified_at)->toBeNull();
 });
 
-test('returning a QR Check-in needs a reason, excludes it from totals, and resubmitting makes it pending again', function () {
+test('Return for Correction is gone: a QR Check-in stays Pending and uncounted until approved', function () {
     $objListing = verificationListing();
     $objUser = verificationStaff($objListing);
     $objQr = verificationQrArrival($objListing, ['totalVisitors' => 6]);
 
-    test()->actingAs($objUser)->post(route('establishment.arrivals.return', $objQr), ['reason' => ''])->assertSessionHasErrors('reason');
-    expect($objQr->fresh()->arr_status)->toBe(ArrivalStatus::Pending);
+    expect(Route::has('establishment.arrivals.return'))->toBeFalse();
 
-    test()->actingAs($objUser)->post(route('establishment.arrivals.return', $objQr), ['reason' => 'Same group as GR-1.'])->assertRedirect();
+    test()->actingAs($objUser)->get(route('establishment.arrivals.index'))
+        ->assertOk()
+        ->assertDontSee('Return for Correction');
+    test()->actingAs($objUser)->post('/establishment/arrivals/'.$objQr->arr_id.'/return', ['reason' => 'x'])->assertNotFound();
 
-    $objFresh = $objQr->fresh();
-    expect($objFresh->arr_status)->toBe(ArrivalStatus::Returned)
-        ->and($objFresh->arr_review_remarks)->toBe('Same group as GR-1.')
-        ->and(OperationLog::query()->where('opl_action', 'return')->where('opl_entity_type', 'arrival')->value('opl_reason'))->toBe('Same group as GR-1.');
+    expect($objQr->fresh()->arr_status)->toBe(ArrivalStatus::Pending)
+        ->and(verificationSaveDraft($objUser)->mar_total_visitors)->toBe(0);
+});
 
-    test()->actingAs($objUser)->post(route('establishment.arrivals.approve', $objQr))->assertSessionHas('toast_tone', 'danger');
-    expect(verificationSaveDraft($objUser)->mar_total_visitors)->toBe(0);
+test('an older QR Check-in returned before the change can still be resubmitted', function () {
+    $objListing = verificationListing();
+    $objUser = verificationStaff($objListing);
+    $objQr = verificationQrArrival($objListing);
+    $objQr->forceFill(['arr_status' => ArrivalStatus::Returned, 'arr_review_remarks' => 'Same group as GR-1.'])->save();
 
     test()->actingAs($objUser)->post(route('establishment.arrivals.resubmit', $objQr))->assertSessionHas('toast_tone', 'success');
     expect($objQr->fresh()->arr_status)->toBe(ArrivalStatus::Pending);
@@ -404,7 +409,7 @@ test('a legacy record whose breakdown exceeds its total cannot be approved until
 
 // --- Authorization ---
 
-test('staff cannot view, edit, approve, or return another establishment\'s records, and attempts are security-logged', function () {
+test('staff cannot view, edit, approve, or resubmit another establishment\'s records, and attempts are security-logged', function () {
     $objListing = verificationListing();
     $objOther = verificationListing('Other Cove Inn', 'Baganga', 'BAGANGA');
     verificationStaff($objListing);
@@ -414,11 +419,10 @@ test('staff cannot view, edit, approve, or return another establishment\'s recor
     test()->actingAs($objIntruder)->get(route('establishment.arrivals.edit', $objQr))->assertForbidden();
     test()->actingAs($objIntruder)->putJson(route('establishment.arrivals.update', $objQr), verificationEditPayload($objQr))->assertForbidden();
     test()->actingAs($objIntruder)->post(route('establishment.arrivals.approve', $objQr))->assertForbidden();
-    test()->actingAs($objIntruder)->post(route('establishment.arrivals.return', $objQr), ['reason' => 'x'])->assertForbidden();
     test()->actingAs($objIntruder)->post(route('establishment.arrivals.resubmit', $objQr))->assertForbidden();
 
     expect($objQr->fresh()->arr_status)->toBe(ArrivalStatus::Pending)
-        ->and(SecurityLog::query()->where('usr_id', $objIntruder->usr_id)->where('sec_event_type', 'access_denied')->count())->toBe(5);
+        ->and(SecurityLog::query()->where('usr_id', $objIntruder->usr_id)->where('sec_event_type', 'access_denied')->count())->toBe(4);
 
     test()->actingAs($objIntruder)->get(route('establishment.arrivals.index'))->assertOk()->assertDontSee('Ana Reyes');
 });
@@ -462,20 +466,31 @@ test('a month whose report was submitted is locked against new, edited, or appro
         ->and(Arrival::query()->count())->toBe(2);
 });
 
-test('a month cannot be submitted while QR Check-ins are pending, and can once they are resolved', function () {
+test('a month can be submitted with QR Check-ins still pending, and they stay out of the report', function () {
+    $objListing = verificationListing();
+    $objUser = verificationStaff($objListing);
+    $objQr = verificationQrArrival($objListing, ['totalVisitors' => 3]);
+    test()->actingAs($objUser)->postJson(route('establishment.arrivals.store'), verificationStaffPayload(['totalVisitors' => 2]))->assertOk();
+    $objReport = verificationSaveDraft($objUser);
+
+    test()->actingAs($objUser)->post(route('establishment.arrivals.monthly.submit'), ['period_month' => now()->format('Y-m')])
+        ->assertSessionHas('toast', now()->format('F Y').' report submitted for LGU review.');
+
+    expect($objReport->fresh()->mar_status)->toBe(MonthlyReportStatus::Submitted)
+        ->and($objReport->fresh()->mar_total_visitors)->toBe(2)
+        ->and($objQr->fresh()->arr_status)->toBe(ArrivalStatus::Pending)
+        ->and($objQr->fresh()->isCounted())->toBeFalse();
+});
+
+test('approving a QR Check-in before submitting counts it, after Update Totals', function () {
     $objListing = verificationListing();
     $objUser = verificationStaff($objListing);
     $objQr = verificationQrArrival($objListing, ['totalVisitors' => 3]);
     $objReport = verificationSaveDraft($objUser);
 
-    test()->actingAs($objUser)->post(route('establishment.arrivals.monthly.submit'), ['period_month' => now()->format('Y-m')])
-        ->assertRedirect(route('establishment.arrivals.monthly.show', $objReport))
-        ->assertSessionHas('toast_tone', 'danger');
-    expect($objReport->fresh()->mar_status)->toBe(MonthlyReportStatus::Draft);
-
     test()->actingAs($objUser)->post(route('establishment.arrivals.approve', $objQr));
 
-    // Approving changed the month's figures, so the stale draft is refused too.
+    // Approving changed the month's figures, so the stale draft is refused.
     test()->actingAs($objUser)->post(route('establishment.arrivals.monthly.submit'), ['period_month' => now()->format('Y-m')])->assertSessionHas('toast_tone', 'danger');
     expect($objReport->fresh()->mar_status)->toBe(MonthlyReportStatus::Draft);
 
@@ -635,9 +650,9 @@ test('Arrival Records shows record-count cards, status-appropriate actions, and 
     $objPage = test()->actingAs($objUser)->get(route('establishment.arrivals.index'));
     $objPage->assertOk()
         ->assertSee('Review, manage, and verify tourist arrivals recorded for your establishment.')
-        ->assertSeeInOrder(['Total Records', '3', 'Pending Verification', '1', 'Approved QR Records', '1', 'Manual Entries', '1'])
+        ->assertSeeInOrder(['Total Records', '3', 'Pending Verification', '1', 'Recorded QR Check-ins', '1', 'Manual Entries', '1'])
         ->assertSee('Verified visitors (Manual Entries + approved QR check-ins):')
-        ->assertSee('Edit on Behalf')
+        ->assertDontSee('Edit on Behalf')
         ->assertSee(route('establishment.arrivals.approve', $objPending), false)
         ->assertDontSee(route('establishment.arrivals.approve', $objApproved), false)
         ->assertSee('Possible overlap');
@@ -646,6 +661,10 @@ test('Arrival Records shows record-count cards, status-appropriate actions, and 
         ->assertSee('Manual Lead')->assertDontSee('Pending Lead');
     test()->actingAs($objUser)->get(route('establishment.arrivals.index', ['status' => 'Pending']))
         ->assertSee('Pending Lead')->assertDontSee('Approved Lead')->assertDontSee('Manual Lead');
+    // "Recorded" lists every counted row: Manual Entries and approved QR Check-ins.
+    test()->actingAs($objUser)->get(route('establishment.arrivals.index', ['status' => 'Recorded']))
+        ->assertSee('Approved Lead')->assertSee('Manual Lead')->assertDontSee('Pending Lead')
+        ->assertDontSee('<option value="Approved"', false);
     test()->actingAs($objUser)->get(route('establishment.arrivals.index', ['search' => $objApproved->displayId()]))
         ->assertSee('Approved Lead')->assertDontSee('Pending Lead');
     test()->actingAs($objUser)->get(route('establishment.arrivals.index', ['search' => 'manual']))
@@ -768,7 +787,7 @@ test('obsolete age keys in an old arrival request are ignored: no error, nothing
 });
 
 test('the official Excel export writes zero figures as 0, not as blank cells', function () {
-    $arrRow = ['establishment' => 'Zero Inn', 'category' => 'Accommodation', 'source' => 'Digital Submission', 'male' => 3, 'female' => 0, 'total' => 5, 'local' => 5, 'foreign' => 0];
+    $arrRow = ['establishment' => 'Zero Inn', 'category' => 'Accommodation', 'source' => 'Online', 'male' => 3, 'female' => 0, 'total' => 5, 'local' => 5, 'foreign' => 0];
     $objRows = collect([$arrRow]);
     $arrReport = ['reference_number' => 'MAR-000001', 'groups' => OfficialReportBuilder::groupByCategory($objRows), 'grand_total' => OfficialReportBuilder::sumRows($objRows)];
 
@@ -812,7 +831,7 @@ test('only a report with a Not Specified part uses the compact wide official tab
         ->assertSee('<th>Not Specified</th>', false);
 });
 
-test('the monthly report page warns about pending QR check-ins before Submit, and the warning clears once resolved', function () {
+test('the monthly report page warns about pending QR check-ins before Submit, and the warning clears once approved', function () {
     $objListing = verificationListing();
     $objUser = verificationStaff($objListing);
     $objQr = verificationQrArrival($objListing);
@@ -824,8 +843,9 @@ test('the monthly report page warns about pending QR check-ins before Submit, an
         ->assertSee('1 QR check-in for '.now()->format('F Y').' is waiting for verification')
         ->assertSee(route('establishment.arrivals.index', ['status' => 'Pending']), false);
 
-    // A returned registration is excluded and no longer blocks submission.
-    test()->actingAs($objUser)->post(route('establishment.arrivals.return', $objQr), ['reason' => 'Group left before the count was confirmed.']);
+    // Approving it clears the warning.
+    test()->actingAs($objUser)->post(route('establishment.arrivals.approve', $objQr));
+    $objReport = verificationSaveDraft($objUser);
 
     test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.show', $objReport))
         ->assertOk()
@@ -833,14 +853,15 @@ test('the monthly report page warns about pending QR check-ins before Submit, an
     test()->actingAs($objUser)->post(route('establishment.arrivals.monthly.submit'), ['period_month' => now()->format('Y-m')])->assertSessionHasNoErrors();
 
     expect($objReport->fresh()->mar_status)->toBe(MonthlyReportStatus::Submitted)
-        ->and($objReport->fresh()->mar_total_visitors)->toBe(0);
+        ->and($objReport->fresh()->mar_total_visitors)->toBe($objQr->fresh()->arr_party_size);
 });
 
 test('a resubmitted QR check-in shows its earlier return reason, not a current one', function () {
     $objListing = verificationListing();
     $objUser = verificationStaff($objListing);
     $objQr = verificationQrArrival($objListing);
-    test()->actingAs($objUser)->post(route('establishment.arrivals.return', $objQr), ['reason' => 'Headcount to be confirmed.']);
+    // An older row returned before Return for Correction was removed.
+    $objQr->forceFill(['arr_status' => ArrivalStatus::Returned, 'arr_review_remarks' => 'Headcount to be confirmed.'])->save();
 
     test()->actingAs($objUser)->get(route('establishment.arrivals.index'))
         ->assertSee('>Return reason</p>', false)
@@ -863,7 +884,6 @@ test('PTO accounts cannot use establishment arrival pages or actions', function 
     test()->actingAs($objPto)->get(route('establishment.arrivals.index'))->assertForbidden();
     test()->actingAs($objPto)->get(route('establishment.arrivals.record'))->assertForbidden();
     test()->actingAs($objPto)->post(route('establishment.arrivals.approve', $objQr))->assertForbidden();
-    test()->actingAs($objPto)->post(route('establishment.arrivals.return', $objQr), ['reason' => 'x'])->assertForbidden();
     test()->actingAs($objPto)->putJson(route('establishment.arrivals.update', $objQr), verificationEditPayload($objQr))->assertForbidden();
 
     expect($objQr->fresh()->arr_status)->toBe(ArrivalStatus::Pending);
@@ -871,7 +891,7 @@ test('PTO accounts cannot use establishment arrival pages or actions', function 
 
 // --- Late QR Check-ins: arrived after the month's report was submitted ---
 
-test('a late QR check-in in a submitted or verified month can only be returned, with a reason, and the report stays unchanged', function (MonthlyReportStatus $objReportStatus) {
+test('a late QR check-in in a submitted or verified month stays Pending and uncounted, and the report stays unchanged', function (MonthlyReportStatus $objReportStatus) {
     $objListing = verificationListing();
     $objUser = verificationStaff($objListing);
     $objReport = MonthlyArrivalReport::query()->create([
@@ -883,40 +903,22 @@ test('a late QR check-in in a submitted or verified month can only be returned, 
     $objLate = verificationQrArrival($objListing, ['visitorName' => 'Late Visitor', 'totalVisitors' => 4]);
 
     expect($objLate->arr_status)->toBe(ArrivalStatus::Pending)
-        ->and($objUser->can('returnForCorrection', $objLate))->toBeTrue()
         ->and($objUser->can('approve', $objLate))->toBeFalse()
         ->and($objUser->can('update', $objLate))->toBeFalse();
 
     test()->actingAs($objUser)->get(route('establishment.arrivals.index'))
         ->assertSee('ask your LGU to correct the '.now()->format('F Y').' report')
-        ->assertSee(route('establishment.arrivals.return', $objLate), false)
         ->assertDontSee(route('establishment.arrivals.approve', $objLate), false);
 
-    // No silent change: approval and edits stay refused, and a reason is required to return.
+    // No silent change: approval and edits stay refused.
     test()->actingAs($objUser)->post(route('establishment.arrivals.approve', $objLate))->assertSessionHas('toast_tone', 'danger');
     test()->actingAs($objUser)->putJson(route('establishment.arrivals.update', $objLate), verificationEditPayload($objLate))->assertForbidden();
-    test()->actingAs($objUser)->post(route('establishment.arrivals.return', $objLate), ['reason' => ''])->assertSessionHasErrors('reason');
-    expect($objLate->fresh()->arr_status)->toBe(ArrivalStatus::Pending);
-
-    test()->actingAs($objUser)->post(route('establishment.arrivals.return', $objLate), ['reason' => 'Arrived after the report was submitted.'])
-        ->assertSessionHas('toast_tone', 'success')
-        ->assertSessionHas('toast', fn (string $strToast) => str_contains($strToast, 'report is unchanged'));
 
     $objFresh = $objLate->fresh();
-    expect($objFresh->arr_status)->toBe(ArrivalStatus::Returned)
-        ->and($objFresh->arr_review_remarks)->toBe('Arrived after the report was submitted.')
+    expect($objFresh->arr_status)->toBe(ArrivalStatus::Pending)
         ->and($objFresh->mar_id)->toBeNull()
         ->and($objFresh->isCounted())->toBeFalse()
         ->and($objReport->fresh()->only(array_keys($arrReportBefore)))->toBe($arrReportBefore);
-
-    $objLog = OperationLog::query()->where('opl_entity_type', 'arrival')->where('opl_entity_id', $objLate->arr_id)->where('opl_action', 'return')->sole();
-    expect($objLog->usr_id)->toBe($objUser->usr_id)
-        ->and($objLog->opl_reason)->toBe('Arrived after the report was submitted.')
-        ->and($objLog->opl_new_values)->toMatchArray(['arr_status' => 'Returned', 'report_already_submitted' => true]);
-
-    // Once returned it stays out: resubmitting into the locked month is refused.
-    test()->actingAs($objUser)->post(route('establishment.arrivals.resubmit', $objLate))->assertSessionHas('toast_tone', 'danger');
-    expect($objLate->fresh()->arr_status)->toBe(ArrivalStatus::Returned);
 })->with([
     'submitted report' => [MonthlyReportStatus::Submitted],
     'report under LGU review' => [MonthlyReportStatus::ForReview],
@@ -935,8 +937,7 @@ test('including a late group goes through the LGU report correction with a reaso
         'mar_submission_source' => ReportSubmissionSource::Digital, 'mar_status' => MonthlyReportStatus::Verified, 'mar_total_visitors' => 12,
         'mar_verified_by' => $objLgu->usr_id, 'mar_verified_at' => now(),
     ]);
-    $objLate = verificationQrArrival($objListing, ['totalVisitors' => 4]);
-    test()->actingAs($objUser)->post(route('establishment.arrivals.return', $objLate), ['reason' => 'Arrived after the report was verified.']);
+    verificationQrArrival($objListing, ['totalVisitors' => 4]);
 
     // The establishment cannot change the report; the LGU corrects it with a reason, and it needs re-verification.
     test()->actingAs($objUser)->post(route('establishment.arrivals.monthly.draft'), ['period_month' => now()->format('Y-m')])->assertSessionHas('toast_tone', 'danger');

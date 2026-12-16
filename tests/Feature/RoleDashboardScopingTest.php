@@ -219,55 +219,62 @@ test('an Establishment account with no linked listing sees zeros, never other li
     $objResponse->assertDontSee('2,468')->assertDontSee('2468');
 });
 
-test('the LGU destination ranking orders own destinations by verified arrivals and shows No report instead of zero', function () {
+test('the LGU establishment ranking orders own arrival-recording establishments by verified arrivals and shows No report instead of zero', function () {
+    $objInn = makeEstablishmentListing('Mati Ranking', 'RDS-RANK', 'Ranking Inn');
+    $objResort = makeEstablishmentListing('Mati Ranking', 'RDS-RANK', 'Ranking Resort');
+    $objLodge = makeEstablishmentListing('Mati Ranking', 'RDS-RANK', 'Ranking Lodge');
+    $objArchived = makeEstablishmentListing('Mati Ranking', 'RDS-RANK', 'Ranking Old Pension', ['lst_status' => 'Archived']);
+    $objGuide = makeEstablishmentListing('Mati Ranking', 'RDS-RANK', 'Ranking Guide Service', ['lst_type' => config('establishment_categories.tour_guide_type')]);
     $objFalls = dashboardDestination('Mati Ranking', 'RDS-RANK', 'Ranking Falls');
-    $objBeach = dashboardDestination('Mati Ranking', 'RDS-RANK', 'Ranking Beach');
-    $objCave = dashboardDestination('Mati Ranking', 'RDS-RANK', 'Ranking Cave');
-    $objArchived = dashboardDestination('Mati Ranking', 'RDS-RANK', 'Ranking Old Pier', 'Archived');
-    $objElsewhere = dashboardDestination('Other Ranking Town', 'RDS-RANK2', 'Elsewhere Lagoon');
-    $objLgu = makeLguUser($objFalls->municipalityRecord);
-    $objSubmitter = makeEstablishmentUser($objFalls);
+    $objElsewhere = makeEstablishmentListing('Other Ranking Town', 'RDS-RANK2', 'Elsewhere Hotel');
+    $objLgu = makeLguUser($objInn->municipalityRecord);
+    $objSubmitter = makeEstablishmentUser($objInn);
 
-    dashboardVerifiedReport($objFalls, $objSubmitter, 300, 1);
-    dashboardVerifiedReport($objFalls, $objSubmitter, 200, 2);
-    dashboardVerifiedReport($objBeach, $objSubmitter, 900, 1);
+    dashboardVerifiedReport($objInn, $objSubmitter, 300, 1);
+    dashboardVerifiedReport($objInn, $objSubmitter, 200, 2);
+    dashboardVerifiedReport($objResort, $objSubmitter, 900, 1);
     dashboardVerifiedReport($objArchived, $objSubmitter, 7777, 1);
     dashboardVerifiedReport($objElsewhere, $objSubmitter, 4444, 1);
-    // A report still For Review is not verified data: the cave has "No report".
-    dashboardVerifiedReport($objCave, $objSubmitter, 5000, 1)->forceFill(['mar_status' => MonthlyReportStatus::ForReview])->save();
+    dashboardVerifiedReport($objFalls, $objSubmitter, 6666, 1);
+    // A report still For Review is not verified data: the lodge has "No report".
+    dashboardVerifiedReport($objLodge, $objSubmitter, 5000, 1)->forceFill(['mar_status' => MonthlyReportStatus::ForReview])->save();
 
-    analyticsAnalyzed($objFalls, SentimentClassification::Positive, 0.8);
-    analyticsAnalyzed($objFalls, SentimentClassification::Positive, 0.6);
-    analyticsAnalyzed($objFalls, SentimentClassification::Negative, -0.5);
-    analyticsFeedback($objFalls, ['fbk_status' => FeedbackAnalysisStatus::Pending]);
+    analyticsAnalyzed($objInn, SentimentClassification::Positive, 0.8);
+    analyticsAnalyzed($objInn, SentimentClassification::Positive, 0.6);
+    analyticsAnalyzed($objInn, SentimentClassification::Negative, -0.5);
+    analyticsFeedback($objInn, ['fbk_status' => FeedbackAnalysisStatus::Pending]);
     analyticsAnalyzed($objElsewhere, SentimentClassification::Positive, 0.9);
 
     $objResponse = $this->actingAs($objLgu)->get(route('lgu.dashboard'))->assertOk();
 
-    expect($objResponse->viewData('topDestinations'))->toBe([
-        ['rank' => 1, 'destination' => 'Ranking Beach', 'municipality' => 'Mati Ranking', 'total' => 900, 'feedbackCount' => 0, 'positivePercent' => null],
-        ['rank' => 2, 'destination' => 'Ranking Falls', 'municipality' => 'Mati Ranking', 'total' => 500, 'feedbackCount' => 4, 'positivePercent' => 67],
-        ['rank' => null, 'destination' => 'Ranking Cave', 'municipality' => 'Mati Ranking', 'total' => null, 'feedbackCount' => 0, 'positivePercent' => null],
+    expect($objResponse->viewData('topEstablishments'))->toBe([
+        ['rank' => 1, 'destination' => 'Ranking Resort', 'municipality' => 'Mati Ranking', 'total' => 900, 'feedbackCount' => 0, 'positivePercent' => null, 'category' => 'Accommodation'],
+        ['rank' => 2, 'destination' => 'Ranking Inn', 'municipality' => 'Mati Ranking', 'total' => 500, 'feedbackCount' => 4, 'positivePercent' => 67, 'category' => 'Accommodation'],
+        ['rank' => null, 'destination' => 'Ranking Lodge', 'municipality' => 'Mati Ranking', 'total' => null, 'feedbackCount' => 0, 'positivePercent' => null, 'category' => 'Accommodation'],
     ]);
-    $objResponse->assertSee('No report')
-        ->assertDontSee('Ranking Old Pier')
-        ->assertDontSee('Elsewhere Lagoon')
+    $objResponse->assertSee('Establishment Performance')
+        ->assertDontSee('Destination Performance')
+        ->assertSee('No report')
+        ->assertDontSee('Ranking Old Pension')
+        ->assertDontSee('Ranking Guide Service')
+        ->assertDontSee('Elsewhere Hotel')
+        ->assertDontSee('6,666')
         ->assertDontSee('7,777')
         ->assertDontSee('4,444');
 });
 
-test('the destination ranking counts only the current year, so last year\'s report shows No report', function () {
-    $objDestination = dashboardDestination('Prior Year Town', 'RDS-PRIOR', 'Prior Year Spring');
-    $objLgu = makeLguUser($objDestination->municipalityRecord);
+test('the LGU establishment ranking counts only the current year, so last year\'s report shows No report', function () {
+    $objEstablishment = makeEstablishmentListing('Prior Year Town', 'RDS-PRIOR', 'Prior Year Inn');
+    $objLgu = makeLguUser($objEstablishment->municipalityRecord);
 
-    dashboardVerifiedReport($objDestination, makeEstablishmentUser($objDestination), 321)
+    dashboardVerifiedReport($objEstablishment, makeEstablishmentUser($objEstablishment), 321)
         ->forceFill(['mar_period_month' => CarbonImmutable::create(CarbonImmutable::now()->year - 1, 6, 1)->toDateString()])
         ->save();
 
     $objResponse = $this->actingAs($objLgu)->get(route('lgu.dashboard'))->assertOk();
 
-    expect($objResponse->viewData('topDestinations'))->toBe([
-        ['rank' => null, 'destination' => 'Prior Year Spring', 'municipality' => 'Prior Year Town', 'total' => null, 'feedbackCount' => 0, 'positivePercent' => null],
+    expect($objResponse->viewData('topEstablishments'))->toBe([
+        ['rank' => null, 'destination' => 'Prior Year Inn', 'municipality' => 'Prior Year Town', 'total' => null, 'feedbackCount' => 0, 'positivePercent' => null, 'category' => 'Accommodation'],
     ]);
 });
 

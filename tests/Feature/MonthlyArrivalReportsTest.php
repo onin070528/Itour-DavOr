@@ -307,7 +307,7 @@ test('LGU Tourism Reports page shows the workflow steps, KPI cards, and sorts No
     $response->assertSee('Consolidate');
     $response->assertSee('Submit to PTO');
     $response->assertSee('Total Establishments');
-    $response->assertSee('Manual Entry');
+    $response->assertSee('Encode Report');
     $response->assertSee('Establishment Reports');
     $response->assertSee('Municipal Reports');
 
@@ -818,7 +818,8 @@ test('the establishment report A4 preview renders for its own LGU only', functio
         ->assertOk()
         ->assertSee('Monthly Tourist Arrival Report')
         ->assertSee('A4 Preview Resort')
-        ->assertSee('Manual / Paper')
+        ->assertSee('Manual Entry')
+        ->assertDontSee('Manual / Paper')
         ->assertSee(sprintf('MAR-%06d', $report->mar_id));
 
     test()->actingAs($otherLgu)->get(route('lgu.monthlyReports.preview', $report))->assertForbidden();

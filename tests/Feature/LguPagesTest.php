@@ -83,9 +83,10 @@ test('the LGU sidebar uses the unified Phase 7 navigation', function () {
         ->assertSee('Attractions')
         ->assertSee('Tourist Feedback')
         // The old "Tourism Reports" group is now the flat Reports section.
-        ->assertSee('Establishment Submissions')
+        ->assertSee('Monthly Reports')
         ->assertSee('Municipal Reports')
-        ->assertSee('Manual Entry')
+        ->assertSee('Encode Report')
+        ->assertDontSee('Establishment Submissions')
         ->assertSee('Establishment Accounts')
         ->assertSee('Audit Logs')
         ->assertDontSee('>Destinations<', false)

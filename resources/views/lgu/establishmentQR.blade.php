@@ -16,8 +16,8 @@
     Same headcount fields, order, and wording as staff Record Arrival
     (resources/views/establishment/arrivals/record.blade.php): Total
     Visitors first (the one required count — DOT DTA-1: the total number
-    must be reported), then the visit type and the lead visitor's required
-    name and contact, then the shared Group Breakdown of where the group
+    must be reported), then the visit type and the lead visitor's name and
+    contact (not required), then the shared Group Breakdown of where the group
     is from (establishment.arrivals.partials.residence-fields). There is no date
     field: the server records the check-in for today. The registration
     waits for the establishment's verification (Pending) before it counts.
@@ -148,12 +148,12 @@
 
                         <div class="mt-3 flex flex-col gap-3">
                             <div>
-                                <label for="qr-visitor-name" class="mb-1 block text-xs font-semibold text-sand-700">Full Name <span class="text-danger" aria-hidden="true">*</span></label>
-                                <input id="qr-visitor-name" name="visitorName" type="text" x-model="leadVisitorName" required maxlength="255" autocomplete="name" placeholder="e.g. Juan Dela Cruz" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
+                                <label for="qr-visitor-name" class="mb-1 block text-xs font-semibold text-sand-700">Full Name</label>
+                                <input id="qr-visitor-name" name="visitorName" type="text" x-model="leadVisitorName" maxlength="255" autocomplete="name" placeholder="e.g. Juan Dela Cruz" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
                             </div>
                             <div>
-                                <label for="qr-visitor-contact" class="mb-1 block text-xs font-semibold text-sand-700">Contact Number <span class="text-danger" aria-hidden="true">*</span></label>
-                                <input id="qr-visitor-contact" name="visitorContact" type="tel" inputmode="tel" x-model="visitorContact" @input="formatContact()" required maxlength="20" autocomplete="tel" placeholder="e.g. 0912 345 6789" aria-describedby="qr-visitor-contact-help" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
+                                <label for="qr-visitor-contact" class="mb-1 block text-xs font-semibold text-sand-700">Contact Number</label>
+                                <input id="qr-visitor-contact" name="visitorContact" type="tel" inputmode="tel" x-model="visitorContact" @input="formatContact()" maxlength="20" autocomplete="tel" placeholder="e.g. 0912 345 6789" aria-describedby="qr-visitor-contact-help" class="w-full rounded-sm border border-sand-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
                                 <p id="qr-visitor-contact-help" class="mt-1 text-xs text-sand-500">Up to 11 digits. Foreign number? Start with + (up to 15 digits).</p>
                             </div>
                         </div>

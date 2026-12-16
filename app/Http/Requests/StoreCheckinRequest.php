@@ -4,7 +4,7 @@
  * iTOUR — Davao Oriental Tourism Information System
  *
  * Purpose: Validates a public QR Check-in submission: the lead visitor's
- * name and contact, the visit type, the required reported total, the
+ * name and contact (both optional), the visit type, the required reported total, the
  * optional DOT DTA-1 residence breakdown (the shared ArrivalRecorder rules),
  * the duplicate-submission key, and the honeypot.
  * Programmer/s: iTOUR Development Team
@@ -15,7 +15,6 @@ namespace App\Http\Requests;
 
 use App\Http\Controllers\CheckinController;
 use App\Models\Listing;
-use App\Rules\ContactNumber;
 use App\Services\ArrivalRecorder;
 use App\Support\ContactNumber as ContactNumberFormat;
 use Illuminate\Foundation\Http\FormRequest;
@@ -60,17 +59,16 @@ class StoreCheckinRequest extends FormRequest
      */
     public function rules(): array
     {
-        // The shared rules come first: they make the name and contact
-        // optional (for staff entries), and a later key overrides an earlier
-        // one, so the public form's required rules below must stay after them.
+        // The shared rules make the name and contact optional on both forms
+        // (only Total Visitors and the visit type must be given); a
+        // later key overrides an earlier one, so the public-only rules
+        // below must stay after them.
         return [
             ...app(ArrivalRecorder::class)->getRules($this),
             // Honeypot: real visitors never see or fill this field (see
             // resources/views/lgu/establishmentQR.blade.php). A filled value
             // means a bot submitted the form, so nothing is saved.
             'website' => ['prohibited'],
-            'visitorName' => ['required', 'string', 'max:255'],
-            'visitorContact' => ['required', 'string', new ContactNumber(true)],
             'submissionKey' => ['required', 'uuid'],
             // Set only when a check-in was saved offline and sent later.
             'visitedDate' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:'.now()->subDays(7)->toDateString()],
@@ -83,8 +81,6 @@ class StoreCheckinRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'visitorName.required' => 'Please enter your full name.',
-            'visitorContact.required' => 'Please enter your contact number.',
             'visitType.required' => 'Please choose Day Tour or Overnight.',
             'totalVisitors.required' => 'Please enter how many people are in your group, including you.',
             'totalVisitors.min' => 'Please enter how many people are in your group, including you.',

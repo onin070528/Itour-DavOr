@@ -310,3 +310,73 @@ test('a count above the per-field maximum is rejected on both paths', function (
 
     expect(Arrival::query()->where('lst_id', $listing->lst_id)->count())->toBe(0);
 });
+
+// --- Name and contact are not required; Arrival Records stays current ---
+
+test('a public check-in without a name or contact number is saved', function () {
+    $listing = arrivalRecordingCheckinListingFixture();
+
+    test()->postJson(route('checkin.store', $listing->lst_uuid), arrivalRecordingPayload(['totalVisitors' => 3]))->assertOk();
+
+    $arrival = Arrival::query()->where('lst_id', $listing->lst_id)->sole();
+    expect($arrival->arr_party_size)->toBe(3)
+        ->and($arrival->arr_visitor_name)->toBeNull()
+        ->and($arrival->arr_visitor_contact)->toBeNull();
+});
+
+test('the public form and Record Arrival show no required mark or optional label on name and contact', function () {
+    $listing = arrivalRecordingCheckinListingFixture();
+    $user = User::query()->where('lst_id', $listing->lst_id)->sole();
+
+    test()->get(route('lgu.establishmentQr', ['establishment' => $listing->lst_uuid]))
+        ->assertOk()
+        ->assertSee('>Full Name</label>', false)
+        ->assertSee('>Contact Number</label>', false);
+
+    test()->actingAs($user)->get(route('establishment.arrivals.record'))
+        ->assertOk()
+        ->assertSee('>Lead Visitor Name</label>', false)
+        ->assertSee('>Contact Number</label>', false)
+        ->assertDontSee('(optional)', false);
+});
+
+test('a saved staff arrival sends the form to Arrival Records with a toast', function () {
+    $listing = arrivalRecordingListingFixture();
+    $user = arrivalRecordingStaffUser($listing);
+
+    test()->actingAs($user)->postJson(route('establishment.arrivals.store'), arrivalRecordingStaffPayload(), ['X-Itour-Record-Form' => '1'])
+        ->assertOk()
+        ->assertJson(['message' => 'Arrival recorded.', 'redirect' => route('establishment.arrivals.index')])
+        ->assertSessionHas('toast', 'Arrival recorded.');
+});
+
+test('an arrival sent later by the offline queue gets no redirect and leaves no toast', function () {
+    $listing = arrivalRecordingListingFixture();
+    $user = arrivalRecordingStaffUser($listing);
+
+    test()->actingAs($user)->postJson(route('establishment.arrivals.store'), arrivalRecordingStaffPayload())
+        ->assertOk()
+        ->assertJsonMissingPath('redirect')
+        ->assertSessionMissing('toast');
+});
+
+test('the Arrival Records change check moves on a new QR check-in and counts only the own establishment', function () {
+    $listing = arrivalRecordingCheckinListingFixture();
+    $user = User::query()->where('lst_id', $listing->lst_id)->sole();
+    $other = arrivalRecordingCheckinListingFixture();
+
+    $before = test()->actingAs($user)->getJson(route('establishment.arrivals.changes'))->assertOk()->json('version');
+
+    test()->postJson(route('checkin.store', $other->lst_uuid), arrivalRecordingQrPayload())->assertOk();
+    expect(test()->actingAs($user)->getJson(route('establishment.arrivals.changes'))->json('version'))->toBe($before);
+
+    test()->postJson(route('checkin.store', $listing->lst_uuid), arrivalRecordingQrPayload())->assertOk();
+    $after = test()->actingAs($user)->getJson(route('establishment.arrivals.changes'))->assertOk()->json('version');
+
+    expect($after)->not->toBe($before)
+        ->and(array_keys(test()->actingAs($user)->getJson(route('establishment.arrivals.changes'))->json()))->toBe(['version']);
+
+    test()->actingAs($user)->get(route('establishment.arrivals.index'))
+        ->assertOk()
+        ->assertSee('data-version="'.$after.'"', false);
+});
