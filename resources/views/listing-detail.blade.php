@@ -150,7 +150,7 @@
                      a staff preview of an unpublished record. Public slug only.
                      The button is a real link to the standalone form; the script
                      (resources/js/tourist_feedback_form.js) opens the shared form
-                     inline in #feedback-panel instead. scroll-mt clears the sticky
+                     in the #feedback-panel modal instead. scroll-mt clears the sticky
                      header (63px, 90px from lg). --}}
                 @if ($listing->isAcceptingFeedback())
                     <section id="feedback" class="mt-8 scroll-mt-[63px] border-t border-sand-200 pt-6 lg:scroll-mt-[90px]">
@@ -165,17 +165,22 @@
                             </a>
                         </div>
 
-                        <div id="feedback-panel" hidden class="mt-5 max-w-2xl">
-                            <div class="mb-3 flex items-center justify-between gap-3">
-                                <h3 data-feedback-heading tabindex="-1" class="font-display text-base font-bold text-sand-900 focus:outline-none">Share Your Experience</h3>
+                        {{-- Modal (native <dialog>, like x-listing-details-modal): Esc closes it,
+                             a tall form scrolls inside, and the heading row stays on top. m-auto is
+                             required: Tailwind's preflight zeroes <dialog>'s centering margin. --}}
+                        <dialog id="feedback-panel" aria-labelledby="feedback-panel-heading" class="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-lg bg-sand-0 p-0 text-sand-900 shadow-xl backdrop:bg-sand-900/60">
+                            <div class="sticky top-0 z-10 mb-3 flex items-center justify-between gap-3 border-b border-sand-200 bg-sand-0 px-5 py-3 sm:px-6">
+                                <h3 id="feedback-panel-heading" data-feedback-heading tabindex="-1" class="font-display text-base font-bold text-sand-900 focus:outline-none">Share Your Experience</h3>
                                 <button type="button" data-feedback-close class="btn-secondary shrink-0 px-3 py-1.5 text-xs">
                                     <i class="ti ti-x" aria-hidden="true"></i>
                                     Close
                                 </button>
                             </div>
-                            <p class="mb-3 text-sm text-sand-600">You can write in English, Bisaya, Tagalog, or any language.</p>
-                            <x-feedback-form mode="inline" :listing="$listing" />
-                        </div>
+                            <div class="px-5 pb-5 sm:px-6 sm:pb-6">
+                                <p class="mb-3 text-sm text-sand-600">You can write in English, Bisaya, Tagalog, or any language.</p>
+                                <x-feedback-form mode="inline" :listing="$listing" />
+                            </div>
+                        </dialog>
                     </section>
                 @endif
 

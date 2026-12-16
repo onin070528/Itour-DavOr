@@ -89,7 +89,7 @@ test('the detail page keeps the Share link to the standalone form and holds the 
         ->toContain('data-feedback-close')
         ->toContain('data-feedback-mode="inline"')
         ->toContain('aria-live="polite"')
-        ->and(preg_match('/<div id="feedback-panel" hidden/', $strHtml))->toBe(1)
+        ->and(preg_match('/<dialog id="feedback-panel" aria-labelledby="feedback-panel-heading"/', $strHtml))->toBe(1)
         // Turnstile is loaded by the script only when the form opens.
         ->and($strHtml)->not->toContain('challenges.cloudflare.com/turnstile')
         ->not->toContain('class="cf-turnstile"');
