@@ -4,7 +4,7 @@
  * iTOUR — Davao Oriental Tourism Information System
  *
  * Purpose: Validates and authorizes the establishment Record Arrival form
- * (Manual Entry) and its edit mode (Manual Entry edit / QR Edit on Behalf):
+ * (Manual Entry) and its edit mode (Manual Entry or QR Check-in edit):
  * the visit date and type, the required reported total, the optional DOT
  * DTA-1 residence breakdown, and the duplicate-submission key.
  * Programmer/s: iTOUR Development Team

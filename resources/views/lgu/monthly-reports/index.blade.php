@@ -43,15 +43,15 @@
     $reportUrl = fn ($report, array $extra = []) => route('lgu.monthlyReports.show', ['monthlyArrivalReport' => $report, 'show' => $show, ...$extra]);
 @endphp
 
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], ['Establishment Submissions', null], [$month->format('F Y'), null]]">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], ['Monthly Reports', null], [$month->format('F Y'), null]]">
     <x-dashboard.page-header
-        title="Establishment Submissions"
+        title="Monthly Reports"
         description="Receive, review, and verify the monthly reports of establishments in {{ $municipality }}. Verified reports are added to your Municipal Report automatically."
     >
         <x-slot:actions>
             <a href="{{ route('lgu.monthlyReports.manualEntry.index', ['period' => $period]) }}" class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">
                 <i class="ti ti-pencil" aria-hidden="true"></i>
-                Manual Entry
+                Encode Report
             </a>
         </x-slot:actions>
     </x-dashboard.page-header>
@@ -207,7 +207,7 @@
                                     <span class="text-xs text-sand-500">Awaiting establishment</span>
                                 @elseif (! $report)
                                     <a href="{{ route('lgu.monthlyReports.manualEntry', ['listing' => $row['listing'], 'period' => $period]) }}" class="text-sm font-semibold text-primary-700 hover:text-primary-900">
-                                        Manual Entry
+                                        Encode Report
                                     </a>
                                 @elseif ($statusIs($report, \App\Enums\MonthlyReportStatus::Submitted))
                                     <form method="POST" action="{{ route('lgu.monthlyReports.review', ['monthlyArrivalReport' => $report, 'show' => $show]) }}" class="inline" data-submit-once>

@@ -203,6 +203,33 @@ test('a destination with a valid location gets a map of its stored coordinates a
     expect($match[1])->not->toContain('Hidden Owner')->not->toContain($listing->lst_uuid);
 });
 
+test('an establishment detail page puts contact before the map, then Get Directions (Mapbox, never Google Maps), then the description', function () {
+    $listing = listingDetailFixture([
+        'lst_name' => 'Layout Resort', 'lst_lat' => 6.9578, 'lst_lng' => 126.2478,
+        'lst_hours' => 'Open daily 8 AM', 'lst_contact_phone' => '0917 000 1111', 'lst_contact_office' => 'Front Desk',
+        'lst_description' => 'A quiet resort by the bay.',
+    ]);
+    config(['services.mapbox.token' => 'pk.test-public-value']);
+
+    $strHtml = $this->get(route('listings.show', $listing))->assertOk()->getContent();
+    // The page body only: the description also fills the <head> meta description.
+    $strHtml = substr($strHtml, strpos($strHtml, '<body'));
+
+    // Summary comment: source order is the mobile order — name, hours, phone, office, map, button, description.
+    $arrPositions = array_map(fn (string $strNeedle) => strpos($strHtml, $strNeedle), [
+        '>Layout Resort</h1>', 'Open daily 8 AM', '0917 000 1111', 'Front Desk', 'id="listing-map"', 'data-listing-route', 'A quiet resort by the bay.',
+    ]);
+    expect($arrPositions)->not->toContain(false)
+        ->and($arrPositions)->toBe(collect($arrPositions)->sort()->values()->all());
+    expect($strHtml)->toContain('Get Directions')->not->toContain('google.com/maps');
+});
+
+test('a listing without a usable location has no Get Directions button', function () {
+    $listing = listingDetailFixture(['lst_lat' => null, 'lst_lng' => null]);
+
+    $this->get(route('listings.show', $listing))->assertOk()->assertDontSee('data-listing-route', false);
+});
+
 test('a destination without a valid location shows no map and no fabricated point', function () {
     $destinations = Category::query()->firstOrCreate(['cat_name' => 'Tourist Destinations'], ['cat_sort_order' => 0, 'cat_is_active' => true]);
     $missing = listingDetailFixture(['lst_category' => 'destinations', 'cat_id' => $destinations->cat_id, 'lst_status' => 'Active', 'lst_lat' => null, 'lst_lng' => null]);

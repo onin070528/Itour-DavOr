@@ -7,7 +7,8 @@
  *  - a live character counter for the feedback text;
  *  - the inline "Share Your Experience" toggle: the button is a real link
  *    to the standalone page, so without this script the link still works;
- *    with it, the form opens in place (aria-expanded, focus handling);
+ *    with it, the form opens in a modal on the same page (aria-expanded,
+ *    focus handling, Esc and the Close button close it);
  *  - Cloudflare Turnstile for the inline form, loaded only when it opens,
  *    and reset after every failed try (a token is good for one request);
  *  - sending the form with fetch (fetchWithTimeout, 20 seconds) to the
@@ -65,8 +66,10 @@ function initForm(form) {
 
 /**
  * The detail page's "Share Your Experience" link becomes a button that
- * opens and closes the inline panel it controls. A modified click (new
- * tab) still follows the link to the standalone page.
+ * opens the panel it controls — a modal <dialog> on the detail page. Esc
+ * (native) and the Close button close it; a backdrop click does not, so
+ * typed feedback is never lost by accident. A modified click (new tab)
+ * still follows the link to the standalone page.
  */
 function initInlineToggle(toggle) {
     const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
@@ -79,11 +82,26 @@ function initInlineToggle(toggle) {
     const closeButton = panel.querySelector('[data-feedback-close]');
     const form = panel.querySelector('[data-feedback-form]');
 
+    const isDialog = panel instanceof HTMLDialogElement;
+    const isPanelOpen = () => (isDialog ? panel.open : !panel.hidden);
+
     toggle.setAttribute('role', 'button');
     toggle.setAttribute('aria-expanded', 'false');
 
     const setOpen = (isOpen) => {
-        panel.hidden = !isOpen;
+        if (isDialog) {
+            if (isOpen && !panel.open) {
+                panel.showModal();
+                document.body.classList.add('overflow-hidden');
+            } else if (!isOpen && panel.open) {
+                // The 'close' event below restores the page.
+                panel.close();
+                return;
+            }
+        } else {
+            panel.hidden = !isOpen;
+        }
+
         toggle.setAttribute('aria-expanded', String(isOpen));
 
         if (isOpen) {
@@ -97,6 +115,15 @@ function initInlineToggle(toggle) {
         }
     };
 
+    // Esc and close() both end here: unlock the page and return focus to the button.
+    if (isDialog) {
+        panel.addEventListener('close', () => {
+            document.body.classList.remove('overflow-hidden');
+            toggle.setAttribute('aria-expanded', 'false');
+            toggle.focus();
+        });
+    }
+
     toggle.addEventListener('click', (event) => {
         const isModifiedClick = event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
 
@@ -105,14 +132,14 @@ function initInlineToggle(toggle) {
         }
 
         event.preventDefault();
-        setOpen(panel.hidden);
+        setOpen(!isPanelOpen());
     });
 
     // A link only reacts to Enter; a button also reacts to Space.
     toggle.addEventListener('keydown', (event) => {
         if (event.key === ' ') {
             event.preventDefault();
-            setOpen(panel.hidden);
+            setOpen(!isPanelOpen());
         }
     });
 

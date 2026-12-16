@@ -7,9 +7,9 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], ['Manual Entry', route('lgu.monthlyReports.manualEntry.index', ['period' => $month->format('Y-m'), ...$listQuery])], [$listing->lst_name.' — '.$month->format('F Y'), null]]">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], ['Encode Report', route('lgu.monthlyReports.manualEntry.index', ['period' => $month->format('Y-m'), ...$listQuery])], [$listing->lst_name.' — '.$month->format('F Y'), null]]">
     <x-dashboard.page-header
-        :title="'Manual Entry — '.$listing->lst_name"
+        :title="'Encode Report — '.$listing->lst_name"
         description="Encode {{ $month->format('F Y') }}'s paper monthly report into iTOUR."
     >
         <x-slot:actions>
@@ -53,7 +53,7 @@
             </div>
             <div>
                 <dt class="detail-term">Source</dt>
-                <dd class="detail-value">Manual / Paper</dd>
+                <dd class="detail-value">{{ \App\Enums\ReportSubmissionSource::ManualPaper->label() }}</dd>
             </div>
             <div>
                 <dt class="detail-term">Status</dt>

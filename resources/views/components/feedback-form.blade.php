@@ -185,20 +185,6 @@
             </div>
         </details>
 
-        <div>
-            <label class="flex items-start gap-2.5 text-sm text-sand-700">
-                <input type="checkbox" name="consent" value="1" @checked(old('consent')) required aria-describedby="feedback-error-consent" class="mt-0.5 h-4 w-4 shrink-0 rounded-sm border-sand-300 text-primary-700" @if ($errors->has('consent')) aria-invalid="true" @endif>
-                <span>
-                    I agree that iTOUR may store this feedback and use it for tourism analysis by the Provincial Tourism Office and the
-                    municipal tourism offices of Davao Oriental. Feedback that is not in English may be sent to an
-                    <strong class="font-semibold">external translation service</strong> to be translated into English.
-                    See the <a href="{{ route('privacy') }}" class="font-semibold text-primary-700 hover:text-primary-900">privacy notice</a>
-                    and the <a href="{{ route('terms') }}" class="font-semibold text-primary-700 hover:text-primary-900">terms and conditions</a>.
-                </span>
-            </label>
-            <p id="feedback-error-consent" data-error-for="consent" tabindex="-1" class="form-error" @unless ($errors->has('consent')) hidden @endunless>{{ $errors->first('consent') }}</p>
-        </div>
-
         {{-- Cloudflare Turnstile — the same widget, keys, and server-side
              rule (App\Rules\Turnstile) as the login page. On the standalone
              page its script tag renders it (class cf-turnstile); inline, the

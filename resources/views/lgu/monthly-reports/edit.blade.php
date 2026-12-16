@@ -5,7 +5,7 @@
     Programmer/s: iTOUR Development Team
     Copyright (c) 2026 iTOUR Development Team. All rights reserved.
 --}}
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], ['Establishment Submissions', route('lgu.monthlyReports.index', ['period' => $report->mar_period_month->format('Y-m'), 'show' => $show])], [$report->listing->lst_name.' — '.$report->mar_period_month->format('F Y'), route('lgu.monthlyReports.show', ['monthlyArrivalReport' => $report, 'show' => $show])], ['Correct Report', null]]">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], ['Monthly Reports', route('lgu.monthlyReports.index', ['period' => $report->mar_period_month->format('Y-m'), 'show' => $show])], [$report->listing->lst_name.' — '.$report->mar_period_month->format('F Y'), route('lgu.monthlyReports.show', ['monthlyArrivalReport' => $report, 'show' => $show])], ['Correct Report', null]]">
     <x-dashboard.page-header
         :title="'Correct Report — '.$report->listing->lst_name"
         :description="$report->mar_period_month->format('F Y').' — adjust the encoded totals and record why.'"

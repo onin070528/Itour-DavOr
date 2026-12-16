@@ -35,14 +35,30 @@ test('each reporting page key highlights exactly its own sidebar item', function
     $objEstablishment = makeEstablishmentUser($objListing);
     $objPto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
 
-    expect(reportingNavActiveLabels($objLgu, 'reports.monthly'))->toBe(['Establishment Submissions'])
-        ->and(reportingNavActiveLabels($objLgu, 'reports.manualEntry'))->toBe(['Manual Entry'])
+    expect(reportingNavActiveLabels($objLgu, 'reports.monthly'))->toBe(['Monthly Reports'])
+        ->and(reportingNavActiveLabels($objLgu, 'reports.manualEntry'))->toBe(['Encode Report'])
         ->and(reportingNavActiveLabels($objLgu, 'reports.municipal'))->toBe(['Municipal Reports'])
         ->and(reportingNavActiveLabels($objLgu, 'reports.officialReports'))->toBe(['Official DOT Reports'])
         ->and(reportingNavActiveLabels($objEstablishment, 'reports.monthly'))->toBe(['Monthly Reports'])
-        ->and(reportingNavActiveLabels($objEstablishment, 'reports.officialReports'))->toBe(['Official DOT Reports'])
+        // Establishments have no Official DOT Reports item (the form is in each monthly report).
+        ->and(reportingNavActiveLabels($objEstablishment, 'reports.officialReports'))->toBe([])
         ->and(reportingNavActiveLabels($objPto, 'monthlyReports'))->toBe(['Provincial Reports'])
         ->and(reportingNavActiveLabels($objPto, 'officialReports'))->toBe(['Official DOT Reports']);
+});
+
+test('every role has the same Tourist Feedback menu: All Reviews and Analytics, each highlighting itself', function () {
+    $objListing = makeEstablishmentListing('City of Mati', 'MATI', 'Feedback Menu Inn');
+    $objPto = User::factory()->create(['usr_role' => UserRole::PtoAdministrator]);
+
+    foreach ([$objPto, makeLguUser($objListing->municipalityRecord), makeEstablishmentUser($objListing)] as $objUser) {
+        expect(reportingNavActiveLabels($objUser, 'feedback.index'))->toBe(['Tourist Feedback', 'All Reviews'])
+            ->and(reportingNavActiveLabels($objUser, 'feedback.analytics'))->toBe(['Tourist Feedback', 'Analytics']);
+    }
+
+    test()->actingAs($objPto)->get(route('pto.feedback.analytics'))
+        ->assertOk()
+        ->assertSee('All Reviews')
+        ->assertDontSee('Feedback &amp; Analytics', false);
 });
 
 test('the LGU municipal month page shows stored establishment names, verifier, and breakdown totals', function () {

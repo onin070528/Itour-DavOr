@@ -283,7 +283,8 @@ test('the form offers the total, visit type, and the DOT DTA-1 places of residen
         ->assertSee('x-model="row.male"', false)
         ->assertSee('x-model="row.female"', false)
         ->assertSee('x-model="row.total"', false)
-        ->assertSee("Don't know male/female split? Just enter total", false)
+        ->assertSee('are they all', false)
+        ->assertDontSee('Just enter total', false)
         ->assertDontSee('Age groups');
 });
 
@@ -360,12 +361,13 @@ test('a QR check-in from an old page that still sends age groups is accepted, an
         ->and(array_intersect(['arr_party_adults', 'arr_party_children', 'arr_party_seniors'], array_keys($arrival->getAttributes())))->toBe([]);
 });
 
-test('the QR check-in requires a visit type, a contact number, and the visitor name, and saves nothing without them', function () {
+test('the QR check-in requires a visit type but not a name or contact number, and saves nothing without the visit type', function () {
     $listing = qrScanListingFixture();
 
     test()->postJson(route('checkin.store', $listing->lst_uuid), ['male' => 1])
         ->assertStatus(422)
-        ->assertJsonValidationErrors(['visitType', 'visitorContact', 'visitorName']);
+        ->assertJsonValidationErrors(['visitType'])
+        ->assertJsonMissingValidationErrors(['visitorContact', 'visitorName']);
 
     test()->postJson(route('checkin.store', $listing->lst_uuid), [
         'visitorName' => 'Jane Doe', 'visitorContact' => '0912', 'visitType' => 'Weekend', 'male' => 1,

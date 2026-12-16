@@ -7,7 +7,7 @@
  * Near me button, municipality tiles (published counts, photo fallback,
  * "Coming soon"), upcoming events, curated rows, travel tips, category
  * chips with counts (the "Others" chip matching both `others` and
- * `local-delicacies`), card actions (Details / Directions / Call, no
+ * `local-delicacies`), whole-card links with no buttons (no
  * booking), the card fallback photo, failure isolation with logging, and
  * a fixed query count.
  * Programmer/s: iTOUR Development Team
@@ -264,21 +264,22 @@ test('category chips show counts, the Others chip covers both others and local-d
     expect($objResponse->getContent())->not->toMatch('#>\s*others\s*<#');
 });
 
-test('grid cards: Directions only with a valid location (opens the Mapbox details modal), Call only with a phone, never a booking action', function () {
+test('grid cards have no buttons: the whole card is one link to the detail page, never a booking action', function () {
     $objMapped = showcaseListing('Mapped Falls', ['lst_lat' => 6.95, 'lst_lng' => 126.21, 'lst_contact_phone' => '0917 123 4567']);
-    $objBad = showcaseListing('Bad Pin Falls', ['lst_lat' => 95.0, 'lst_lng' => 126.2]);
+    showcaseListing('Bad Pin Falls', ['lst_lat' => 95.0, 'lst_lng' => 126.2]);
     showcaseListing('Plain Falls');
 
     $objResponse = $this->get(route('explore'))->assertOk();
     $strHtml = $objResponse->getContent();
 
     expect($strHtml)
-        ->toContain('data-listing-details="'.$objMapped->lst_slug.'" data-open-map')
-        ->not->toContain('data-listing-details="'.$objBad->lst_slug.'"')
-        ->toContain('href="tel:09171234567"')
+        ->toContain('href="'.route('listings.show', $objMapped).'" class="after:absolute after:inset-0')
+        ->toContain('has-[a:focus-visible]:ring-2')
+        ->not->toContain('data-card-actions')
+        ->not->toContain('data-open-map')
+        ->not->toContain('href="tel:')
         ->not->toContain('google.com/maps')
         ->not->toMatch('/\b(Book|Reserve)\b/');
-    expect(substr_count($strHtml, 'href="tel:'))->toBe(1);
 
     preg_match('#id="listing-details-data">(.*?)</script>#s', $strHtml, $arrMatch);
     $arrModal = json_decode($arrMatch[1], true);

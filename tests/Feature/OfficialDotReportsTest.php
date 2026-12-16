@@ -30,6 +30,7 @@ use App\Models\OperationLog;
 use App\Models\SecurityLog;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 // Own prefixed helpers, so this file runs on its own (Pest shares top-level
@@ -149,11 +150,12 @@ function dotConsolidate(Municipality $objMunicipality, bool $blnApprove = true):
 
 // --- Entry points ---
 
-test('each role\'s existing report page links to its Official DOT Reports page', function () {
+test('the LGU and PTO report pages link to Official DOT Reports; establishments have none and keep the form in each monthly report', function () {
     [$objListing, $objUser] = dotEstablishmentMonth();
 
+    expect(Route::has('establishment.arrivals.officialReports'))->toBeFalse();
     test()->actingAs($objUser)->get(route('establishment.arrivals.monthly'))
-        ->assertOk()->assertSee('Official DOT Reports')->assertSee(route('establishment.arrivals.officialReports'), false);
+        ->assertOk()->assertDontSee('Official DOT Reports');
     test()->actingAs(dotLgu(dotMunicipality()))->get(route('lgu.monthlyReports.municipal'))
         ->assertOk()->assertSee('Official DOT Reports')->assertSee(route('lgu.monthlyReports.officialReports'), false);
     test()->actingAs(dotPto())->get(route('pto.monthlyReports.index'))
@@ -162,14 +164,13 @@ test('each role\'s existing report page links to its Official DOT Reports page',
 
 // --- Establishment: Monthly Tourist Arrival Report ---
 
-test('the establishment page offers its own months and marks an unverified report as a working copy', function () {
+test('the monthly report page offers its own form and marks an unverified report as a working copy', function () {
     [, $objUser, $objReport] = dotEstablishmentMonth();
     dotEstablishmentMonth('Other Bay Inn');
 
-    test()->actingAs($objUser)->get(route('establishment.arrivals.officialReports'))
+    test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.show', $objReport))
         ->assertOk()
-        ->assertSee('Monthly Tourist Arrival Report')
-        ->assertDontSee('DTA-1')
+        ->assertSee('Monthly Tourist Arrival Report (official DOT form)')
         ->assertSee('August 2026')
         ->assertSee('Working copy — not yet approved')
         ->assertSee(route('establishment.arrivals.monthly.dtaOne.preview', $objReport), false)
@@ -207,8 +208,10 @@ test('an LGU-verified establishment report is shown and downloaded as the offici
     [, $objUser, $objReport] = dotEstablishmentMonth();
     $objReport->forceFill(['mar_status' => MonthlyReportStatus::Verified, 'mar_verified_at' => now()])->save();
 
-    test()->actingAs($objUser)->get(route('establishment.arrivals.officialReports', ['period' => '2026-08']))
-        ->assertOk()->assertSee('Official report')->assertDontSee('Working copy — not yet approved');
+    test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.show', $objReport))
+        ->assertOk()->assertSee('Official report')->assertDontSee('Working copy — not yet approved')
+        // The verified banner opens the form itself.
+        ->assertSee('href="'.route('establishment.arrivals.monthly.dtaOne.preview', $objReport).'" class="rounded-sm bg-primary-700', false);
     test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.dtaOne.preview', $objReport))
         ->assertOk()->assertDontSee('WORKING COPY');
 
@@ -238,17 +241,17 @@ test('a paper report has no daily records, so the establishment report is shown 
         'mar_total_visitors' => 40, 'mar_submitted_by' => $objUser->usr_id, 'mar_submitted_at' => now(),
     ]);
 
-    test()->actingAs($objUser)->get(route('establishment.arrivals.officialReports'))
-        ->assertOk()->assertSee('Not available')->assertDontSee('official-dot-report-frame');
+    test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.show', $objReport))
+        ->assertOk()->assertSee('Not available')->assertDontSee(route('establishment.arrivals.monthly.dtaOne.preview', $objReport), false);
     test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.dtaOne.preview', $objReport))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
     test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.dtaOne.pdf', $objReport))->assertRedirect()->assertSessionHas('toast_tone', 'danger');
 });
 
-test('an establishment without monthly reports sees that a missing report is never zero', function () {
+test('the establishment sidebar has no Official DOT Reports item, only Monthly Reports', function () {
     $objUser = dotStaff(dotListing(dotMunicipality(), 'New Inn'));
 
-    test()->actingAs($objUser)->get(route('establishment.arrivals.officialReports'))
-        ->assertOk()->assertSee('No monthly reports yet')->assertSee('never counted as zero');
+    test()->actingAs($objUser)->get(route('establishment.arrivals.monthly'))
+        ->assertOk()->assertSee('Monthly Reports')->assertDontSee('Official DOT Reports');
 });
 
 // --- LGU: Municipal Tourist Arrival Report ---
@@ -349,16 +352,13 @@ test('each Official DOT Reports page and its downloads are reachable only by its
     test()->actingAs($objUser)->get(route('lgu.monthlyReports.officialReports'))->assertForbidden();
     test()->actingAs($objUser)->get(route('pto.monthlyReports.officialReports'))->assertForbidden();
     test()->actingAs($objUser)->get(route('pto.monthlyReports.dtaProvincial.pdf', ['period' => '2026-09']))->assertForbidden();
-    test()->actingAs($objLgu)->get(route('establishment.arrivals.officialReports'))->assertForbidden();
     test()->actingAs($objLgu)->get(route('pto.monthlyReports.officialReports'))->assertForbidden();
     test()->actingAs($objLgu)->get(route('establishment.arrivals.monthly.dtaOne.preview', $objReport))->assertForbidden();
-    test()->actingAs($objPto)->get(route('establishment.arrivals.officialReports'))->assertForbidden();
     test()->actingAs($objPto)->get(route('lgu.monthlyReports.officialReports'))->assertForbidden();
     test()->actingAs($objPto)->get(route('lgu.monthlyReports.municipal.dta.pdf', '2026-09'))->assertForbidden();
 
     Auth::logout();
 
-    test()->get(route('establishment.arrivals.officialReports'))->assertRedirect(route('login'));
     test()->get(route('lgu.monthlyReports.officialReports'))->assertRedirect(route('login'));
     test()->get(route('pto.monthlyReports.officialReports'))->assertRedirect(route('login'));
 

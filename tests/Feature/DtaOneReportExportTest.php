@@ -522,7 +522,9 @@ test('the monthly report pages offer the DTA-1 download', function () {
     [$objListing, $objUser, $objReport] = dtaOneAugustReport();
 
     test()->actingAs($objUser)->get(route('establishment.arrivals.monthly.show', $objReport))
-        ->assertOk()->assertSee('Download Monthly Tourist Arrival Report (Excel)')->assertSee(route('establishment.arrivals.monthly.dtaOne', $objReport), false);
+        ->assertOk()->assertSee('Download Monthly Tourist Arrival Report')->assertSee(route('establishment.arrivals.monthly.dtaOne', $objReport), false)
+        ->assertSee(route('establishment.arrivals.monthly.dtaOne.preview', $objReport), false)
+        ->assertSee(route('establishment.arrivals.monthly.dtaOne.pdf', $objReport), false);
 
     dtaOneSubmit($objReport);
 

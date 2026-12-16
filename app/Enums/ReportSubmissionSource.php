@@ -21,8 +21,8 @@ enum ReportSubmissionSource: string
     public function label(): string
     {
         return match ($this) {
-            self::Digital => 'Digital Submission',
-            self::ManualPaper => 'Manual / Paper',
+            self::Digital => 'Online',
+            self::ManualPaper => 'Manual Entry',
         };
     }
 

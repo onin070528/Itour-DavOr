@@ -154,9 +154,12 @@ class ArrivalOrigins
     /**
      * The stored shape of validated origin rows: bucket, name (null for
      * the two Davao Oriental groups), male, female, total, gender_unknown.
-     * A split row's total is Male + Female (null when both are blank); a
-     * total-only row keeps its total and leaves Male and Female null —
-     * the split is never invented.
+     * A split row's total is Male + Female (null when both are blank),
+     * unless it also carries a larger Total — the form sends one when the
+     * whole group is from one place but Male / Female are partly blank — in
+     * which case that Total is kept and the rest stays sex Not Specified. A
+     * total-only row keeps its total and leaves Male and Female null — the
+     * split is never invented.
      *
      * @param  array<int, array<string, mixed>>  $arrOrigins
      * @return array<int, array{bucket: string, name: ?string, male: ?int, female: ?int, total: ?int, gender_unknown: bool}>
@@ -177,7 +180,10 @@ class ArrivalOrigins
             } else {
                 $intMale = self::_countOrNull($arrRow['male'] ?? null);
                 $intFemale = self::_countOrNull($arrRow['female'] ?? null);
-                $intTotal = ArrivalResidence::effectiveTotal($intMale, $intFemale, null);
+                $intSexTotal = ArrivalResidence::effectiveTotal($intMale, $intFemale, null);
+                $intGivenTotal = self::_countOrNull($arrRow['total'] ?? null);
+                $blnKeepGivenTotal = $intGivenTotal !== null && ($intSexTotal === null || $intGivenTotal > $intSexTotal);
+                $intTotal = $blnKeepGivenTotal ? $intGivenTotal : $intSexTotal;
             }
 
             $arrRows[] = [

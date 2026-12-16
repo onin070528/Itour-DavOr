@@ -109,7 +109,7 @@
             </div>
 
             @if ($summary['monthsWithData'] === 0)
-                <x-dashboard.empty-state class="mt-4" icon="ti-chart-bar" title="No verified reports for {{ $year }} yet" description="Verify establishment reports under Establishment Submissions and they will appear here." />
+                <x-dashboard.empty-state class="mt-4" icon="ti-chart-bar" title="No verified reports for {{ $year }} yet" description="Verify establishment reports under Monthly Reports and they will appear here." />
             @else
                 <x-dashboard.month-bar-chart
                     class="mt-4"

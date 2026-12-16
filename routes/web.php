@@ -409,10 +409,10 @@ Route::middleware(['auth', 'role:establishment'])->prefix('establishment')->name
         Route::get('/record', [EstablishmentArrivalsController::class, 'record'])->name('record');
         Route::post('/', [EstablishmentArrivalsController::class, 'store'])->name('store');
         Route::get('/', [EstablishmentArrivalsController::class, 'index'])->name('index');
+        Route::get('/changes', [EstablishmentArrivalsController::class, 'changes'])->name('changes');
         Route::get('/{arrival}/edit', [EstablishmentArrivalsController::class, 'edit'])->whereNumber('arrival')->name('edit');
         Route::put('/{arrival}', [EstablishmentArrivalsController::class, 'update'])->whereNumber('arrival')->name('update');
         Route::post('/{arrival}/approve', [EstablishmentArrivalsController::class, 'approve'])->whereNumber('arrival')->name('approve');
-        Route::post('/{arrival}/return', [EstablishmentArrivalsController::class, 'returnForCorrection'])->whereNumber('arrival')->name('return');
         Route::post('/{arrival}/resubmit', [EstablishmentArrivalsController::class, 'resubmit'])->whereNumber('arrival')->name('resubmit');
         Route::get('/monthly', [EstablishmentArrivalsController::class, 'monthlyReports'])->name('monthly');
         Route::post('/monthly/draft', [EstablishmentArrivalsController::class, 'saveMonthlyDraft'])->name('monthly.draft');
@@ -423,7 +423,6 @@ Route::middleware(['auth', 'role:establishment'])->prefix('establishment')->name
         Route::get('/monthly/{monthlyArrivalReport}/dta-1.xlsx', [EstablishmentArrivalsController::class, 'downloadMonthlyReportDtaOne'])->whereNumber('monthlyArrivalReport')->middleware('throttle:report-export')->name('monthly.dtaOne');
         Route::get('/monthly/{monthlyArrivalReport}/dta-1/preview', [EstablishmentArrivalsController::class, 'previewMonthlyReportDtaOne'])->whereNumber('monthlyArrivalReport')->middleware('throttle:report-export')->name('monthly.dtaOne.preview');
         Route::get('/monthly/{monthlyArrivalReport}/dta-1.pdf', [EstablishmentArrivalsController::class, 'downloadMonthlyReportDtaOnePdf'])->whereNumber('monthlyArrivalReport')->middleware('throttle:report-export')->name('monthly.dtaOne.pdf');
-        Route::get('/official-dot-reports', [EstablishmentArrivalsController::class, 'officialReports'])->name('officialReports');
     });
 
     Route::prefix('feedback')->name('feedback.')->group(function () {

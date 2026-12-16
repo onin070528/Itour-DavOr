@@ -79,7 +79,7 @@
         <section class="mt-4 rounded-md border-2 border-danger/40 bg-danger-bg px-5 py-4 text-sm text-danger" aria-labelledby="pto-return-heading">
             <h2 id="pto-return-heading" class="flex items-center gap-2 font-display text-base font-bold"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> Returned by PTO for clarification</h2>
             <p class="mt-2 text-base">Remarks: {{ $municipalReport->mrp_remarks ?: '—' }}</p>
-            <p class="mt-2 text-sand-800">Correct the affected establishment reports under Establishment Submissions (each correction needs re-verification), then come back here and resubmit.</p>
+            <p class="mt-2 text-sand-800">Correct the affected establishment reports under Monthly Reports (each correction needs re-verification), then come back here and resubmit.</p>
         </section>
     @endif
 
@@ -93,7 +93,7 @@
             </p>
         @elseif ($summary['pendingCount'] > 0)
             <p class="mt-1 text-sm text-sand-700">{{ $summary['pendingCount'] }} establishment report(s) still need review or correction before this report can be submitted.</p>
-            <a href="{{ $submissionsUrl }}" class="mt-3 {{ $primaryButton }}">Go to Establishment Submissions</a>
+            <a href="{{ $submissionsUrl }}" class="mt-3 {{ $primaryButton }}">Go to Monthly Reports</a>
         @elseif ($summary['canSubmit'])
             <p class="mt-1 text-sm text-sand-700">Ready for submission. Check the Report Preview and the totals below, then send it.</p>
             <div class="mt-3 flex flex-wrap items-center gap-3">
@@ -116,12 +116,12 @@
             </div>
         @else
             <p class="mt-1 text-sm text-sand-700">No verified establishment reports for this month yet.</p>
-            <a href="{{ $submissionsUrl }}" class="mt-3 {{ $primaryButton }}">Go to Establishment Submissions</a>
+            <a href="{{ $submissionsUrl }}" class="mt-3 {{ $primaryButton }}">Go to Monthly Reports</a>
         @endif
 
         @if ($isSent || $summary['pendingCount'] === 0)
             @if ($isSent || $summary['canSubmit'])
-                <p class="mt-3 text-sm"><a href="{{ route('lgu.monthlyReports.index', ['period' => $period]) }}" class="font-semibold text-primary-700 hover:underline">Establishment Submissions for {{ $month->format('F Y') }}</a></p>
+                <p class="mt-3 text-sm"><a href="{{ route('lgu.monthlyReports.index', ['period' => $period]) }}" class="font-semibold text-primary-700 hover:underline">Monthly Reports for {{ $month->format('F Y') }}</a></p>
             @endif
         @endif
     </section>

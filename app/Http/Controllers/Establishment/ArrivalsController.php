@@ -5,9 +5,9 @@
  *
  * Purpose: Handles the Establishment role's arrival records — the Record
  * Arrival form (Manual Entry, aligned with DOT Form DTA-1), the Arrival
- * Records list with QR Check-in verification (Edit on Behalf, Approve,
- * Return for Correction, Resubmit), and the monthly reports built from
- * verified arrivals.
+ * Records list with QR Check-in verification (Edit, Approve,
+ * and Resubmit for an older returned row), and the monthly reports built
+ * from verified arrivals.
  * Programmer/s: iTOUR Development Team
  * Copyright (c) 2026 iTOUR Development Team. All rights reserved.
  */
@@ -56,6 +56,9 @@ class ArrivalsController extends EstablishmentController
     /** Arrival Records rows per page. */
     private const RECORDS_PER_PAGE = 15;
 
+    /** Sent by the open Record Arrival form (resources/js/establishment.js), never by the offline queue. */
+    public const FORM_REQUEST_HEADER = 'X-Itour-Record-Form';
+
     /**
      * Record Arrival: the two-column, Alpine.js-driven Manual Entry form —
      * required reported total plus the optional DTA-1 residence breakdown,
@@ -66,7 +69,7 @@ class ArrivalsController extends EstablishmentController
         $objListing = $this->ensureArrivalRecordsRequired($objRequest);
         $dtPeriod = $this->_openPastPeriod($objListing, $objRequest->query('period'));
 
-        return $this->renderEstablishment($objRequest, 'establishment.arrivals.record', 'arrivals.record', 'Record Arrival', [
+        return $this->renderEstablishment($objRequest, 'establishment.arrivals.record', 'arrivals.record', 'Add Arrival', [
             ...$this->_establishmentContext($objListing),
             'period' => $dtPeriod,
             'periodReport' => $dtPeriod ? $objListing->monthlyArrivalReports()->forPeriod($dtPeriod)->first() : null,
@@ -82,8 +85,9 @@ class ArrivalsController extends EstablishmentController
 
     /**
      * Submits the Record Arrival form (called via fetch by arrivalForm() in
-     * resources/js/establishment.js, which then shows a toast rather than
-     * reloading the page). A Manual Entry is saved as Recorded — counted
+     * resources/js/establishment.js, which then opens Arrival Records, where
+     * the new record is listed first and the result shows as a toast). A
+     * Manual Entry is saved as Recorded — counted
      * toward the month's verified total right away. The form's
      * submissionKey makes a repeated submit return the existing record
      * instead of counting the group twice.
@@ -117,10 +121,19 @@ class ArrivalsController extends EstablishmentController
             ]);
         }
 
-        return response()->json([
-            'message' => $arrResult['duplicate'] ? 'This arrival was already recorded.' : 'Arrival recorded.',
-            'duplicate' => $arrResult['duplicate'],
-        ]);
+        $strMessage = $arrResult['duplicate'] ? 'This arrival was already recorded.' : 'Arrival recorded.';
+        $arrResponse = ['message' => $strMessage, 'duplicate' => $arrResult['duplicate']];
+
+        // The open form opens Arrival Records and the message shows there as
+        // a toast. An arrival saved offline and sent later in the background
+        // has no form waiting, so it gets neither (no stray toast elsewhere).
+        if ($objRequest->hasHeader(self::FORM_REQUEST_HEADER)) {
+            session()->flash('toast', $strMessage);
+            session()->flash('toast_tone', $arrResult['duplicate'] ? 'neutral' : 'success');
+            $arrResponse['redirect'] = route('establishment.arrivals.index');
+        }
+
+        return response()->json($arrResponse);
     }
 
     /**
@@ -151,12 +164,41 @@ class ArrivalsController extends EstablishmentController
             'statusOptions' => ArrivalStatus::filterOptions(),
             'history' => $this->_historyFor($objRecords->getCollection()),
             'overlaps' => $this->_possibleOverlaps($objListing, $objRecords->getCollection()),
+            'recordsVersion' => $this->_recordsVersion($objListing),
         ]);
     }
 
     /**
+     * The Arrival Records page asks this every few seconds (and when its tab
+     * is shown again): a changed version means an arrival was added or
+     * changed — for example a tourist's QR check-in — so the page reloads to
+     * show it. Only this establishment's own arrivals are counted.
+     */
+    public function changes(Request $objRequest): JsonResponse
+    {
+        $objListing = $this->ensureArrivalRecordsRequired($objRequest);
+
+        return response()->json(['version' => $this->_recordsVersion($objListing)]);
+    }
+
+    /**
+     * A short fingerprint of this establishment's arrivals: how many there
+     * are, the newest id and the latest change time. It carries no record
+     * data, only whether anything changed.
+     */
+    private function _recordsVersion(Listing $objListing): string
+    {
+        $objStats = $objListing->arrivals()
+            ->toBase()
+            ->selectRaw('COUNT(*) AS int_count, MAX(arr_id) AS int_max_id, MAX(arr_updated_at) AS dtm_last_change')
+            ->first();
+
+        return implode('-', [(int) $objStats->int_count, (int) $objStats->int_max_id, (string) $objStats->dtm_last_change]);
+    } // end _recordsVersion
+
+    /**
      * Edit form: the Record Arrival form pre-filled with the record —
-     * Manual Entry edit, or Edit on Behalf of a tourist's QR Check-in.
+     * a Manual Entry or a tourist's QR Check-in.
      */
     public function edit(Request $objRequest, Arrival $arrival): View|RedirectResponse
     {
@@ -247,43 +289,6 @@ class ArrivalsController extends EstablishmentController
         );
 
         return $this->_backWithToast("{$arrival->displayId()} approved — {$arrival->arr_party_size} ".str('visitor')->plural($arrival->arr_party_size).' counted.');
-    }
-
-    /**
-     * Return a pending QR Check-in for correction, with a required reason.
-     * A returned registration is not counted.
-     */
-    public function returnForCorrection(Request $objRequest, Arrival $arrival, ArrivalRecorder $arrivalRecorder): RedirectResponse
-    {
-        $this->_authorizeOwnArrival($objRequest, $arrival, 'returnForCorrection');
-
-        $arrData = $objRequest->validate([
-            'reason' => ['required', 'string', 'max:1000'],
-        ], [
-            'reason.required' => 'Give a reason for returning this registration.',
-        ]);
-
-        if (! $objRequest->user()->can('returnForCorrection', $arrival) || ! $arrivalRecorder->returnForCorrection($arrival, $arrData['reason'])) {
-            return $this->_backWithToast("{$arrival->displayId()} is not awaiting verification.", 'danger');
-        }
-
-        $blnIsLateForReport = $arrival->isPeriodLocked();
-
-        OperationLogger::returned(
-            $objRequest->user(),
-            'arrival',
-            $arrival->arr_id,
-            $arrData['reason'],
-            $arrival->listing->mun_id,
-            ['old' => ['arr_status' => ArrivalStatus::Pending->value], 'new' => ['arr_status' => ArrivalStatus::Returned->value, 'report_already_submitted' => $blnIsLateForReport]],
-            $arrival->lst_id,
-        );
-
-        if ($blnIsLateForReport) {
-            return $this->_backWithToast("{$arrival->displayId()} returned for correction. It is not counted, and the {$arrival->arr_date->format('F Y')} report is unchanged. If this group must be counted, ask your LGU to correct that report.");
-        }
-
-        return $this->_backWithToast("{$arrival->displayId()} returned for correction. It won't be counted unless it is resubmitted and approved.");
     }
 
     /**
@@ -417,7 +422,9 @@ class ArrivalsController extends EstablishmentController
             ->when($arrFilters['from'], fn ($objQuery, string $strFrom) => $objQuery->whereDate('arr_date', '>=', $strFrom))
             ->when($arrFilters['to'], fn ($objQuery, string $strTo) => $objQuery->whereDate('arr_date', '<=', $strTo))
             ->when($arrFilters['method'], fn ($objQuery, string $strMethod) => $objQuery->where('arr_source', $strMethod))
-            ->when($arrFilters['status'], fn ($objQuery, string $strStatus) => $objQuery->where('arr_status', $strStatus))
+            // "Recorded" lists every counted row: both counted values are shown as Recorded.
+            ->when($arrFilters['status'] === ArrivalStatus::Recorded->value, fn ($objQuery) => $objQuery->counted())
+            ->when($arrFilters['status'] !== null && $arrFilters['status'] !== ArrivalStatus::Recorded->value, fn ($objQuery) => $objQuery->where('arr_status', $arrFilters['status']))
             ->when($arrFilters['visitType'], fn ($objQuery, string $strVisitType) => $objQuery->where('arr_visit_type', $strVisitType));
     } // end _filteredArrivals
 
@@ -886,7 +893,8 @@ class ArrivalsController extends EstablishmentController
             'activeView' => $objRequest->query('view') === 'a4' ? 'a4' : 'details',
             'originBreakdown' => $monthlyArrivalReport->originBreakdown(),
             'pendingQrCount' => $this->_pendingQrCount($monthlyArrivalReport->listing, CarbonImmutable::parse($monthlyArrivalReport->mar_period_month)),
-            'dtaOneUrl' => DtaOneReportBuilder::isAvailableFor($monthlyArrivalReport) ? route('establishment.arrivals.monthly.dtaOne', $monthlyArrivalReport) : null,
+            // The Monthly Tourist Arrival Report in the DOT form: view, PDF and Excel.
+            'dtaOne' => $this->_dtaOneStatus($monthlyArrivalReport),
         ]);
     } // end showMonthlyReport
 
@@ -937,36 +945,6 @@ class ArrivalsController extends EstablishmentController
 
         return DtaOneReportExport::download($monthlyArrivalReport, $objRequest->user());
     } // end downloadMonthlyReportDtaOne
-
-    /**
-     * Official DOT Reports: the establishment's Monthly Tourist Arrival
-     * Report (DOT Form DTA-1) for a month it has a monthly report for —
-     * the preview on the form's own page, PDF and Excel. Official once the
-     * LGU verified the report, a working copy before that. Only months
-     * with a monthly report are offered; a missing report is never zero.
-     * Viewing changes nothing.
-     */
-    public function officialReports(Request $objRequest): View
-    {
-        $objListing = $this->_ownListing($objRequest);
-        $objReports = MonthlyArrivalReport::query()
-            ->where('lst_id', $objListing->lst_id)
-            ->orderByDesc('mar_period_month')
-            ->get()
-            ->keyBy(fn (MonthlyArrivalReport $objReport) => CarbonImmutable::parse($objReport->mar_period_month)->format('Y-m'));
-
-        $strPeriod = (string) $objRequest->query('period');
-        $objReport = $objReports->get($strPeriod)
-            ?? $objReports->get(CarbonImmutable::now()->subMonthNoOverflow()->format('Y-m'))
-            ?? $objReports->first();
-
-        return $this->renderEstablishment($objRequest, 'establishment.arrivals.official-reports', 'reports.officialReports', 'Official DOT Reports', [
-            'periodOptions' => $objReports->map(fn (MonthlyArrivalReport $objMonthReport) => CarbonImmutable::parse($objMonthReport->mar_period_month)->format('F Y'))->all(),
-            'period' => $objReport === null ? null : CarbonImmutable::parse($objReport->mar_period_month)->format('Y-m'),
-            'reportStatus' => $objReport === null ? null : $this->_dtaOneStatus($objReport),
-            'reportUrl' => $objReport === null ? null : route('establishment.arrivals.monthly.show', $objReport),
-        ]);
-    } // end officialReports
 
     /**
      * Preview of the Monthly Tourist Arrival Report on its A4 page.
@@ -1021,9 +999,10 @@ class ArrivalsController extends EstablishmentController
     } // end _authorizeDtaOne
 
     /**
-     * What the Official DOT Reports page shows about one monthly report:
-     * whether the form can be generated, whether it is official or a
-     * working copy, and the links.
+     * What the monthly report page shows about its Monthly Tourist Arrival
+     * Report (DOT Form DTA-1): whether the form can be generated, whether
+     * it is official (LGU-verified) or a working copy, and the links to
+     * view it and download it as PDF or Excel.
      *
      * @return array<string, mixed>
      */
@@ -1081,13 +1060,8 @@ class ArrivalsController extends EstablishmentController
             return back()->with('toast', "A report for {$dtMonth->format('F Y')} has already been submitted.")->with('toast_tone', 'danger');
         }
 
-        $intPendingQr = $this->_pendingQrCount($objListing, $dtMonth);
-
-        if ($intPendingQr > 0) {
-            return redirect()->route('establishment.arrivals.monthly.show', $objReport)
-                ->with('toast', "{$intPendingQr} QR ".str('registration')->plural($intPendingQr)." for {$dtMonth->format('F Y')} ".($intPendingQr === 1 ? 'is' : 'are').' still pending verification. Approve or return '.($intPendingQr === 1 ? 'it' : 'them').' in Arrival Records before submitting.')
-                ->with('toast_tone', 'danger');
-        }
+        // QR check-ins still pending do not block the report: only Recorded
+        // (counted) arrivals are in it, and the page warns about the rest.
 
         if ($this->_isDraftOutOfDate($objListing, $objReport, $dtMonth)) {
             return redirect()->route('establishment.arrivals.monthly.show', $objReport)

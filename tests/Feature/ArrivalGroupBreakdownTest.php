@@ -236,6 +236,32 @@ test('an unknown male/female split keeps Male and Female NULL and never invents 
     ])->and($objArrival->arr_origin_details[0])->toMatchArray(['male' => null, 'female' => null, 'total' => 4, 'gender_unknown' => true]);
 });
 
+test('one place for the whole group keeps its Total while Male / Female stay partly not specified', function () {
+    // The form sends the only place chosen with Total = Total Visitors.
+    $objArrival = breakdownCheckin(breakdownListing(), [
+        'totalVisitors' => 10,
+        'origins' => [breakdownRow('other_prov', 'Davao City', null, 5, 10)],
+    ]);
+
+    expect(breakdownColumns($objArrival))->toMatchArray([
+        'arr_res_other_prov_male' => null, 'arr_res_other_prov_female' => 5, 'arr_res_other_prov_total' => 10,
+        'arr_party_male' => null, 'arr_party_female' => 5, 'arr_party_local' => 10,
+    ])
+        ->and($objArrival->arr_local_origin_place)->toBe('Davao City')
+        ->and($objArrival->arr_origin_details[0])->toMatchArray(['male' => null, 'female' => 5, 'total' => 10, 'gender_unknown' => false])
+        ->and($objArrival->breakdownSummary()['residenceUnspecified'])->toBe(0);
+});
+
+test('a split row Total smaller than its Male + Female is ignored for the Male + Female sum', function () {
+    $objArrival = breakdownCheckin(breakdownListing(), [
+        'totalVisitors' => 5,
+        'origins' => [breakdownRow('this_mun', null, 3, 2, 1)],
+    ]);
+
+    expect($objArrival->arr_res_this_mun_total)->toBe(5)
+        ->and($objArrival->arr_origin_details[0])->toMatchArray(['male' => 3, 'female' => 2, 'total' => 5]);
+});
+
 test('a blank box stays not specified while an entered 0 stays zero', function () {
     $objArrival = breakdownCheckin(breakdownListing(), [
         'totalVisitors' => 3,
@@ -302,7 +328,7 @@ test('Record Arrival saves a breakdown larger than the total as entered, never c
         ]);
 });
 
-test('an over-assigned correction is saved too, on Edit on Behalf of a QR check-in', function () {
+test('an over-assigned correction is saved too, on Edit of a QR check-in', function () {
     $objListing = breakdownListing();
     $objStaff = breakdownStaff($objListing);
     $objArrival = breakdownCheckin($objListing, ['totalVisitors' => 2]);

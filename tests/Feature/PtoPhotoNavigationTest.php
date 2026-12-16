@@ -21,7 +21,11 @@ use Illuminate\Support\Str;
  */
 function photoNavItems(User $objUser, string $strActive, int $intCount): array
 {
-    return collect(DashboardNavigation::sections($objUser, $strActive, ['directory' => $intCount]))->flatten(1)->keyBy('key')->all();
+    return collect(DashboardNavigation::sections($objUser, $strActive, ['directory' => $intCount]))
+        ->flatten(1)
+        ->flatMap(fn (array $arrItem) => [$arrItem, ...($arrItem['children'] ?? [])])
+        ->keyBy('key')
+        ->all();
 }
 
 test('the PTO sidebar shows the photo badge on Tourism Directory and has no Photos entry', function () {
@@ -32,6 +36,8 @@ test('the PTO sidebar shows the photo badge on Tourism Directory and has no Phot
         ->and($arrItems['directory']['badge'])->toBe(3)
         ->and($arrItems['directory']['active'])->toBeTrue()
         ->and(photoNavItems($objPto, 'dashboard', 0)['directory']['badge'])->toBeNull();
+    // Inside the closed Explore menu, the menu itself carries the count.
+    expect(photoNavItems($objPto, 'dashboard', 3)['tourismGuide']['badge'])->toBe(3);
 });
 
 test('Manage Photos highlights Tourism Directory, and the fallback photo pages still open', function () {
@@ -48,7 +54,7 @@ test('Manage Photos highlights Tourism Directory, and the fallback photo pages s
     ]);
 
     test()->actingAs($objPto)->get(route('pto.images.manage', $objListing))->assertOk()
-        ->assertViewHas('navSections', fn (array $arrSections) => collect($arrSections)->flatten(1)->firstWhere('key', 'directory')['active']);
+        ->assertViewHas('navSections', fn (array $arrSections) => collect($arrSections)->flatten(1)->flatMap(fn (array $arrItem) => [$arrItem, ...($arrItem['children'] ?? [])])->firstWhere('key', 'directory')['active']);
     test()->actingAs($objPto)->get(route('pto.images.index'))->assertOk();
     test()->actingAs($objPto)->get(route('pto.images.index', ['tab' => 'approval']))->assertOk();
 });

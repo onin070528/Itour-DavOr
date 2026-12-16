@@ -33,7 +33,7 @@ function ageRemovalMigration(): object
  */
 function ageRemovalSnapshot(): array
 {
-    $arrRow = ['establishment' => 'Dahican Inn', 'category' => 'Resort', 'source' => 'Digital Submission', 'male' => 6, 'female' => 4, 'total' => 10, 'adults' => 7, 'children' => 2, 'seniors' => 1, 'local' => 9, 'foreign' => 1, 'this_mun_total' => 5];
+    $arrRow = ['establishment' => 'Dahican Inn', 'category' => 'Resort', 'source' => 'Online', 'male' => 6, 'female' => 4, 'total' => 10, 'adults' => 7, 'children' => 2, 'seniors' => 1, 'local' => 9, 'foreign' => 1, 'this_mun_total' => 5];
 
     return [
         'title' => 'Municipal Tourism Arrivals Report',

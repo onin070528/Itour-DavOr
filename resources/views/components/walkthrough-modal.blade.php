@@ -21,14 +21,14 @@
             ['target' => 'dashboard-overview', 'icon' => 'ti-layout-dashboard', 'title' => 'Province-Wide Overview', 'text' => 'These cards show verified tourist arrivals and reporting status across the City of Mati and the other 10 municipalities of Davao Oriental. Use the filters below them to change the year or month.'],
             ['target' => 'nav-municipalReports', 'icon' => 'ti-clipboard-check', 'title' => 'Step 1: Track LGU Compliance', 'text' => 'Click LGU Submissions to see which LGUs have submitted their municipal reports. Open a report to review it, or return it to the LGU for correction.'],
             ['target' => 'nav-monthlyReports', 'icon' => 'ti-calendar-event', 'title' => 'Step 2: Provincial Reports', 'text' => 'Click Provincial Reports to generate the consolidated Davao Oriental tourism report from the verified municipal reports.'],
-            ['target' => 'nav-directory', 'icon' => 'ti-list-details', 'title' => 'Step 3: Manage the Directory', 'text' => 'Click Tourism Directory to review and publish destinations and establishments. Hotlines, Announcements and Users in the same menu keep public content and accounts up to date.'],
+            ['target' => 'nav-tourismGuide', 'icon' => 'ti-list-details', 'title' => 'Step 3: Manage the Directory', 'text' => 'Click Explore, then Tourism Directory, to review and publish destinations and establishments. Public Info holds Announcements, Travel Tips and Hotlines.'],
             ['target' => 'profile-menu', 'icon' => 'ti-user-circle', 'title' => 'Need Help Later?', 'text' => 'Open your account menu anytime to visit Help & Support or replay this User Guide.'],
         ],
         $user->isLgu() => [
             ['target' => 'dashboard-overview', 'icon' => 'ti-layout-dashboard', 'title' => 'Your Municipal Overview', 'text' => 'Monitor tourist arrivals, reporting status and tourism activity across your municipality or city here.'],
             ['target' => 'nav-directory', 'icon' => 'ti-building-store', 'title' => 'Step 1: Manage Local Listings', 'text' => 'Click Tourism Directory, then Establishments or Attractions, to keep listings in your municipality accurate and submit them to the Provincial Tourism Office for review.'],
             ['target' => 'nav-users', 'icon' => 'ti-users-group', 'title' => 'Step 2: Establishment Accounts', 'text' => 'Click Accounts to create logins for establishments in your municipality and see who has an account.'],
-            ['target' => 'nav-reports.monthly', 'icon' => 'ti-clipboard-check', 'title' => 'Step 3: Review Establishment Submissions', 'text' => 'Click Establishment Submissions to review what establishments submitted, return reports that need correction, then consolidate and submit the municipal report to the PTO.'],
+            ['target' => 'nav-reports.monthly', 'icon' => 'ti-clipboard-check', 'title' => 'Step 3: Review Monthly Reports', 'text' => 'Click Monthly Reports to review what establishments submitted, return reports that need correction, then consolidate and submit the municipal report to the PTO.'],
             ['target' => 'profile-menu', 'icon' => 'ti-user-circle', 'title' => 'Account and Guide', 'text' => 'Open your account menu anytime to visit Help & Support or replay this User Guide.'],
         ],
         default => [],
@@ -44,7 +44,7 @@
         $blnIsDestination = $objListing?->lst_category === 'destinations';
 
         $arrMiddleSteps = array_values(array_filter([
-            $blnRecordsArrivals ? ['target' => 'nav-arrivals', 'icon' => 'ti-send', 'title' => 'Record Tourist Arrivals', 'text' => 'Click Arrival Management, then Record Arrival, to log arrivals and where guests come from. Arrival Records lists everything you have saved.'] : null,
+            $blnRecordsArrivals ? ['target' => 'nav-arrivals', 'icon' => 'ti-send', 'title' => 'Record Tourist Arrivals', 'text' => 'Click Tourist Arrivals, then Add Arrival, to log arrivals and where guests come from. Arrival Records lists everything you have saved.'] : null,
             $blnIsDestination
                 ? ['target' => 'nav-establishment.photos', 'icon' => 'ti-photo', 'title' => 'Add Photos', 'text' => 'Click Photos to send photos of your destination to your LGU Tourism Office for approval before they appear in the public directory.']
                 : ['target' => 'nav-establishment.profile', 'icon' => 'ti-info-circle', 'title' => 'Keep Your Details Updated', 'text' => 'Click Establishment Profile to update your contact details, operating information and photos so the public directory stays accurate.'],

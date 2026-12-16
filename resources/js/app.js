@@ -906,6 +906,107 @@ async function renderListingDetailMap(mapContainer, dataEl) {
         places.forEach((place) => bounds.extend([place.lng, place.lat]));
         map.fitBounds(bounds, { padding: 50, maxZoom: 15, duration: 0 });
     }
+
+    wireListingDetailRoute(map, reference, mapboxToken);
+}
+
+/**
+ * Listing detail "Get Directions" (below the map): draws the driving route
+ * from the visitor's location to this listing on the same Mapbox map. Same
+ * approved exception as the details modal's "Show route from my location"
+ * (CLAUDE.md section 5): only after the tap and the browser's permission,
+ * the position, rounded to 4 decimals, goes straight from the browser to
+ * the Mapbox Directions API for that one request — never to the iTOUR
+ * server, and never stored, cached, or logged. Mapbox/GeoJSON order is
+ * [lng, lat]. The button stays hidden unless the map loaded.
+ */
+function wireListingDetailRoute(map, reference, mapboxToken) {
+    const routeButton = document.querySelector('[data-listing-route]');
+    const routeStatus = document.querySelector('[data-listing-route-status]');
+
+    if (!routeButton || !routeStatus) {
+        return;
+    }
+
+    const destination = [reference.lng, reference.lat];
+    let routeGeometry = null;
+    let originMarker = null;
+
+    function setStatus(message) {
+        routeStatus.hidden = !message;
+        routeStatus.textContent = message;
+    }
+
+    function drawRoute() {
+        if (!routeGeometry) return;
+        const data = { type: 'Feature', properties: {}, geometry: routeGeometry };
+        if (map.getSource('visitor-route')) {
+            map.getSource('visitor-route').setData(data);
+            return;
+        }
+        map.addSource('visitor-route', { type: 'geojson', data });
+        map.addLayer({
+            id: 'visitor-route-line',
+            type: 'line',
+            source: 'visitor-route',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: { 'line-color': '#0f766e', 'line-width': 5, 'line-opacity': 0.9 },
+        });
+    }
+
+    // A map-style switch (Satellite/Streets/3D) wipes custom layers, so the route is redrawn after it.
+    map.on('style.load', drawRoute);
+
+    routeButton.addEventListener('click', () => {
+        if (!navigator.geolocation) {
+            setStatus("Your browser can't share your location, so the route can't be shown. The place is still on the map.");
+            return;
+        }
+
+        routeButton.disabled = true;
+        setStatus('Finding your location…');
+
+        navigator.geolocation.getCurrentPosition(async (position) => {
+            const origin = [Number(position.coords.longitude.toFixed(4)), Number(position.coords.latitude.toFixed(4))];
+
+            try {
+                const url = 'https://api.mapbox.com/directions/v5/mapbox/driving/'
+                    + `${origin.join(',')};${destination.join(',')}`
+                    + `?geometries=geojson&overview=full&access_token=${encodeURIComponent(mapboxToken)}`;
+                const response = await fetchWithTimeout(url, { credentials: 'omit', cache: 'no-store' });
+                const result = await response.json();
+                const route = result?.routes?.[0];
+                if (!response.ok || !route) throw new Error('no route');
+
+                routeGeometry = route.geometry;
+                originMarker?.remove();
+                originMarker = new mapboxgl.Marker({ color: '#2563eb' }).setLngLat(origin).setPopup(new mapboxgl.Popup({ offset: 24 }).setText('Your location')).addTo(map);
+                if (map.isStyleLoaded()) drawRoute(); else map.once('idle', drawRoute);
+
+                const bounds = route.geometry.coordinates.reduce((box, point) => box.extend(point), new mapboxgl.LngLatBounds(origin, origin));
+                map.fitBounds(bounds, { padding: 50, duration: 600 });
+
+                const km = (route.distance / 1000).toFixed(1);
+                const minutes = Math.max(1, Math.round(route.duration / 60));
+                setStatus(`By road: about ${km} km · ${minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`} (estimate, usual driving conditions).`);
+            } catch (error) {
+                setStatus(isRequestTimeout(error)
+                    ? 'Getting the route is taking too long — your connection may be slow. The place is still on the map.'
+                    : "Couldn't find a driving route from your location. The place is still on the map.");
+            } finally {
+                routeButton.disabled = false;
+            }
+        }, () => {
+            routeButton.disabled = false;
+            setStatus('Location permission was not given, so no route is shown. The place is still on the map.');
+        }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+    });
+
+    // Shown only once the map has loaded, so a failed map never offers a route.
+    map.once('load', () => {
+        routeButton.hidden = false;
+        document.querySelectorAll('[data-listing-route-note]').forEach((note) => { note.hidden = false; });
+    });
 }
 
 /**

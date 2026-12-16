@@ -139,7 +139,7 @@ test('the form lists only listings that accept feedback, by public slug, grouped
         ->assertDontSee($objEstablishment->lst_uuid);
 });
 
-test('the form carries CSRF, Turnstile, the honeypot, the consent wording, and noindex', function () {
+test('the form carries CSRF, Turnstile, the honeypot, and noindex, with no consent wording', function () {
     config(['services.turnstile.site_key' => 'site-key-123', 'services.turnstile.secret_key' => 'secret-key-456']);
 
     $this->get(route('feedback.create'))
@@ -148,8 +148,7 @@ test('the form carries CSRF, Turnstile, the honeypot, the consent wording, and n
         ->assertSee('data-sitekey="site-key-123"', false)
         ->assertDontSee('secret-key-456')
         ->assertSee('name="website"', false)
-        ->assertSee('external translation service')
-        ->assertSee('tourism analysis')
+        ->assertDontSee('external translation service')
         ->assertSee('<meta name="robots" content="noindex, nofollow">', false);
 });
 
@@ -286,13 +285,18 @@ test('a listing id or QR uuid is never accepted in place of the slug', function 
     expect(Feedback::query()->count())->toBe(0);
 });
 
-test('consent is required', function () {
+test('there is no consent checkbox: submitting records the consent time', function () {
     $objListing = submissionListing();
+    $arrPayload = submissionPayload($objListing);
+    unset($arrPayload['consent']);
 
-    $this->post(route('feedback.store'), submissionPayload($objListing, ['consent' => '']))
-        ->assertSessionHasErrors(['consent' => 'Please agree to the consent statement to submit your feedback.']);
+    $this->post(route('feedback.store'), $arrPayload)->assertSessionHasNoErrors();
 
-    expect(Feedback::query()->count())->toBe(0);
+    expect(Feedback::query()->sole()->fbk_consent_at)->not->toBeNull();
+    $this->get(route('feedback.create', ['listing' => $objListing->lst_slug]))
+        ->assertOk()
+        ->assertDontSee('name="consent"', false)
+        ->assertDontSee('may store this feedback');
 });
 
 test('feedback, name, and visit date are validated on the server', function (array $arrOverrides, string $strField) {
@@ -410,7 +414,7 @@ test('rejected attempts do not use up the hourly submission limit', function () 
     $objListing = submissionListing();
 
     foreach (range(1, 6) as $intAttempt) {
-        $this->post(route('feedback.store'), submissionPayload($objListing, ['consent' => '']))->assertSessionHasErrors('consent');
+        $this->post(route('feedback.store'), submissionPayload($objListing, ['rating' => '']))->assertSessionHasErrors('rating');
     }
 
     $this->post(route('feedback.store'), submissionPayload($objListing))->assertRedirect(route('feedback.thankYou'));
@@ -421,7 +425,7 @@ test('submitted text redisplayed after a validation error is escaped', function 
     $strScript = '<script>alert("x")</script> lovely beach';
 
     $this->from(route('feedback.create'))
-        ->post(route('feedback.store'), submissionPayload($objListing, ['feedback' => $strScript, 'consent' => '']));
+        ->post(route('feedback.store'), submissionPayload($objListing, ['feedback' => $strScript, 'rating' => '']));
 
     $this->get(route('feedback.create'))
         ->assertOk()

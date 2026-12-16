@@ -161,25 +161,28 @@
                         @foreach ($items as $item)
                             <li>
                                 @if (! empty($item['children']))
+                                    {{-- Group heading: when one of its pages is open only that page
+                                         gets the highlighted box; the heading just turns bright, so
+                                         the two never look like two selected items. --}}
                                     <button
                                         type="button"
                                         data-nav-toggle
                                         data-tour="nav-{{ $item['key'] }}"
                                         aria-expanded="{{ $item['active'] ? 'true' : 'false' }}"
                                         @class([
-                                            'flex w-full items-center justify-between gap-2 rounded-md border-l-[3px] border-transparent px-2.5 py-2 text-left text-sm font-semibold transition-colors',
-                                            'border-accent-500 bg-primary-500/30 text-sand-0' => $item['active'],
-                                            'text-white/78 hover:bg-white/10 hover:text-sand-0' => ! $item['active'],
+                                            'flex w-full items-center gap-2 rounded-md border-l-[3px] border-transparent px-2.5 py-2 text-left text-sm font-semibold transition-colors hover:bg-white/10',
+                                            'text-sand-0' => $item['active'],
+                                            'text-white/78 hover:text-sand-0' => ! $item['active'],
                                         ])
                                     >
-                                        <span class="flex items-center gap-2.5">
-                                            <i @class(['ti', $item['icon'], 'text-base', 'text-accent-500' => $item['active'] ?? false]) aria-hidden="true"></i>
-                                            {{ $item['label'] }}
+                                        <span class="flex min-w-0 flex-1 items-center gap-2.5">
+                                            <i @class(['ti', $item['icon'], 'shrink-0 text-base', 'text-accent-500' => $item['active'] ?? false]) aria-hidden="true"></i>
+                                            <span class="truncate">{{ $item['label'] }}</span>
                                         </span>
                                         @if (! empty($item['badge']))
-                                            <x-dashboard.count-badge :count="$item['badge']" :nav-key="$item['key']" class="ml-auto" />
+                                            <x-dashboard.count-badge :count="$item['badge']" :nav-key="$item['key']" class="shrink-0" />
                                         @endif
-                                        <i class="ti ti-chevron-down text-sm transition-transform" data-nav-chevron aria-hidden="true"></i>
+                                        <i @class(['ti ti-chevron-down shrink-0 text-sm transition-transform', 'rotate-180' => $item['active']]) data-nav-chevron aria-hidden="true"></i>
                                     </button>
                                     {{-- CSS-grid accordion: grid-template-rows animates 0fr -> 1fr so the
                                          submenu's height transitions smoothly instead of the abrupt
@@ -196,7 +199,8 @@
                                         ])
                                         @if (! $item['active']) inert @endif
                                     >
-                                        <ul class="flex flex-col gap-0.5 overflow-hidden pl-7">
+                                        {{-- A thin guide line ties the pages to their group. --}}
+                                        <ul class="ml-[1.15rem] flex flex-col gap-0.5 overflow-hidden border-l border-white/15 pl-2">
                                             @foreach ($item['children'] as $child)
                                                 <li>
                                                     <a
@@ -208,8 +212,8 @@
                                                             'text-white/78 hover:bg-white/10 hover:text-sand-0' => ! ($child['active'] ?? false),
                                                         ])
                                                     >
-                                                        <i @class(['ti', $child['icon'], 'text-sm', 'text-accent-500' => $child['active'] ?? false]) aria-hidden="true"></i>
-                                                        {{ $child['label'] }}
+                                                        <i @class(['ti', $child['icon'], 'shrink-0 text-sm', 'text-accent-500' => $child['active'] ?? false]) aria-hidden="true"></i>
+                                                        <span class="truncate">{{ $child['label'] }}</span>
                                                         @if (! empty($child['badge']))
                                                             <x-dashboard.count-badge :count="$child['badge']" :nav-key="$child['key']" class="ml-auto" />
                                                         @endif

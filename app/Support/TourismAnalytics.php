@@ -807,15 +807,55 @@ class TourismAnalytics
             ->orderBy('lst_name')
             ->get(['lst_id', 'lst_name', 'lst_slug', 'lst_category', 'lst_status', 'mun_id']);
 
+        return self::_rankListings($colDestinations, $arrFilters);
+    } // end destinationRanking
+
+    /**
+     * Establishment performance: every non-archived establishment in scope
+     * that records tourist arrivals (Listing::requiresArrivalRecords() —
+     * QR-enabled categories, never a Tour Guide), ranked like
+     * destinationRanking() by its Verified arrivals for the selected year
+     * (and month, if set); the rest follow by name with total = null ("No
+     * report", never zero).
+     *
+     * @param  array<string, mixed>  $arrFilters
+     * @return Collection<int, array{listing: Listing, name: string, rank: ?int, total: ?int, reportCount: int}>
+     */
+    public static function establishmentRanking(array $arrFilters): Collection
+    {
+        $colEstablishments = Listing::query()
+            ->with('categoryRecord')
+            ->where('lst_category', '!=', 'destinations')
+            ->where('lst_status', '!=', 'Archived')
+            ->when($arrFilters['municipalityId'] ?? null, fn (Builder $objQuery, int $intId) => $objQuery->where('mun_id', $intId))
+            ->orderBy('lst_name')
+            ->get(['lst_id', 'lst_name', 'lst_slug', 'lst_category', 'lst_type', 'lst_status', 'mun_id', 'cat_id'])
+            ->filter(fn (Listing $objListing) => $objListing->requiresArrivalRecords())
+            ->values();
+
+        return self::_rankListings($colEstablishments, $arrFilters);
+    } // end establishmentRanking
+
+    /**
+     * Ranks $colListings by their Verified arrivals for $arrFilters: those
+     * with Verified data first (rank 1..n, highest total first), then the
+     * rest by name with total = null.
+     *
+     * @param  Collection<int, Listing>  $colListings
+     * @param  array<string, mixed>  $arrFilters
+     * @return Collection<int, array{listing: Listing, name: string, rank: ?int, total: ?int, reportCount: int}>
+     */
+    private static function _rankListings(Collection $colListings, array $arrFilters): Collection
+    {
         $colTotals = self::verifiedReportsQuery($arrFilters)
-            ->whereIn('lst_id', $colDestinations->pluck('lst_id'))
+            ->whereIn('lst_id', $colListings->pluck('lst_id'))
             ->toBase()
             ->selectRaw('lst_id, SUM('.self::arrivalColumn($arrFilters).') AS arrival_total, COUNT(*) AS report_count')
             ->groupBy('lst_id')
             ->get()
             ->keyBy('lst_id');
 
-        $colRows = $colDestinations->map(function (Listing $objListing) use ($colTotals) {
+        $colRows = $colListings->map(function (Listing $objListing) use ($colTotals) {
             $objTotal = $colTotals->get($objListing->lst_id);
 
             return [
@@ -831,7 +871,7 @@ class TourismAnalytics
             ->map(fn (array $arrRow, int $intIndex) => [...$arrRow, 'rank' => $intIndex + 1]);
 
         return $colRanked->concat($colRows->whereNull('total'))->values();
-    } // end destinationRanking
+    } // end _rankListings
 
     /**
      * Verified arrivals grouped by establishment category (the stand-in for

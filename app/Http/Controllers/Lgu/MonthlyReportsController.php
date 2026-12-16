@@ -84,7 +84,7 @@ class MonthlyReportsController extends LguController
         $objRows = $this->_establishmentRows($objUser, $dtmMonth);
         $arrSummary = $this->_municipalSummary($objUser, $dtmMonth, $objRows);
 
-        return $this->renderLgu($objRequest, 'lgu.monthly-reports.index', 'reports.monthly', 'Establishment Submissions', [
+        return $this->renderLgu($objRequest, 'lgu.monthly-reports.index', 'reports.monthly', 'Monthly Reports', [
             'blnIsNeedsAction' => $blnIsNeedsAction,
             'needsActionCount' => $objActionRequired->countFor($objUser, 'establishment_reports'),
             'needsActionRows' => $blnIsNeedsAction ? $this->_needsActionRows($objActionRequired, $objUser) : [],
@@ -492,7 +492,7 @@ class MonthlyReportsController extends LguController
         [$objPaperRows, $objOnlineRows] = $objRows
             ->partition(fn (array $arrRow) => ! $arrRow['listing']->reportingMethod()->isOnline());
 
-        return $this->renderLgu($request, 'lgu.monthly-reports.manual-entry-index', 'reports.manualEntry', 'Manual Entry', [
+        return $this->renderLgu($request, 'lgu.monthly-reports.manual-entry-index', 'reports.manualEntry', 'Encode Report', [
             'rows' => $objPaperRows->values(),
             'onlineCount' => $objOnlineRows->count(),
             // This office's paper drafts of establishments that have since
@@ -540,7 +540,7 @@ class MonthlyReportsController extends LguController
                 ->with('toast_tone', 'danger');
         }
 
-        return $this->renderLgu($objRequest, 'lgu.monthly-reports.manual-entry', 'reports.manualEntry', 'Manual Entry', [
+        return $this->renderLgu($objRequest, 'lgu.monthly-reports.manual-entry', 'reports.manualEntry', 'Encode Report', [
             'listing' => $listing,
             'month' => $dtmMonth,
             'report' => $objExisting,
@@ -1352,7 +1352,7 @@ class MonthlyReportsController extends LguController
     private function _onlineEstablishmentRedirect(Listing $listing, CarbonImmutable $dtMonth): RedirectResponse
     {
         return redirect()->route('lgu.monthlyReports.manualEntry.index', ['period' => $dtMonth->format('Y-m')])
-            ->with('toast', "{$listing->lst_name} reports through Online iTOUR, so it submits its own monthly report. Manual Entry is only for Manual/Paper establishments.")
+            ->with('toast', "{$listing->lst_name} reports through Online iTOUR, so it submits its own monthly report. Encode Report is only for Manual/Paper establishments.")
             ->with('toast_tone', 'danger');
     } // end _onlineEstablishmentRedirect
 

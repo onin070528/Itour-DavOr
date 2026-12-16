@@ -262,7 +262,7 @@
             </section>
         </div>
 
-        {{-- Directions on a grid card opens this shared modal on the Mapbox map (no Google Maps). --}}
+        {{-- Shared details modal (Mapbox map, no Google Maps). Grid cards no longer open it: each card links to its detail page. --}}
         @if ($listingDetails !== [])
             <x-listing-details-modal :listings="$listingDetails" />
         @endif

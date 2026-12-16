@@ -36,9 +36,9 @@
         ->values();
 @endphp
 
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], ['Manual Entry', null], [$month->format('F Y'), null]]">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], ['Encode Report', null], [$month->format('F Y'), null]]">
     <x-dashboard.page-header
-        title="Manual Entry"
+        title="Encode Report"
         description="Encode the paper monthly reports of Manual/Paper establishments in {{ $municipality }}. Each report is saved as a draft first, previewed, then submitted for the same review and verification as an online report."
     />
 
@@ -109,7 +109,7 @@
     </div>
 
     <p class="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        <a href="{{ route('lgu.monthlyReports.index', ['period' => $period]) }}" class="font-semibold text-primary-700 hover:underline">Establishment Submissions for {{ $month->format('F Y') }}</a>
+        <a href="{{ route('lgu.monthlyReports.index', ['period' => $period]) }}" class="font-semibold text-primary-700 hover:underline">Monthly Reports for {{ $month->format('F Y') }}</a>
         <a href="{{ route('lgu.monthlyReports.municipal.show', $period) }}" class="font-semibold text-primary-700 hover:underline">{{ $month->format('F Y') }} Municipal Report ({{ $summary['status'] }})</a>
     </p>
 

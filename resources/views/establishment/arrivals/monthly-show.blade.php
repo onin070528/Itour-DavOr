@@ -23,7 +23,7 @@
         default => ['done', 'current', 'pending', 'pending'],
     };
     $steps = array_map(fn ($label, $state) => ['label' => $label, 'state' => $state], ['Prepare', 'Review', 'Send to LGU', 'LGU verification'], $stepStates);
-    $isBlocked = $isOutOfDate || $pendingQrCount > 0;
+    $isBlocked = $isOutOfDate;
     $monthHasEnded = $report->mar_period_month->endOfMonth()->isPast();
     $secondaryButton = 'inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300';
 @endphp
@@ -66,7 +66,7 @@
             @if ($pendingQrCount > 0)
                 <div id="pending-qr-notice" class="mt-3 rounded-md border border-warning bg-warning-bg px-4 py-3 text-sm text-sand-900">
                     <p class="flex items-center gap-2 font-semibold"><i class="ti ti-qrcode text-warning" aria-hidden="true"></i> {{ $pendingQrCount }} QR {{ str('check-in')->plural($pendingQrCount) }} for {{ $monthName }} {{ $pendingQrCount === 1 ? 'is' : 'are' }} waiting for verification</p>
-                    <p class="mt-1">{{ $pendingQrCount === 1 ? 'It is' : 'They are' }} not counted in these totals. Approve or return {{ $pendingQrCount === 1 ? 'it' : 'them' }} in Arrival Records, press <span class="font-semibold">Update Totals</span>, then submit.</p>
+                    <p class="mt-1">{{ $pendingQrCount === 1 ? 'It is' : 'They are' }} not counted in these totals. To count {{ $pendingQrCount === 1 ? 'it' : 'them' }}, approve in Arrival Records and press <span class="font-semibold">Update Totals</span> before you submit. You can also submit without {{ $pendingQrCount === 1 ? 'it' : 'them' }}.</p>
                     <a href="{{ route('establishment.arrivals.index', ['status' => 'Pending']) }}" class="mt-2 inline-flex font-semibold text-primary-700 hover:text-primary-900">Review QR check-ins</a>
                 </div>
             @endif
@@ -116,7 +116,7 @@
 
                 <a href="{{ route('establishment.arrivals.record', ['period' => $periodValue]) }}" class="{{ $secondaryButton }}">
                     <i class="ti ti-user-plus" aria-hidden="true"></i>
-                    Record Arrival
+                    Add Arrival
                 </a>
                 <a href="{{ route('establishment.arrivals.index', ['from' => $report->mar_period_month->startOfMonth()->toDateString(), 'to' => $report->mar_period_month->endOfMonth()->toDateString()]) }}" class="{{ $secondaryButton }}">
                     <i class="ti ti-list-details" aria-hidden="true"></i>
@@ -127,7 +127,7 @@
     @elseif ($isVerified)
         <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-success/20 bg-success-bg px-4 py-3 text-sm font-semibold text-success">
             <p class="flex items-center gap-2"><i class="ti ti-circle-check" aria-hidden="true"></i> Verified by {{ $report->verifier->usr_name ?? 'the LGU' }} on {{ $report->mar_verified_at?->format('F j, Y') }}. This report is final and part of your official record.</p>
-            <a href="{{ route('establishment.arrivals.officialReports', ['period' => $periodValue]) }}" class="rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Open Official DOT Report</a>
+            <a href="{{ $dtaOne['previewUrl'] ?? route('establishment.arrivals.monthly.show', ['monthlyArrivalReport' => $report, 'view' => 'a4']) }}" class="rounded-sm bg-primary-700 px-4 py-2 text-sm font-semibold text-sand-0 hover:bg-primary-900">Open Official DOT Report</a>
         </div>
     @elseif ($isWithLgu)
         <div class="mt-4 flex items-center gap-2 rounded-md border border-sand-300 bg-sand-100 px-4 py-3 text-sm font-semibold text-sand-700">
@@ -279,13 +279,39 @@
     </div>
     </div>
 
-    {{-- Report Preview: the official A4 document, with Print / Download PDF. --}}
+    {{-- Report Preview: the official A4 document, with Print / Download PDF,
+         and this month's Monthly Tourist Arrival Report in the DOT form
+         (view, PDF, Excel) — the form code is not shown to establishments. --}}
     <div data-tab-panel="a4" @class(['hidden' => $activeView !== 'a4'])>
+        <section id="dta-one-report" class="mt-6 rounded-md border border-sand-200 bg-sand-0 p-4" aria-labelledby="dta-one-heading">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <h2 id="dta-one-heading" class="font-display text-sm font-bold text-sand-900">Monthly Tourist Arrival Report (official DOT form)</h2>
+                    <p @class(['mt-0.5 text-xs', 'text-success' => $dtaOne['isOfficial'] && $dtaOne['available'], 'text-sand-600' => ! ($dtaOne['isOfficial'] && $dtaOne['available'])])>{{ $dtaOne['available'] ? $dtaOne['message'] : 'Not available: this report has no daily arrival records in iTOUR to build the form from.' }}</p>
+                </div>
+                @if ($dtaOne['available'])
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a href="{{ $dtaOne['previewUrl'] }}" class="inline-flex items-center gap-2 rounded-sm bg-primary-700 px-4 py-2.5 text-sm font-semibold text-sand-0 hover:bg-primary-900">
+                            <i class="ti ti-eye" aria-hidden="true"></i>
+                            View Form
+                        </a>
+                        <a href="{{ $dtaOne['pdfUrl'] }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
+                            <i class="ti ti-download" aria-hidden="true"></i>
+                            PDF
+                        </a>
+                        <a href="{{ $dtaOne['excelUrl'] }}" class="inline-flex items-center gap-2 rounded-sm border border-sand-300 bg-sand-0 px-4 py-2.5 text-sm font-semibold text-sand-800 hover:border-primary-300">
+                            <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+                            <span>Excel<span class="sr-only"> — Download Monthly Tourist Arrival Report</span></span>
+                        </a>
+                    </div>
+                @endif
+            </div>
+        </section>
+
         <x-dashboard.report-preview-frame
             frame-id="report-preview-frame"
             :preview-url="route('establishment.arrivals.monthly.preview', $report)"
             :pdf-url="route('establishment.arrivals.monthly.pdf', $report)"
-            :dta-url="$dtaOneUrl"
         />
     </div>
     </div>

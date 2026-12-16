@@ -29,7 +29,7 @@ class FeedbackController extends PtoController
      */
     public function index(Request $objRequest, FeedbackAnalyticsService $objAnalytics): View
     {
-        return $this->renderPto($objRequest, 'pto.feedback.index', 'feedback', 'Tourist Feedback', array_merge(
+        return $this->renderPto($objRequest, 'pto.feedback.index', 'feedback.index', 'Tourist Feedback', array_merge(
             ['activeTab' => 'index'],
             $this->feedbackListData($objRequest, $objAnalytics)
         ));
@@ -41,7 +41,7 @@ class FeedbackController extends PtoController
      */
     public function analytics(Request $objRequest, FeedbackAnalyticsService $objAnalytics): View
     {
-        return $this->renderPto($objRequest, 'pto.feedback.index', 'feedback', 'Tourist Feedback', array_merge(
+        return $this->renderPto($objRequest, 'pto.feedback.index', 'feedback.analytics', 'Tourist Feedback', array_merge(
             ['activeTab' => 'analytics'],
             $this->feedbackOverviewData($objRequest, $objAnalytics)
         ));
@@ -54,6 +54,6 @@ class FeedbackController extends PtoController
     {
         Gate::authorize('viewFeedback', $listing);
 
-        return $this->renderPto($objRequest, 'pto.feedback.listing', 'feedback', 'Tourist Feedback', $this->feedbackListingData($objRequest, $objAnalytics, $listing));
+        return $this->renderPto($objRequest, 'pto.feedback.listing', 'feedback.analytics', 'Tourist Feedback', $this->feedbackListingData($objRequest, $objAnalytics, $listing));
     }
 }

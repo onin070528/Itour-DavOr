@@ -36,7 +36,7 @@
     };
 @endphp
 
-<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], $report->mar_submission_source === \App\Enums\ReportSubmissionSource::ManualPaper && $report->mar_status === \App\Enums\MonthlyReportStatus::Draft ? ['Manual Entry', route('lgu.monthlyReports.manualEntry.index', ['period' => $report->mar_period_month->format('Y-m'), ...$listQuery])] : ['Establishment Submissions', route('lgu.monthlyReports.index', ['period' => $report->mar_period_month->format('Y-m'), 'show' => $show])], [$report->listing->lst_name.' — '.$report->mar_period_month->format('F Y'), null]]">
+<x-layouts.dashboard :user="$user" :nav-sections="$navSections" :page-title="$pageTitle" account-heading="System" :settings-href="route('lgu.settings')" :trail="[['Reports', null], $report->mar_submission_source === \App\Enums\ReportSubmissionSource::ManualPaper && $report->mar_status === \App\Enums\MonthlyReportStatus::Draft ? ['Encode Report', route('lgu.monthlyReports.manualEntry.index', ['period' => $report->mar_period_month->format('Y-m'), ...$listQuery])] : ['Monthly Reports', route('lgu.monthlyReports.index', ['period' => $report->mar_period_month->format('Y-m'), 'show' => $show])], [$report->listing->lst_name.' — '.$report->mar_period_month->format('F Y'), null]]">
     <x-dashboard.page-header
         :title="$report->listing->lst_name.' — '.$report->mar_period_month->format('F Y')"
         :description="$description"
@@ -184,7 +184,7 @@
             @if ($nextListing)
                 <a href="{{ route('lgu.monthlyReports.manualEntry', ['listing' => $nextListing, 'period' => $period, ...$listQuery]) }}" class="font-semibold text-primary-700 hover:underline">Next paper report to encode: {{ $nextListing->lst_name }}</a>
             @endif
-            <a href="{{ route('lgu.monthlyReports.manualEntry.index', ['period' => $period, ...$listQuery]) }}" class="font-semibold text-primary-700 hover:underline">Manual Entry for {{ $report->mar_period_month->format('F Y') }}</a>
+            <a href="{{ route('lgu.monthlyReports.manualEntry.index', ['period' => $period, ...$listQuery]) }}" class="font-semibold text-primary-700 hover:underline">Encode Report for {{ $report->mar_period_month->format('F Y') }}</a>
         </p>
     @endif
 

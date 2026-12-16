@@ -89,7 +89,7 @@ test('the detail page keeps the Share link to the standalone form and holds the 
         ->toContain('data-feedback-close')
         ->toContain('data-feedback-mode="inline"')
         ->toContain('aria-live="polite"')
-        ->and(preg_match('/<div id="feedback-panel" hidden/', $strHtml))->toBe(1)
+        ->and(preg_match('/<dialog id="feedback-panel" aria-labelledby="feedback-panel-heading"/', $strHtml))->toBe(1)
         // Turnstile is loaded by the script only when the form opens.
         ->and($strHtml)->not->toContain('challenges.cloudflare.com/turnstile')
         ->not->toContain('class="cf-turnstile"');
@@ -133,10 +133,10 @@ test('an inline submission with errors answers 422 with field errors and stores 
     $this->postJson(route('feedback.store'), inlineFeedbackPayload($objListing, [
         'rating' => '',
         'aspects' => ['service' => 9],
-        'consent' => '',
+        'feedback' => '',
     ]))
         ->assertStatus(422)
-        ->assertJsonValidationErrors(['rating', 'aspects.service', 'consent']);
+        ->assertJsonValidationErrors(['rating', 'aspects.service', 'feedback']);
 
     $this->blnInlineTurnstilePasses = false;
     $this->postJson(route('feedback.store'), inlineFeedbackPayload($objListing))
@@ -169,7 +169,7 @@ test('rejected inline attempts do not use up the hourly limit', function () {
     $objListing = inlineFeedbackListing();
 
     foreach (range(1, 6) as $intAttempt) {
-        $this->postJson(route('feedback.store'), inlineFeedbackPayload($objListing, ['consent' => '']))->assertStatus(422);
+        $this->postJson(route('feedback.store'), inlineFeedbackPayload($objListing, ['rating' => '']))->assertStatus(422);
     }
 
     $this->postJson(route('feedback.store'), inlineFeedbackPayload($objListing))->assertOk();
@@ -215,8 +215,8 @@ test('the optional groups are collapsed by default and open after a failed post 
         ->and($strFresh)->toContain('Rate specific aspects and recommend')
         ->toContain('Add your name and visit date');
 
-    // Old input in the optional groups (the consent box was missed).
-    $this->from($strFormUrl)->post(route('feedback.store'), inlineFeedbackPayload($objListing, ['consent' => '']))->assertRedirect($strFormUrl);
+    // Old input in the optional groups (the star rating was missed).
+    $this->from($strFormUrl)->post(route('feedback.store'), inlineFeedbackPayload($objListing, ['rating' => '']))->assertRedirect($strFormUrl);
     $strWithOldInput = $this->get($strFormUrl)->getContent();
     expect($fnIsOpen($strWithOldInput, 'aspects'))->toBeTrue()
         ->and($fnIsOpen($strWithOldInput, 'visit'))->toBeTrue();

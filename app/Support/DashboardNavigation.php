@@ -61,6 +61,13 @@ class DashboardNavigation
 
             if (! empty($arrItem['children'])) {
                 $arrItem['children'] = array_map($fnBadge, $arrItem['children']);
+                // A closed group with no count of its own shows its children's
+                // total, so a badge is never hidden inside a collapsed menu.
+                $intChildTotal = array_sum(array_map(fn (array $arrChild) => (int) $arrChild['badge'], $arrItem['children']));
+                $blnUseChildTotal = $arrItem['badge'] === null && ! $arrItem['active'] && $intChildTotal > 0;
+                if ($blnUseChildTotal) {
+                    $arrItem['badge'] = $intChildTotal;
+                }
             }
 
             return $arrItem;
@@ -84,12 +91,16 @@ class DashboardNavigation
             ],
             'Work' => [
                 // The PTO reaches photos from the directory; /pto/images stays as an unlisted fallback.
-                $item('directory', 'ti-list-details', 'Tourism Directory', 'pto.directory.index'),
-                $item('hotlines', 'ti-phone', 'Hotlines', 'pto.hotlines.index'),
-                $item('announcements', 'ti-speakerphone', 'Announcements', 'pto.announcements.index'),
-                $item('activities', 'ti-compass', 'Activities', 'pto.activities.index'),
-                $item('events', 'ti-confetti', 'Events', 'pto.events.index'),
-                $item('travelTips', 'ti-bulb', 'Travel Tips', 'pto.travelTips.index'),
+                $group('tourismGuide', 'ti-route', 'Explore', [
+                    $item('directory', 'ti-list-details', 'Tourism Directory', 'pto.directory.index'),
+                    $item('activities', 'ti-compass', 'Activities', 'pto.activities.index'),
+                    $item('events', 'ti-confetti', 'Events', 'pto.events.index'),
+                ]),
+                $group('publicInfo', 'ti-info-circle', 'Public Info', [
+                    $item('announcements', 'ti-speakerphone', 'Announcements', 'pto.announcements.index'),
+                    $item('travelTips', 'ti-bulb', 'Travel Tips', 'pto.travelTips.index'),
+                    $item('hotlines', 'ti-phone', 'Hotlines', 'pto.hotlines.index'),
+                ]),
             ],
             'Reports' => [
                 $item('municipalReports', 'ti-clipboard-check', 'LGU Submissions', 'pto.municipalReports.index'),
@@ -97,7 +108,10 @@ class DashboardNavigation
                 $item('officialReports', 'ti-file-certificate', 'Official DOT Reports', 'pto.monthlyReports.officialReports'),
             ],
             'Feedback' => [
-                $item('feedback', 'ti-message-2', 'Feedback & Analytics', 'pto.feedback.index'),
+                $group('feedback', 'ti-message-2', 'Tourist Feedback', [
+                    $item('feedback.index', 'ti-messages', 'All Reviews', 'pto.feedback.index'),
+                    $item('feedback.analytics', 'ti-heart-handshake', 'Analytics', 'pto.feedback.analytics'),
+                ]),
             ],
             'Management' => [
                 $item('users', 'ti-users-group', 'Users', 'pto.users'),
@@ -140,15 +154,15 @@ class DashboardNavigation
                 $item('users', 'ti-users-group', 'Accounts', 'lgu.users'),
             ],
             'Reports' => [
-                $item('reports.monthly', 'ti-calendar-event', 'Establishment Submissions', 'lgu.monthlyReports.index'),
-                $item('reports.manualEntry', 'ti-file-pencil', 'Manual Entry', 'lgu.monthlyReports.manualEntry.index'),
+                $item('reports.monthly', 'ti-calendar-event', 'Monthly Reports', 'lgu.monthlyReports.index'),
+                $item('reports.manualEntry', 'ti-file-pencil', 'Encode Report', 'lgu.monthlyReports.manualEntry.index'),
                 $item('reports.municipal', 'ti-chart-bar', 'Municipal Reports', 'lgu.monthlyReports.municipal'),
                 $item('reports.officialReports', 'ti-file-certificate', 'Official DOT Reports', 'lgu.monthlyReports.officialReports'),
             ],
             'Feedback' => [
                 $group('feedback', 'ti-message-2', 'Tourist Feedback', [
-                    $item('feedback.index', 'ti-messages', 'All Feedback', 'lgu.feedback.index'),
-                    $item('feedback.analytics', 'ti-heart-handshake', 'Experience Analytics', 'lgu.feedback.analytics'),
+                    $item('feedback.index', 'ti-messages', 'All Reviews', 'lgu.feedback.index'),
+                    $item('feedback.analytics', 'ti-heart-handshake', 'Analytics', 'lgu.feedback.analytics'),
                 ]),
             ],
             'Administration' => [
@@ -182,20 +196,21 @@ class DashboardNavigation
                 // establishment's own details (and, since the Profile/
                 // Photos merge, its own photos) — kept reachable here.
                 $item('establishment.profile', 'ti-info-circle', 'Establishment Profile', 'establishment.profile'),
-                $group('arrivals', 'ti-users', 'Arrival Management', [
-                    $item('arrivals.record', 'ti-send', 'Record Arrival', 'establishment.arrivals.record'),
+                $group('arrivals', 'ti-users', 'Tourist Arrivals', [
+                    $item('arrivals.record', 'ti-send', 'Add Arrival', 'establishment.arrivals.record'),
                     $item('arrivals.index', 'ti-list-details', 'Arrival Records', 'establishment.arrivals.index'),
                 ]),
                 $item('establishment.qr', 'ti-qrcode', 'QR Codes', 'establishment.qr'),
             ],
             'Reports' => [
+                // The Monthly Tourist Arrival Report (the official DOT form) is
+                // viewed and downloaded inside each monthly report.
                 $item('reports.monthly', 'ti-calendar-event', 'Monthly Reports', 'establishment.arrivals.monthly'),
-                $item('reports.officialReports', 'ti-file-certificate', 'Official DOT Reports', 'establishment.arrivals.officialReports'),
             ],
             'Feedback' => [
-                $group('feedback', 'ti-message-2', 'Feedback & Reviews', [
-                    $item('feedback.index', 'ti-messages', 'All Feedback', 'establishment.feedback.index'),
-                    $item('feedback.analytics', 'ti-heart-handshake', 'Experience Analytics', 'establishment.feedback.analytics'),
+                $group('feedback', 'ti-message-2', 'Tourist Feedback', [
+                    $item('feedback.index', 'ti-messages', 'All Reviews', 'establishment.feedback.index'),
+                    $item('feedback.analytics', 'ti-heart-handshake', 'Analytics', 'establishment.feedback.analytics'),
                 ]),
             ],
             'System' => [
@@ -252,7 +267,10 @@ class DashboardNavigation
             'label' => $strLabel,
             'children' => $arrChildren,
             'badge' => $intBadge,
-            'active' => $strActive === $strKey || str_starts_with($strActive, "{$strKey}."),
+            // Open when its own key matches or any child page is active.
+            'active' => $strActive === $strKey
+                || str_starts_with($strActive, "{$strKey}.")
+                || in_array(true, array_column($arrChildren, 'active'), true),
         ];
     }
 }
